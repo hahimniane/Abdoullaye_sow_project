@@ -28,6 +28,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       await cancelRingNotification(
         FlutterLocalNotificationsPlugin(),
         requestId,
+        tag: message.data['tag']?.toString(),
       );
     }
   }
@@ -106,7 +107,10 @@ class PushNotificationService {
           AndroidFlutterLocalNotificationsPlugin
         >();
     await androidPlugin?.createNotificationChannel(_androidChannel);
-    // New package requests ring with their own sound (request_ringer.dart).
+    // New package requests and their reminders: a short ding, once
+    // (request_ringer.dart). The old ringing channel stays on phones that
+    // already have it.
+    await androidPlugin?.createNotificationChannel(packageRequestsChannel);
     await androidPlugin?.createNotificationChannel(requestRingChannel);
 
     // iOS shows nothing for a remote notification that arrives while the app
@@ -184,17 +188,25 @@ class PushNotificationService {
   Future<void> _showForegroundNotification(RemoteMessage message) async {
     final notification = message.notification;
     if (notification == null) return;
+    // A request reminder keeps its channel (the short ding) and its tag, so
+    // it replaces the request's last notification instead of piling up.
+    final onRequests =
+        notification.android?.channelId == packageRequestsChannel.id;
+    final channel = onRequests ? packageRequestsChannel : _androidChannel;
+    final tag = onRequests ? notification.android?.tag : null;
     await _localNotifications.show(
-      id: message.hashCode,
+      // FCM's own notifications have id 0: the same id + tag replaces one.
+      id: tag != null && tag.isNotEmpty ? 0 : message.hashCode,
       title: notification.title,
       body: notification.body,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          _androidChannel.id,
-          _androidChannel.name,
-          channelDescription: _androidChannel.description,
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
           importance: Importance.high,
           priority: Priority.high,
+          tag: tag,
         ),
         iOS: const DarwinNotificationDetails(),
       ),

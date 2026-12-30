@@ -9,7 +9,11 @@
 
 const packageRequests = require("./package_requests");
 
-/** The same words as the automatic one-hour reminder; it does not ring. */
+/**
+ * The words of the old automatic one-hour reminder ("A customer is waiting
+ * for your price"); a reminder push (the ding, the request's tag), never
+ * a ring.
+ */
 const EVENT = "waiting_1h";
 const AGAIN_MS = 60 * 60 * 1000;
 

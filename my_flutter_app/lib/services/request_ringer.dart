@@ -5,20 +5,47 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// Ringing alerts for new package requests (functions/request_ring.js).
+/// Alerts for new package requests (functions/request_ring.js).
 ///
-/// The server sends one ringing push (own short, soft sound of about 7
-/// seconds, own Android channel) to everyone at the business who can answer
-/// requests, and a data-only `ring_stop` push once somebody opens it. Since
-/// 12/26/2026 there is no second ring and no loop (the owner found the old
-/// 28-second ring, twice, too loud and too long). This class is the phone's
-/// side:
-/// - the Android channel with the ringtone,
-/// - ringing inside the app while it is open (Android: the sound once per new
+/// Since 12/30/2026 (docs/REQUEST_REMINDERS.md §1) a new request is a normal
+/// notification, not a ring: a short, soft "ding" of about one second, played
+/// once, on its own Android channel `package_requests`, so it never sounds
+/// like a phone call. The reminders every 20 minutes until a price is sent
+/// use the same channel and sound, and the same tag (`request-<id>`), so each
+/// one replaces the last on the phone. The server still sends a data-only
+/// `ring_stop` push once somebody opens the request. This class is the
+/// phone's side:
+/// - the Android channels (the new one; the old ringing one stays for
+///   phones that already have it),
+/// - the ding inside the app while it is open (Android: once per new
 ///   request; on iPhone the system already plays the push sound),
-/// - the bar goes away on `ring_stop`, on a tap, or after one minute.
+/// - the "New request" bar goes away on `ring_stop`, on a tap, or after one
+///   minute.
 
-/// Must match ANDROID_CHANNEL / ANDROID_SOUND in request_ring.js.
+/// The channel new requests and their reminders use. Must match
+/// ANDROID_CHANNEL / ANDROID_SOUND on the server. Normal (high) importance so
+/// it shows like a message; the sound plays once, never insistent.
+const packageRequestsChannel = AndroidNotificationChannel(
+  'package_requests',
+  'Package requests',
+  description:
+      'A short sound for a new package request and for its price reminders.',
+  importance: Importance.high,
+  sound: RawResourceAndroidNotificationSound(requestDingSound),
+  playSound: true,
+  enableVibration: true,
+);
+
+/// The short sound's name: res/raw/request_ding.ogg (Android),
+/// request_ding.caf (iPhone), assets/sounds/request_ding.mp3 (in the app).
+const requestDingSound = 'request_ding';
+
+/// The in-app copy of the short sound.
+const requestDingAsset = 'sounds/request_ding.mp3';
+
+/// The ringing channel used until 12/30/2026 (7 s ringtone). Channel sounds
+/// cannot change once a phone has the channel, so a new channel took over;
+/// this one is still created for pushes an old server path may send.
 const requestRingChannel = AndroidNotificationChannel(
   'new_request_ring',
   'New requests',
@@ -32,7 +59,7 @@ const requestRingChannel = AndroidNotificationChannel(
 /// How long the ringing bar stays inside the open app at most.
 const requestRingInAppLimit = Duration(seconds: 60);
 
-/// The in-app ringtone plays once, never on a loop.
+/// The in-app ding plays once, never on a loop.
 const requestRingReleaseMode = ReleaseMode.stop;
 
 /// A ringing request, as the push carried it.
@@ -62,25 +89,40 @@ bool isRingPush(Map<String, dynamic> data) =>
 bool isRingStopPush(Map<String, dynamic> data) =>
     data['type']?.toString() == 'ring_stop';
 
-/// The notification tag the server used (request_ring.js ringTag).
+/// The notification tag the server used until 12/30/2026
+/// (request_ring.js ringTag).
 String ringTagFor(String requestId) {
   final clean = requestId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
   final tag = 'req_$clean';
   return tag.length > 60 ? tag.substring(0, 60) : tag;
 }
 
-/// Removes the ringing notification (Android: removing it stops its sound).
-/// Works in the background isolate too.
+/// The tag of a request's notification since 12/30/2026: the new-request
+/// push and every reminder share it, so the newest replaces the last
+/// (Android `tag`, iOS `apns-collapse-id`; docs/REQUEST_REMINDERS.md §2).
+String requestNotificationTag(String requestId) => 'request-$requestId';
+
+/// Removes the request's notification, under the new tag (`request-<id>`,
+/// or the [tag] a `ring_stop` push carries) and the old one (`req_<id>`) so
+/// notifications from before 12/30/2026 clear too. Works in the background
+/// isolate too.
 Future<void> cancelRingNotification(
   FlutterLocalNotificationsPlugin plugin,
-  String requestId,
-) async {
+  String requestId, {
+  String? tag,
+}) async {
   if (defaultTargetPlatform != TargetPlatform.android) return;
-  try {
-    // A notification FCM showed itself has id 0 and the push's tag.
-    await plugin.cancel(id: 0, tag: ringTagFor(requestId));
-  } catch (error) {
-    debugPrint('Ring notification not cancelled: $error');
+  // A notification FCM showed itself has id 0 and the push's tag.
+  for (final tag in {
+    if (tag != null && tag.isNotEmpty) tag,
+    requestNotificationTag(requestId),
+    ringTagFor(requestId),
+  }) {
+    try {
+      await plugin.cancel(id: 0, tag: tag);
+    } catch (error) {
+      debugPrint('Request notification not cancelled: $error');
+    }
   }
 }
 
@@ -112,7 +154,7 @@ class RequestRinger {
 
   /// A ringing push arrived while the app is open. Several can ring at once:
   /// each bar stays until it is opened, stopped elsewhere, or a minute passed.
-  /// The sound plays once for each new request.
+  /// The short ding plays once for each new request.
   Future<void> start(RingingRequest ring) async {
     final isNew = ringing.value.every((r) => r.requestId != ring.requestId);
     ringing.value = [
@@ -124,15 +166,15 @@ class RequestRinger {
       requestRingInAppLimit,
       () => unawaited(dismiss(ring.requestId)),
     );
-    // On iPhone the push itself already rings (the app lets it play its
-    // sound in the foreground); a second sound would play over it.
+    // On iPhone the push itself already plays the ding (the app lets it
+    // play its sound in the foreground); a second sound would play over it.
     if (!isNew || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       _player ??= _playerFactory();
       await _player!.setReleaseMode(requestRingReleaseMode);
-      await _player!.play(AssetSource('sounds/new_request.mp3'));
+      await _player!.play(AssetSource(requestDingAsset));
     } catch (error) {
-      debugPrint('In-app ring failed: $error');
+      debugPrint('In-app request sound failed: $error');
     }
   }
 
@@ -166,7 +208,11 @@ class RequestRinger {
     final requestId = data['requestId']?.toString() ?? '';
     if (requestId.isEmpty) return;
     await dismiss(requestId);
-    await cancelRingNotification(_notifications, requestId);
+    await cancelRingNotification(
+      _notifications,
+      requestId,
+      tag: data['tag']?.toString(),
+    );
   }
 
   /// This person opened the request: quiet here and on every other phone.

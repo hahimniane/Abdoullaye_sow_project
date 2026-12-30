@@ -1,26 +1,37 @@
 "use strict";
 
 /**
- * Ringing alerts for new package requests (DoorDash-style).
+ * Alerts for package requests on the business's phones.
  *
- * A new request rings on the phones of everyone at the business who can
- * answer requests: one short, soft ringtone (about 7 seconds), once.
- * (Until 12/26/2026 a 28-second ringtone rang twice, 30 seconds apart; the
- * owner found it too loud and too long.) Opening it on any phone stops the
- * ringing on every phone; the 1-hour and 4-hour reminders still follow.
+ * Since 12/30/2026 (docs/REQUEST_REMINDERS.md §1) a new request is a normal
+ * notification: one short, soft "ding" (about 1 second) on its own Android
+ * channel, never a ringtone, so it never sounds like a phone call. The
+ * reminders every 20 minutes use the same ding, and every push about one
+ * request carries the same Android tag / iOS collapse id
+ * (`request-<id>`), so each one replaces the last on the phone.
+ * (Until 12/26/2026 a 28-second ringtone rang twice; until 12/30/2026 a
+ * 7-second ringtone rang once.) The "ring" names below are kept: the ring
+ * record (packageRequestRings) still lets "open it on one phone" clear it
+ * on every phone.
+ *
+ * Old installed apps: an Android app without the `package_requests`
+ * channel shows the push on its default channel, and an iPhone app without
+ * `request_ding.caf` plays the default sound. Nothing breaks.
  *
  * Pure helpers only: index.js does the Firestore and FCM work.
  */
 
-/** Request events that ring. Everything else stays a plain push. */
+/** Request events that "ring" (the ding + the ring record). */
 const RING_EVENTS = Object.freeze(["new", "ask_new", "card_paid"]);
 
-/** Android notification channel created by the app (sound res/raw). */
-const ANDROID_CHANNEL = "new_request_ring";
-/** Android sound name (res/raw/new_request.ogg, no extension). */
-const ANDROID_SOUND = "new_request";
-/** iOS sound in the app bundle. Apple plays at most 30 seconds. */
-const IOS_SOUND = "new_request.caf";
+/** Android notification channel the app creates (sound res/raw). */
+const ANDROID_CHANNEL = "package_requests";
+/** Android sound name (res/raw/request_ding.ogg, no extension). */
+const ANDROID_SOUND = "request_ding";
+/** iOS sound in the app bundle (about 1 second). */
+const IOS_SOUND = "request_ding.caf";
+/** The channel of app versions before 12/30/2026 (kept on those phones). */
+const OLD_ANDROID_CHANNEL = "new_request_ring";
 /** Seconds between the first ring and the second (only if MAX_RINGS > 1). */
 const SECOND_RING_DELAY_S = 30;
 /** How many rings in all: one (owner 12/26/2026). */
@@ -38,15 +49,30 @@ function eventRings(event) {
 }
 
 /**
- * The tag both platforms use so the second ring replaces the first and the
- * stop signal can remove it.
+ * The tag both platforms use, on the new-request push and on every
+ * reminder, so each one replaces the last and the stop signal can remove
+ * it (docs/REQUEST_REMINDERS.md §2).
  *
  * @param {string} requestId The request.
- * @return {string} The tag.
+ * @return {string} The tag: `request-<id>`.
  */
 function ringTag(requestId) {
-  return `req_${String(requestId || "").replace(/[^A-Za-z0-9_-]/g, "")}`
-      .slice(0, 60);
+  return `request-${String(requestId || "")
+      .replace(/[^A-Za-z0-9_-]/g, "")}`.slice(0, 64);
+}
+
+/**
+ * Request events that are reminders: the 20-minute steps, 4 hours, "2
+ * hours left" and the 3-day alert. They use the ding and the request's
+ * tag, at the "active" iOS level, and never ring.
+ *
+ * @param {string} event A request notification event.
+ * @return {boolean} Whether it is a reminder.
+ */
+function eventIsReminder(event) {
+  const e = String(event || "");
+  return /^waiting_\d{1,4}[mh]$/.test(e) || e === "ask_ending" ||
+    e === "stale_new";
 }
 
 /**
@@ -70,22 +96,26 @@ function splitRingTokens(tokenDocs) {
 }
 
 /**
- * The FCM platform options that make a push ring.
+ * The FCM platform options of a push about one request.
  *
  * @param {string} requestId The request.
+ * @param {object} [options] {reminder: true for a reminder ("active" on
+ *   iPhone, default priority), sound: false for a phone whose ringing is
+ *   off (the phone's default sound and channel, still the tag)}.
  * @return {{android: object, apns: object}} Options for an FCM message.
  */
-function ringPlatformOptions(requestId) {
+function requestPlatformOptions(requestId, {reminder = false,
+  sound = true} = {}) {
   const tag = ringTag(requestId);
   return {
     android: {
       priority: "high",
       notification: {
-        channelId: ANDROID_CHANNEL,
-        sound: ANDROID_SOUND,
+        ...(sound ? {channelId: ANDROID_CHANNEL, sound: ANDROID_SOUND,
+          defaultSound: false} : {defaultSound: true}),
         tag,
-        defaultSound: false,
-        notificationPriority: "PRIORITY_MAX",
+        notificationPriority: reminder ? "PRIORITY_DEFAULT" :
+          "PRIORITY_HIGH",
         visibility: "PUBLIC",
       },
     },
@@ -97,13 +127,47 @@ function ringPlatformOptions(requestId) {
       },
       payload: {
         aps: {
-          "sound": IOS_SOUND,
-          "interruption-level": "time-sensitive",
+          "sound": sound ? IOS_SOUND : "default",
+          "interruption-level": reminder ? "active" : "time-sensitive",
           "thread-id": tag,
         },
       },
     },
   };
+}
+
+/**
+ * The FCM platform options of a new request (the ding, time-sensitive).
+ *
+ * @param {string} requestId The request.
+ * @return {{android: object, apns: object}} Options for an FCM message.
+ */
+function ringPlatformOptions(requestId) {
+  return requestPlatformOptions(requestId);
+}
+
+/**
+ * The FCM multicast messages of one push about a
+ * request: the phones that allow it get the ding on the request channel
+ * (a new request also carries `ring: "1"`, which shows the app's bar);
+ * phones with ringing off get their default sound. Both carry the
+ * request's tag / collapse id, so the push replaces the last one.
+ *
+ * @param {object} args {tokenDocs ({token, ringRequests}), base
+ *   ({notification, data}), requestId, reminder}.
+ * @return {Array<{tokens: string[], message: object}>} The two batches
+ *   (ding, plain); a batch may have no tokens.
+ */
+function requestPushBatches({tokenDocs, base, requestId, reminder = false}) {
+  const split = splitRingTokens(tokenDocs);
+  const data = base?.data || {};
+  return [
+    {tokens: split.ring, message: {...base,
+      ...requestPlatformOptions(requestId, {reminder}),
+      data: reminder ? data : {...data, ring: "1"}}},
+    {tokens: split.plain, message: {...base,
+      ...requestPlatformOptions(requestId, {reminder, sound: false})}},
+  ];
 }
 
 /**
@@ -193,6 +257,7 @@ module.exports = {
   ANDROID_CHANNEL,
   ANDROID_SOUND,
   IOS_SOUND,
+  OLD_ANDROID_CHANNEL,
   SECOND_RING_DELAY_S,
   MAX_RINGS,
   RINGS,
@@ -200,6 +265,9 @@ module.exports = {
   ringTag,
   splitRingTokens,
   ringPlatformOptions,
+  requestPlatformOptions,
+  requestPushBatches,
+  eventIsReminder,
   ringStopMessage,
   secondRingDue,
 };

@@ -7298,33 +7298,35 @@ function collectionForHoldOrderType(orderType) {
 
 /**
  * Sends one push to a person's tokens. With `ring` ({requestId}) the phones
- * that allow it get the ringing alert (docs/REQUEST_RING.md); the others the
- * normal one. The responses come back in the order of `tokens`.
+ * that allow it get the new-request alert (the ding, docs/REQUEST_RING.md,
+ * docs/REQUEST_REMINDERS.md §1); with `alert` ({requestId, reminder}) a
+ * reminder about that request (the ding, "active", never a ring). Either
+ * way every phone gets the request's tag, so the push replaces the last
+ * one about the request; a phone with ringing off gets its default sound.
+ * The responses come back in the order of `tokens`.
  *
- * @param {object} args {tokens, tokenDocs, title, body, data, ring}.
+ * @param {object} args {tokens, tokenDocs, title, body, data, ring, alert}.
  * @return {Promise<{responses: Array<object>}>} One response per token.
  */
 async function sendPushToTokens({tokens, tokenDocs, title, body, data,
-  ring}) {
+  ring, alert}) {
   const cleanData = Object.fromEntries(
       Object.entries(data || {}).map(([key, value]) => [key, String(value)]),
   );
   const base = {notification: {title, body}, data: cleanData};
-  if (!ring?.requestId) {
+  const requestId = ring?.requestId || alert?.requestId;
+  if (!requestId) {
     return admin.messaging().sendEachForMulticast({tokens, ...base});
   }
-  const split = requestRing.splitRingTokens(tokenDocs);
-  const send = (list, extra) => list.length ?
-    admin.messaging().sendEachForMulticast({tokens: list, ...base, ...extra}) :
-    Promise.resolve({responses: []});
-  const [rang, plain] = await Promise.all([
-    send(split.ring, {...requestRing.ringPlatformOptions(ring.requestId),
-      data: {...cleanData, ring: "1"}}),
-    send(split.plain, {}),
-  ]);
+  const batches = requestRing.requestPushBatches({tokenDocs, base,
+    requestId, reminder: !ring?.requestId});
+  const results = await Promise.all(batches.map((batch) =>
+    batch.tokens.length ? admin.messaging().sendEachForMulticast({
+      tokens: batch.tokens, ...batch.message}) :
+      Promise.resolve({responses: []})));
   const byToken = new Map();
-  split.ring.forEach((token, i) => byToken.set(token, rang.responses[i]));
-  split.plain.forEach((token, i) => byToken.set(token, plain.responses[i]));
+  batches.forEach((batch, j) => batch.tokens.forEach((token, i) =>
+    byToken.set(token, results[j].responses[i])));
   return {responses: tokens.map((token) => byToken.get(token) || {})};
 }
 
@@ -7337,6 +7339,7 @@ async function sendPreferenceNotification({
   data = {},
   pushOnly = false,
   ring = null,
+  alert = null,
 }) {
   if (!uid) return;
   const db = admin.firestore();
@@ -7404,7 +7407,7 @@ async function sendPreferenceNotification({
   }
 
   const response = await sendPushToTokens({tokens, tokenDocs, title, body,
-    data, ring});
+    data, ring, alert});
 
   await Promise.all(response.responses.map((item, index) => {
     if (!item.error) return Promise.resolve();
@@ -52513,15 +52516,20 @@ async function notifyPackageRequestStaff(db, {businessId, requestId, request,
   try {
     const people = await packageRequestStaffOf(db, businessId, request);
     const rings = requestRing.eventRings(event);
+    const reminder = !rings && requestRing.eventIsReminder(event);
     await Promise.all([...people.values()].map((user) => {
-      const baseWords = typeof customWords === "function" ?
-        customWords(recipientLanguage(user)) :
-        packageRequests.requestNotificationText(event, request,
-            recipientLanguage(user));
+      const language = recipientLanguage(user);
+      // Every title starts with how it travels, "🚢 SEA · " / "✈️ AIR · "
+      // (docs/REQUEST_REMINDERS.md §3): this is the one place all the
+      // business's request pushes and bell entries pass through.
+      const baseWords = packageRequests.withShipModeTitle(
+          typeof customWords === "function" ? customWords(language) :
+            packageRequests.requestNotificationText(event, request,
+                language), request, language);
       // "When do you need it?" (docs/ARRIVE_BY.md): a new request says so.
       const words = ["new", "ask_new", "ask_list_price"].includes(event) ?
         {...baseWords, body: `${baseWords.body}${arriveBy.pushSuffix(
-            request.neededBy, recipientLanguage(user))}`} : baseWords;
+            request.neededBy, language)}`} : baseWords;
       return safeSendPreferenceNotification({
         uid: user.id,
         preferenceKey: "businessActivity",
@@ -52533,10 +52541,13 @@ async function notifyPackageRequestStaff(db, {businessId, requestId, request,
           requestId,
           businessId,
           code: String(request.code || ""),
+          // "sea" | "air" (docs/REQUEST_REMINDERS.md §3).
+          shipMode: packageRequests.requestShipMode(request),
           ...relatedRecordFields(PACKAGE_REQUESTS, requestId),
         },
         pushOnly: true,
         ...(rings ? {ring: {requestId}} : {}),
+        ...(reminder ? {alert: {requestId, reminder: true}} : {}),
       });
     }));
     if (rings && people.size) {
@@ -52613,8 +52624,10 @@ async function ringPackageRequestAgain(db, {uids, requestId, request, event,
       // Only phones that allow ringing get the second ring.
       const ringing = tokenDocs.filter((t) => t.ringRequests !== false);
       if (!ringing.length) return;
-      const words = packageRequests.requestNotificationText(event, request,
-          recipientLanguage(user));
+      const language = recipientLanguage(user);
+      const words = packageRequests.withShipModeTitle(
+          packageRequests.requestNotificationText(event, request, language),
+          request, language);
       await sendPushToTokens({
         tokens: ringing.map((t) => t.token), tokenDocs: ringing,
         title: words.title, body: words.body,
@@ -59291,8 +59304,9 @@ exports.sweepPackageRequests = onSchedule(
 
 // ---------------------------------------------------------------------------
 // Waiting requests (docs/WAITING_REQUESTS.md, owner 2026-12-06): the
-// requests still waiting for a price whose 1 h / 4 h / "2 hours left"
-// reminder is due. Run by flushStaffActivityAlerts every 10 minutes (a
+// requests still waiting for a price whose 20-minute step (20-120 min,
+// docs/REQUEST_REMINDERS.md, 12/30/2026) / 4 h / "2 hours left" reminder
+// is due. Run by flushStaffActivityAlerts every 10 minutes (a
 // function of its own would break the reserved-CPU budget). Only due ones
 // are written, so requests saved before this existed are reminded too.
 // ---------------------------------------------------------------------------

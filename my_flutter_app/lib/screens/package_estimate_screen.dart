@@ -39,6 +39,7 @@ import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/per_kg_widgets.dart';
 import '../widgets/pay_now_widgets.dart';
+import '../widgets/ship_mode_choice.dart' show RequestModeLabel;
 import '../widgets/to_us_business_widgets.dart';
 import 'request_messages_screen.dart';
 
@@ -620,8 +621,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   EstimateRaise get _raise =>
       EstimateRaise(reason: _raiseReason, text: _raiseText.text);
 
-  String _arriveMode(PackageRequest r) =>
-      r.toUsBiz != null || r.shipMode == 'air' ? 'air' : 'sea';
+  String _arriveMode(PackageRequest r) => r.travelsByAir ? 'air' : 'sea';
 
   DateTime get _today => dayOnly(shopToday(DateTime.now()));
 
@@ -1113,6 +1113,10 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             subtitle: request != null && request.ask != null
                 ? null
                 : request?.senderName,
+            // How it travels, as big as the code beside it.
+            trailing: request == null
+                ? null
+                : RequestModeLabel(air: request.travelsByAir, fontSize: 18),
           ),
           Expanded(
             child: request == null

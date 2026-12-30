@@ -110,9 +110,14 @@ const TIMER = Object.freeze({
   DROPOFF_EVENING_BEFORE_HOUR: 18,
   CONFIRMED_EXPIRY_DAYS: 30,
   // Waiting requests (docs/WAITING_REQUESTS.md, owner 2026-12-06): the
-  // business is reminded 1 h and 4 h after a request arrives with no price,
-  // and 2 h before a price comparison ends; never 9 PM-8 AM in its zone.
-  STAFF_REMIND_1H_MS: 60 * 60 * 1000,
+  // business is reminded while a request has no price, and 2 h before a
+  // price comparison ends; never 9 PM-8 AM in its zone. Since 12/30/2026
+  // (docs/REQUEST_REMINDERS.md §2) every 20 minutes for the first two
+  // hours (STAFF_REMIND_STEPS_MIN) instead of once after 1 h, then 4 h.
+  STAFF_REMIND_STEPS_MIN: Object.freeze([20, 40, 60, 80, 100, 120]),
+  // The reminders of a request saved before 12/30/2026 that already had
+  // its 1 h reminder (staff1hAt) start after this step.
+  STAFF_REMIND_OLD_1H_MIN: 60,
   STAFF_REMIND_4H_MS: 4 * 60 * 60 * 1000,
   STAFF_ASK_ENDING_MS: 2 * 60 * 60 * 1000,
   QUIET_FROM_HOUR: 21,
@@ -3011,11 +3016,12 @@ function quietAdjustedMs(atMs, zone, deadlineMs = 0, notBeforeMs = 0) {
 
 /**
  * The waiting-request reminders still to send to the business, earliest
- * first (docs/WAITING_REQUESTS.md). Only a request with no price yet.
+ * first (docs/WAITING_REQUESTS.md, docs/REQUEST_REMINDERS.md §2). Only a
+ * request with no price yet: every 20 minutes for two hours, then 4 hours.
  *
- * While the business waits for a photo it asked for, the 1 h and 4 h
- * reminders stop; they start again, counted from the photo's arrival, once
- * it comes (one sent before the ask does not use up the one after). The
+ * While the business waits for a photo it asked for, the waiting reminders
+ * stop; they start again, counted from the photo's arrival, once it comes
+ * (one sent before the ask does not use up the one after). The
  * comparison's end is a real deadline either way.
  *
  * @param {object} request A stored request.
@@ -3024,7 +3030,7 @@ function quietAdjustedMs(atMs, zone, deadlineMs = 0, notBeforeMs = 0) {
  *   afternoon went at 11:45 PM on 2026-12-06), or drops when the morning is
  *   past the comparison's end.
  * @return {{key: string, atMs: number}[]} key is the `reminders` field that
- *   records it: staff1hAt, staff4hAt, staffAskEndingAt.
+ *   records it: staff20mAt .. staff120mAt, staff4hAt, staffAskEndingAt.
  */
 function staffReminderPlan(request, nowMs = 0) {
   if (text(request?.status, 40) !== STATUS.NEW) return [];
@@ -3056,10 +3062,19 @@ function staffReminderPlan(request, nowMs = 0) {
     if (answerBy && atMs >= answerBy) return;
     plan.push({key, atMs});
   };
-  // 1 h and 4 h wait for the morning; past the comparison's end they drop.
+  // The 20-minute steps and 4 h wait for the morning; past the comparison's
+  // end they drop. A request reminded at 1 h before 12/30/2026 (staff1hAt,
+  // for this wait) skips the steps up to an hour; one already reminded at
+  // 4 h skips them all (they would only repeat an older wait).
   if (!onCustomer) {
-    add("staff1hAt",
-        quietAdjustedMs(since + TIMER.STAFF_REMIND_1H_MS, zone), true);
+    const old1h = wasSent("staff1hAt", true);
+    const past4h = wasSent("staff4hAt", true);
+    for (const minutes of TIMER.STAFF_REMIND_STEPS_MIN) {
+      if (past4h) break;
+      if (old1h && minutes <= TIMER.STAFF_REMIND_OLD_1H_MIN) continue;
+      add(staffStepKey(minutes),
+          quietAdjustedMs(since + minutes * 60 * 1000, zone), true);
+    }
     add("staff4hAt",
         quietAdjustedMs(since + TIMER.STAFF_REMIND_4H_MS, zone), true);
   }
@@ -3071,23 +3086,57 @@ function staffReminderPlan(request, nowMs = 0) {
 }
 
 /**
+ * @param {number} minutes A reminder step (TIMER.STAFF_REMIND_STEPS_MIN).
+ * @return {string} Its `reminders` field: staff20mAt, staff40mAt, ...
+ */
+function staffStepKey(minutes) {
+  return `staff${minutes}mAt`;
+}
+
+/**
+ * The push event of a reminder step: waiting_20m .. waiting_120m.
+ *
+ * @param {number} minutes The step.
+ * @return {string} The event.
+ */
+function waitingStepEvent(minutes) {
+  return `waiting_${minutes}m`;
+}
+
+/**
+ * @param {string} event A request notification event.
+ * @return {number} The minutes of a waiting_<N>m step; 0 for anything else.
+ */
+function waitingStepMinutes(event) {
+  const match = /^waiting_(\d{1,4})m$/.exec(String(event || ""));
+  return match ? Number(match[1]) : 0;
+}
+
+/**
  * The reminders due now, and the one push they make: the ask ending wins,
- * then 4 hours, then 1 hour (several due at once after the night go as
- * one).
+ * then 4 hours, then the latest 20-minute step (several due at once after
+ * the night go as one).
  *
  * @param {object} request A stored request.
  * @param {number} nowMs Now.
- * @return {?{keys: string[], event: string}} event: ask_ending |
- *   waiting_4h | waiting_1h; null when none is due.
+ * @return {?{keys: string[], event: string, minutes: number}} event:
+ *   ask_ending | waiting_4h | waiting_<N>m (minutes N, else 0); null when
+ *   none is due.
  */
 function dueStaffReminders(request, nowMs) {
   const due = staffReminderPlan(request, nowMs)
       .filter((r) => r.atMs <= nowMs);
   if (due.length === 0) return null;
   const keys = due.map((r) => r.key);
-  const event = keys.includes("staffAskEndingAt") ? "ask_ending" :
-    keys.includes("staff4hAt") ? "waiting_4h" : "waiting_1h";
-  return {keys, event};
+  if (keys.includes("staffAskEndingAt")) {
+    return {keys, event: "ask_ending", minutes: 0};
+  }
+  if (keys.includes("staff4hAt")) {
+    return {keys, event: "waiting_4h", minutes: 0};
+  }
+  const minutes = Math.max(...TIMER.STAFF_REMIND_STEPS_MIN
+      .filter((m) => keys.includes(staffStepKey(m))));
+  return {keys, event: waitingStepEvent(minutes), minutes};
 }
 
 /**
@@ -3730,6 +3779,68 @@ function cardRequestFromShipment(shipment, args) {
 // ---------------------------------------------------------------------------
 
 /**
+ * How a request travels, for the business (docs/REQUEST_REMINDERS.md §3):
+ * "air" when the customer chose air or the request comes to the USA
+ * (direction to_us is always air), else "sea" (missing = sea).
+ *
+ * @param {object} request A stored request.
+ * @return {"air"|"sea"} The mode.
+ */
+function requestShipMode(request) {
+  if (text(request?.direction, 20) === "to_us") return "air";
+  return text(request?.shipMode, 10) === "air" ? "air" : "sea";
+}
+
+/**
+ * The start of every push and bell title a business gets about a request,
+ * so a company that ships both ways never misreads one.
+ *
+ * @param {object} request A stored request.
+ * @param {"en"|"fr"} language The reader's language.
+ * @return {string} "✈️ AIR · ", "✈️ AVION · ", "🚢 SEA · " or "🚢 MER · ".
+ */
+function shipModeTitlePrefix(request, language) {
+  const fr = language === "fr";
+  return requestShipMode(request) === "air" ?
+    (fr ? "✈️ AVION · " : "✈️ AIR · ") :
+    (fr ? "🚢 MER · " : "🚢 SEA · ");
+}
+
+/**
+ * The business's words with the mode in front of the title. Idempotent:
+ * a title that already starts with the mode is left as it is. Customers'
+ * words never pass through here.
+ *
+ * @param {{title: string, body: string}} words The push words.
+ * @param {object} request The stored request.
+ * @param {"en"|"fr"} language The reader's language.
+ * @return {{title: string, body: string}} The words with the mode.
+ */
+function withShipModeTitle(words, request, language) {
+  const prefix = shipModeTitlePrefix(request, language);
+  const title = String(words?.title || "");
+  if (title.startsWith(prefix)) return {...words, title};
+  return {...words, title: `${prefix}${title}`};
+}
+
+/**
+ * The title of a 20-minute reminder (docs/REQUEST_REMINDERS.md §2).
+ *
+ * @param {number} minutes Minutes since the wait started.
+ * @param {boolean} fr French.
+ * @return {string} "Waiting 20 min for your price", 120 -> "2 hours".
+ */
+function waitingStepTitle(minutes, fr) {
+  if (minutes > 0 && minutes % 60 === 0 && minutes >= 120) {
+    const hours = minutes / 60;
+    return fr ? `En attente de votre prix depuis ${hours} heures` :
+      `Waiting ${hours} hours for your price`;
+  }
+  return fr ? `En attente de votre prix depuis ${minutes} min` :
+    `Waiting ${minutes} min for your price`;
+}
+
+/**
  * The bell + push for one event, in the reader's language.
  *
  * @param {string} event new | confirmed | customer_declined | stale_new |
@@ -3756,8 +3867,17 @@ function requestNotificationText(event, request, language) {
       return {title: fr ? "Demande sans estimation depuis 3 jours" :
         "Request waiting 3 days for an estimate", body: `${who} · ${tail}`};
     case "waiting_1h":
+      // Still used by the super admin's "Remind the companies".
       return {title: fr ? "Un client attend votre prix" :
         "A customer is waiting for your price", body: `${who} · ${tail}`};
+    case "waiting_20m":
+    case "waiting_40m":
+    case "waiting_60m":
+    case "waiting_80m":
+    case "waiting_100m":
+    case "waiting_120m":
+      return {title: waitingStepTitle(waitingStepMinutes(event), fr),
+        body: `${who} · ${tail}`};
     case "waiting_4h":
       return {title: fr ? "Toujours sans prix depuis 4 heures" :
         "Still no price after 4 hours", body: `${who} · ${tail}`};
@@ -3814,6 +3934,12 @@ module.exports = {
   normalizeRequestCode,
   staffReminderPlan,
   dueStaffReminders,
+  staffStepKey,
+  waitingStepEvent,
+  waitingStepMinutes,
+  requestShipMode,
+  shipModeTitlePrefix,
+  withShipModeTitle,
   quietAdjustedMs,
   STATUS,
   STATUSES,

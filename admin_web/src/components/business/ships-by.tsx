@@ -3,6 +3,7 @@
 import { Plane, Ship } from "lucide-react";
 
 import type { PackageShipMode } from "@/lib/package-proof";
+import { requestTravelMode, SHIP_MODE_LABEL } from "@/lib/ship-mode-label";
 
 /**
  * "Ships by: Sea · Air" at the top of a package form (docs/AIR_PACKAGES.md
@@ -59,5 +60,23 @@ export function AirPackageBadge() {
     <small className="prf-air" title="Ships by air">
       <Plane size={11} aria-hidden="true" /> <span>Air</span>
     </small>
+  );
+}
+
+/**
+ * The big SEA / AIR label on every request a business sees
+ * (docs/REQUEST_REMINDERS.md §3): the request list rows, the top of the
+ * request window, the waiting pop-up and the Laawol admin Requests page.
+ * Give it the request (`row`) or an already-known `mode`. Customers' screens
+ * never show it.
+ */
+export function ShipModeLabel({ row, mode }: { row?: unknown; mode?: PackageShipMode }) {
+  const travel: PackageShipMode = mode ?? requestTravelMode(row);
+  const words = SHIP_MODE_LABEL[travel];
+  return (
+    <span aria-label={words.aria} className={`smode-label smode-${travel}`} role="img" title={words.aria}>
+      {travel === "air" ? <Plane aria-hidden="true" size={16} strokeWidth={2.5} /> : <Ship aria-hidden="true" size={16} strokeWidth={2.5} />}
+      <span aria-hidden="true">{words.text}</span>
+    </span>
   );
 }

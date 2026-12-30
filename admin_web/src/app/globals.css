@@ -14799,6 +14799,29 @@ html[data-lang-pending] body {
 .prf-air { display: inline-flex; align-items: center; gap: 4px; color: var(--brand-strong, #032346); font-weight: 600; }
 .ctn-table .mini-table-row > span > small.prf-air { color: var(--brand-strong, #032346); font-weight: 600; }
 p.prf-air { margin: 4px 0 0; font-size: 13px; }
+/* The big SEA / AIR label on every request a business sees (docs/REQUEST_REMINDERS.md §3, ShipModeLabel). */
+.smode-label {
+  align-items: center;
+  border-radius: 999px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 15px;
+  font-weight: 700;
+  gap: 6px;
+  justify-self: start;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  padding: 5px 12px 5px 10px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.smode-sea { background: #DBEAFE; color: #1D4ED8; }
+.smode-air { background: #FFEDD5; color: #C2410C; }
+.smode-label svg { flex: 0 0 auto; }
+/* In a row: the label, then the rest of the row's first line. */
+.smode-row { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 10px; min-width: 0; }
+.smode-row > :not(.smode-label) { flex: 1 1 140px; min-width: 0; }
+.lst-modal-head .smode-label { margin-bottom: 6px; }
 .prf-mode > span { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--ink-soft, #0b2f5b); }
 .prf-mode .segment { display: inline-flex; align-items: center; gap: 6px; }
 /* The proof editor inside the line forms. */

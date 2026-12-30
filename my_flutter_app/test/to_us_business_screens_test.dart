@@ -195,7 +195,10 @@ void main() {
     ) async {
       await _pump(tester, card(_req()));
       expect(find.text('Guinea → USA'), findsOneWidget);
-      expect(find.byIcon(Icons.flight), findsOneWidget);
+      // The route line's plane, and the big AIR label (Guinea -> USA always
+      // flies: docs/REQUEST_REMINDERS.md §3).
+      expect(find.byIcon(Icons.flight), findsNWidgets(2));
+      expect(find.byKey(const Key('request-mode-label:air')), findsOneWidget);
       expect(find.text('Lives far from New York'), findsOneWidget);
       expect(find.text('Asked: mail it on'), findsOneWidget);
       expect(

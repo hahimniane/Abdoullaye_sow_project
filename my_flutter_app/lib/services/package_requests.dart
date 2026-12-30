@@ -1203,7 +1203,9 @@ class PackageRequest {
       neededBy: NeededBy.read(d['neededBy']),
       transit: Transit.read(d['transit']),
       canMeet: CanMeet.read(d['canMeet']),
-      arrival: ArrivalRange.read(d['arrival'] ?? _map(d['estimate'])['arrival']),
+      arrival: ArrivalRange.read(
+        d['arrival'] ?? _map(d['estimate'])['arrival'],
+      ),
     );
   }
 
@@ -1330,6 +1332,11 @@ class PackageRequest {
   bool get isOpenAsk => ask?.state == askStateOpen;
 
   bool get isAirRequest => shipMode == 'air';
+
+  /// How it travels, as the business's big Sea / Air label says it
+  /// (docs/REQUEST_REMINDERS.md §3): air when the customer chose air, and a
+  /// Guinea -> USA request (`direction: to_us`) always flies; else sea.
+  bool get travelsByAir => isAirRequest || toUsBiz != null;
 
   bool get isCollect => handoff == requestHandoffCollect;
   bool get isBringIn => !isCollect;

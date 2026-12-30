@@ -25337,11 +25337,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get requestRingSilence => 'Silence';
 
   @override
-  String get requestRingSetting => 'Ring for new requests';
+  String get requestRingSetting => 'Sound for new requests';
 
   @override
   String get requestRingSettingHelp =>
-      'A new customer request rings once on this phone, a short soft sound.';
+      'A new customer request plays a short sound once on this phone, like a message.';
 
   @override
   String requestRingTitleMany(int count) {
@@ -28998,4 +28998,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lwcVoiceMessage => 'Voice message';
+
+  @override
+  String get rmlSea => 'SEA';
+
+  @override
+  String get rmlAir => 'AIR';
 }

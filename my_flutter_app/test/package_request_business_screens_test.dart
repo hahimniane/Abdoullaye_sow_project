@@ -139,8 +139,9 @@ void main() {
       return fake;
     }
 
-    testWidgets('two piles with their counts; cards say how and when',
-        (tester) async {
+    testWidgets('two piles with their counts; cards say how and when', (
+      tester,
+    ) async {
       await open(tester);
       expect(find.text('Needs estimate · 2'), findsOneWidget);
       expect(find.text('Waiting for customer · 1'), findsOneWidget);
@@ -154,27 +155,67 @@ void main() {
       expect(find.text('Mariama is writing the estimate'), findsOneWidget);
       expect(find.text('Customer not reachable on WhatsApp'), findsOneWidget);
       // Said the way a line's pieces are (phase 1's containerPiecesSummary).
-      expect(find.textContaining('1 barrel, Flat-screen TV · Guinea'), findsOneWidget);
+      expect(
+        find.textContaining('1 barrel, Flat-screen TV · Guinea'),
+        findsOneWidget,
+      );
       // The confirmed one is Expected, in the Waiting list - not here.
       expect(find.byKey(const ValueKey('request-card:d')), findsNothing);
     });
 
-    testWidgets('Customer agreed by phone confirms the shown version',
-        (tester) async {
+    testWidgets('Customer agreed by phone confirms the shown version', (
+      tester,
+    ) async {
       final fake = await open(tester);
       await _tap(tester, 'requests-chip-waiting');
       expect(find.text(r'Estimate $165.00'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('request-agreed-by-phone:c')));
       await tester.pumpAndSettle();
       expect(find.text('Customer agreed by phone?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Customer agreed by phone'));
-      await tester.pumpAndSettle();
-      expect(
-        fake.of('confirmPackageRequestByPhone').single,
-        {'requestId': 'c', 'version': 1},
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Customer agreed by phone'),
       );
+      await tester.pumpAndSettle();
+      expect(fake.of('confirmPackageRequestByPhone').single, {
+        'requestId': 'c',
+        'version': 1,
+      });
       expect(find.text('Confirmed for the customer.'), findsOneWidget);
     });
+
+    // docs/REQUEST_REMINDERS.md §3: a company that ships both ways sees at
+    // once how each request travels.
+    for (final (locale, sea, air) in const [
+      (Locale('en'), 'SEA', 'AIR'),
+      (Locale('fr'), 'MER', 'AVION'),
+    ]) {
+      testWidgets('every row says SEA or AIR, big ($locale)', (tester) async {
+        await open(
+          tester,
+          locale: locale,
+          list: [
+            _req('a', 'new', {'shipMode': 'sea'}),
+            _req('b', 'new', {'shipMode': 'air'}),
+            _req('e', 'new'),
+          ],
+        );
+        expect(
+          find.byKey(const Key('request-mode-label:sea')),
+          findsNWidgets(2),
+        );
+        expect(find.byKey(const Key('request-mode-label:air')), findsOneWidget);
+        expect(find.text(sea), findsNWidgets(2));
+        expect(find.text(air), findsOneWidget);
+        // At least as big as the request's code on the row.
+        final code = tester.widget<Text>(find.textContaining('R-AAAAA'));
+        final label = tester.widget<Text>(find.text(air));
+        expect(
+          label.style!.fontSize!,
+          greaterThanOrEqualTo(code.style!.fontSize!),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('empty piles', (tester) async {
       await open(tester, list: const []);
@@ -247,6 +288,31 @@ void main() {
       );
       return fake;
     }
+
+    for (final (locale, air) in const [
+      (Locale('en'), 'AIR'),
+      (Locale('fr'), 'AVION'),
+    ]) {
+      testWidgets('the header says AIR beside the code ($locale)', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          _req('a', 'new', {'shipMode': 'air'}),
+          locale: locale,
+          width: 360,
+        );
+        expect(find.byKey(const Key('request-mode-label:air')), findsOneWidget);
+        expect(find.text(air), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the header says SEA when no mode was stored', (tester) async {
+      await open(tester, _req('a', 'new'));
+      expect(find.byKey(const Key('request-mode-label:sea')), findsOneWidget);
+      expect(find.text('SEA'), findsOneWidget);
+    });
 
     testWidgets('three boxes are priced each or all together', (tester) async {
       final boxes = _req('a', 'new', {
@@ -389,13 +455,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('takes the lock, prefills the barrel, sends every price',
-        (tester) async {
+    testWidgets('takes the lock, prefills the barrel, sends every price', (
+      tester,
+    ) async {
       final fake = await open(tester, _req('a', 'new'));
       expect(fake.of('startPackageEstimate').single['takeover'], isFalse);
       expect(find.byKey(const Key('estimate-lock-mine')), findsOneWidget);
       expect(
-        tester.widget<TextField>(find.byKey(const Key('estimate-price:p1'))).controller!.text,
+        tester
+            .widget<TextField>(find.byKey(const Key('estimate-price:p1')))
+            .controller!
+            .text,
         '120',
       );
       // A piece with no price is refused at the field.
@@ -457,21 +527,26 @@ void main() {
       );
     });
 
-    testWidgets('someone else\'s live lock leaves it read only', (tester) async {
+    testWidgets('someone else\'s live lock leaves it read only', (
+      tester,
+    ) async {
       final fake = FakePackageRequests()
-        ..refuse['startPackageEstimate'] = FakePackageRequests.failure(
-          'failed-precondition',
-          {
-            'reason': 'estimate_locked',
-            'lockedByName': 'Mariama',
-            'untilMs': _nowMs + 10 * 60000,
-          },
-        );
+        ..refuse['startPackageEstimate'] =
+            FakePackageRequests.failure('failed-precondition', {
+              'reason': 'estimate_locked',
+              'lockedByName': 'Mariama',
+              'untilMs': _nowMs + 10 * 60000,
+            });
       await open(tester, _req('a', 'new'), service: fake);
       expect(find.byKey(const Key('estimate-lock-other')), findsOneWidget);
-      expect(find.textContaining('Mariama is writing the estimate until'), findsOneWidget);
       expect(
-        tester.widget<TextField>(find.byKey(const Key('estimate-price:p2'))).enabled,
+        find.textContaining('Mariama is writing the estimate until'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('estimate-price:p2')))
+            .enabled,
         isFalse,
       );
       expect(find.byKey(const Key('estimate-take-over')), findsNothing);
@@ -490,15 +565,19 @@ void main() {
           },
         );
       await open(tester, _req('a', 'new'), service: fake);
-      expect(find.text('Mariama stopped writing. You can take over.'), findsOneWidget);
+      expect(
+        find.text('Mariama stopped writing. You can take over.'),
+        findsOneWidget,
+      );
       fake.refuse.clear();
       await _tap(tester, 'estimate-take-over');
       expect(fake.of('startPackageEstimate').last['takeover'], isTrue);
       expect(find.byKey(const Key('estimate-lock-mine')), findsOneWidget);
     });
 
-    testWidgets('a version that moves under the editor asks for a refresh',
-        (tester) async {
+    testWidgets('a version that moves under the editor asks for a refresh', (
+      tester,
+    ) async {
       final fake = await open(
         tester,
         _req('c', 'estimate_sent', {'estimate': _estimate(1, 16500)}),
@@ -507,9 +586,9 @@ void main() {
         lock: RequestLock(uid: 'me', name: 'Me', untilMs: 1 << 50),
         version: 1,
       );
-      fake.doc('c').add(
-        _req('c', 'estimate_sent', {'estimate': _estimate(2, 17000)}),
-      );
+      fake
+          .doc('c')
+          .add(_req('c', 'estimate_sent', {'estimate': _estimate(2, 17000)}));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('estimate-stale')), findsOneWidget);
       await _tap(tester, 'estimate-send');
@@ -517,15 +596,19 @@ void main() {
       await _tap(tester, 'estimate-refresh');
       expect(find.byKey(const Key('estimate-stale')), findsNothing);
       expect(
-        tester.widget<TextField>(find.byKey(const Key('estimate-price:p2'))).controller!.text,
+        tester
+            .widget<TextField>(find.byKey(const Key('estimate-price:p2')))
+            .controller!
+            .text,
         '50',
       );
       await _tap(tester, 'estimate-send');
       expect(fake.of('sendPackageEstimate').single['baseVersion'], 2);
     });
 
-    testWidgets('the server\'s stale answer also asks for a refresh',
-        (tester) async {
+    testWidgets('the server\'s stale answer also asks for a refresh', (
+      tester,
+    ) async {
       final fake = FakePackageRequests()
         ..refuse['sendPackageEstimate'] = FakePackageRequests.failure(
           'failed-precondition',
@@ -544,10 +627,10 @@ void main() {
       expect(find.text('Give a reason.'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('request-reason')), 'No TVs');
       await _tap(tester, 'request-reason-confirm');
-      expect(
-        fake.of('declinePackageRequest').single,
-        {'requestId': 'a', 'reason': 'No TVs'},
-      );
+      expect(fake.of('declinePackageRequest').single, {
+        'requestId': 'a',
+        'reason': 'No TVs',
+      });
       expect(find.text('Request declined.'), findsOneWidget);
     });
 
@@ -583,16 +666,18 @@ void main() {
     // docs/PRICE_CLARITY.md: list price vs quoted, Free, a quoted line's
     // normal price, one price for everything.
     group('price clarity', () {
-      testWidgets('the normal price label is not cut on a phone (owner 12/19)',
-          (tester) async {
-        for (final locale in const [Locale('en'), Locale('fr')]) {
-          await open(tester, _req('a', 'new'), locale: locale, width: 375);
-          final field = find.byKey(const Key('estimate-normal:p2'));
-          expect(field, findsOneWidget);
-          expect(tester.getSize(field).width, greaterThan(280));
-          expect(tester.takeException(), isNull);
-        }
-      });
+      testWidgets(
+        'the normal price label is not cut on a phone (owner 12/19)',
+        (tester) async {
+          for (final locale in const [Locale('en'), Locale('fr')]) {
+            await open(tester, _req('a', 'new'), locale: locale, width: 375);
+            final field = find.byKey(const Key('estimate-normal:p2'));
+            expect(field, findsOneWidget);
+            expect(tester.getSize(field).width, greaterThan(280));
+            expect(tester.takeException(), isNull);
+          }
+        },
+      );
 
       // Owner 12/22: still cut on a small phone. The label wraps, never "...".
       testWidgets('the normal price label wraps whole on a 320 px phone', (
@@ -616,12 +701,16 @@ void main() {
         }
       });
 
-      testWidgets('tags each line; a normal price shows the discount',
-          (tester) async {
+      testWidgets('tags each line; a normal price shows the discount', (
+        tester,
+      ) async {
         final fake = await open(tester, _req('a', 'new'));
         expect(find.byKey(const Key('estimate-list:p1')), findsOneWidget);
         expect(find.textContaining('From your price list'), findsOneWidget);
-        expect(find.byKey(const Key('estimate-needs-price:p2')), findsOneWidget);
+        expect(
+          find.byKey(const Key('estimate-needs-price:p2')),
+          findsOneWidget,
+        );
         expect(find.text('Needs your price'), findsOneWidget);
         // Only a quoted line asks for its normal price.
         expect(find.byKey(const Key('estimate-normal:p1')), findsNothing);
@@ -670,8 +759,9 @@ void main() {
         );
       });
 
-      testWidgets('one price for everything: blank refused, then sent',
-          (tester) async {
+      testWidgets('one price for everything: blank refused, then sent', (
+        tester,
+      ) async {
         final fake = await open(tester, _req('a', 'new'));
         await _tap(tester, 'estimate-one-total');
         expect(find.byKey(const Key('estimate-price:p1')), findsNothing);
@@ -747,7 +837,11 @@ void main() {
             _req('d', 'confirmed', {'estimate': _estimate(1, 16500)}),
             _req('e', 'confirmed', {
               'handoff': 'collect',
-              'pickup': {'address': '9 Elm', 'date': '2026-10-27', 'window': 'morning'},
+              'pickup': {
+                'address': '9 Elm',
+                'date': '2026-10-27',
+                'window': 'morning',
+              },
               'payment': {'timing': 'card', 'paidCents': 24000},
               'cardOrder': {'orderId': 'o1', 'shipmentId': 's1'},
             }),
@@ -833,12 +927,12 @@ void main() {
       return (fake: fake, results: results);
     }
 
-    String totalShown(WidgetTester tester) => tester
-        .widget<Text>(find.byKey(const Key('pieces-total-amount')))
-        .data!;
+    String totalShown(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('pieces-total-amount'))).data!;
 
-    testWidgets('prices from the estimate, a payment, then the line',
-        (tester) async {
+    testWidgets('prices from the estimate, a payment, then the line', (
+      tester,
+    ) async {
       final opened = await open(
         tester,
         _req('d', 'confirmed', {'estimate': _estimate(1, 16500)}),
@@ -850,7 +944,10 @@ void main() {
       expect(totalShown(tester), r'$170.00');
       await _tap(tester, 'wpk-money-received');
       await _tap(tester, 'receive-save');
-      expect(find.text('Say which staff member received the payment.'), findsNothing);
+      expect(
+        find.text('Say which staff member received the payment.'),
+        findsNothing,
+      );
       expect(opened.fake.of('receivePackageRequest'), isEmpty);
       await _tap(tester, 'wpk-money-received-by');
       await tester.tap(find.text('Awa Camara'));
@@ -858,10 +955,20 @@ void main() {
       await _tap(tester, 'receive-save');
       final body = opened.fake.of('receivePackageRequest').single;
       expect(body['pieces'], [
-        {'id': 'p1', 'kind': 'barrel', 'description': '', 'sizeIn': null,
-          'priceCents': 12000},
-        {'id': 'p2', 'kind': 'other', 'description': 'Flat-screen TV',
-          'sizeIn': null, 'priceCents': 5000},
+        {
+          'id': 'p1',
+          'kind': 'barrel',
+          'description': '',
+          'sizeIn': null,
+          'priceCents': 12000,
+        },
+        {
+          'id': 'p2',
+          'kind': 'other',
+          'description': 'Flat-screen TV',
+          'sizeIn': null,
+          'priceCents': 5000,
+        },
       ]);
       expect(body['payment'], {
         'amountCents': 17000,
@@ -872,8 +979,9 @@ void main() {
     });
 
     // One price for the whole package (docs/PACKAGE_ONE_PRICE.md).
-    testWidgets('one price: opens on the estimate total and shares it',
-        (tester) async {
+    testWidgets('one price: opens on the estimate total and shares it', (
+      tester,
+    ) async {
       final opened = await open(
         tester,
         _req('d', 'confirmed', {'estimate': _estimate(1, 16500)}),
@@ -894,12 +1002,15 @@ void main() {
       await _type(tester, 'pieces-package-price', '100');
       await _tap(tester, 'receive-save');
       final body = opened.fake.of('receivePackageRequest').single;
-      expect([for (final p in body['pieces'] as List) (p as Map)['priceCents']],
-          [5000, 5000]);
+      expect(
+        [for (final p in body['pieces'] as List) (p as Map)['priceCents']],
+        [5000, 5000],
+      );
     });
 
-    testWidgets('one price: blank is refused at the price field',
-        (tester) async {
+    testWidgets('one price: blank is refused at the price field', (
+      tester,
+    ) async {
       final opened = await open(
         tester,
         _req('d', 'confirmed'),
@@ -909,15 +1020,20 @@ void main() {
       expect(opened.fake.of('receivePackageRequest'), isEmpty);
       expect(find.byKey(const Key('receive-price-required')), findsNothing);
       // Said once, at the price field (not also under the pieces).
-      expect(find.text('Enter the package\'s price: more than \$0.'),
-          findsOneWidget);
-      expect(find.byKey(const Key('pieces-package-price-block')),
-          findsOneWidget);
+      expect(
+        find.text('Enter the package\'s price: more than \$0.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('pieces-package-price-block')),
+        findsOneWidget,
+      );
     });
 
     // "Ships by: Sea · Air" (docs/AIR_PACKAGES.md §7).
-    testWidgets('offers Ships by only to a business that ships by air',
-        (tester) async {
+    testWidgets('offers Ships by only to a business that ships by air', (
+      tester,
+    ) async {
       final opened = await open(
         tester,
         _req('d', 'confirmed', {'estimate': _estimate(1, 16500)}),
@@ -930,8 +1046,9 @@ void main() {
       expect(body.containsKey('photoPaths'), isFalse);
     });
 
-    testWidgets('Sea hides the proof fields, Air shows and sends them',
-        (tester) async {
+    testWidgets('Sea hides the proof fields, Air shows and sends them', (
+      tester,
+    ) async {
       final opened = await open(
         tester,
         _req('d', 'confirmed', {'estimate': _estimate(1, 16500)}),
@@ -948,8 +1065,9 @@ void main() {
       expect(body['weightLb'], 12);
     });
 
-    testWidgets('sends sea with no proof when Sea stays chosen',
-        (tester) async {
+    testWidgets('sends sea with no proof when Sea stays chosen', (
+      tester,
+    ) async {
       final opened = await open(
         tester,
         _req('d', 'confirmed', {'estimate': _estimate(1, 16500)}),
@@ -978,10 +1096,20 @@ void main() {
       await _tap(tester, 'receive-save');
       final body = opened.fake.of('receivePackageRequest').single;
       expect(body['pieces'], [
-        {'id': 'p1', 'kind': 'barrel', 'description': '', 'sizeIn': null,
-          'priceCents': 12000},
-        {'id': '', 'kind': 'box', 'description': 'Shoes', 'sizeIn': null,
-          'priceCents': 2500},
+        {
+          'id': 'p1',
+          'kind': 'barrel',
+          'description': '',
+          'sizeIn': null,
+          'priceCents': 12000,
+        },
+        {
+          'id': '',
+          'kind': 'box',
+          'description': 'Shoes',
+          'sizeIn': null,
+          'priceCents': 2500,
+        },
       ]);
     });
 
@@ -1041,8 +1169,9 @@ void main() {
       expect(body.containsKey('pickupFeeCents'), isFalse);
     });
 
-    testWidgets('a piece with no price is refused (every piece is priced)',
-        (tester) async {
+    testWidgets('a piece with no price is refused (every piece is priced)', (
+      tester,
+    ) async {
       final opened = await open(tester, _req('d', 'confirmed'));
       // Only the barrel has a price: the TV has none.
       expect(find.text('Enter a price for every piece.'), findsOneWidget);
@@ -1127,8 +1256,9 @@ void main() {
       return fake;
     }
 
-    testWidgets('saves accept, hours, pickup areas and Pay now',
-        (tester) async {
+    testWidgets('saves accept, hours, pickup areas and Pay now', (
+      tester,
+    ) async {
       final fake = await open(tester);
       expect(find.text('https://laawoldigital.com/r/conakry'), findsOneWidget);
       await _tap(tester, 'settings-accept');
@@ -1172,9 +1302,14 @@ void main() {
           requestSlugEdits: 1,
         ),
       );
-      expect(find.text('The link name was already changed once.'), findsOneWidget);
       expect(
-        tester.widget<TextField>(find.byKey(const Key('settings-slug'))).enabled,
+        find.text('The link name was already changed once.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('settings-slug')))
+            .enabled,
         isFalse,
       );
     });

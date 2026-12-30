@@ -456,9 +456,12 @@ describe("submitting a request", () => {
     assert.equal(owner.length, 1);
     assert.equal(owner[0].data.type, "package_request");
     assert.equal(owner[0].data.event, "new");
-    assert.equal(owner[0].title, "New package request");
+    // The mode first (docs/REQUEST_REMINDERS.md §3); missing = sea.
+    assert.equal(owner[0].title, "🚢 SEA · New package request");
+    assert.equal(owner[0].data.shipMode, "sea");
     assert.equal((await bells(MARIAMA)).length, 1);
-    assert.equal((await bells(AWA))[0].title, "Nouvelle demande d'envoi");
+    assert.equal((await bells(AWA))[0].title,
+        "🚢 MER · Nouvelle demande d'envoi");
     assert.equal((await bells(NO_CONTAINERS)).length, 0);
   });
 
@@ -1295,10 +1298,12 @@ describe("the hourly sweep", () => {
         await backdate(requestId, {createdAtMs: Date.now() - 3 * DAY - 1000,
           timeZone: daytimeZone()});
         // The waiting reminders come first (docs/WAITING_REQUESTS.md): the
-        // 1 h and 4 h ones, overdue together, go as one push.
+        // 20-minute steps and 4 h, overdue together, go as one push.
         await sweep();
         let stored = await requestDoc(requestId);
-        assert.ok(stored.reminders.staff1hAt);
+        for (const m of [20, 40, 60, 80, 100, 120]) {
+          assert.ok(stored.reminders[`staff${m}mAt`], `${m}`);
+        }
         assert.ok(stored.reminders.staff4hAt);
         const waiting = await db.collection("users").doc(OWNER)
             .collection("notifications")
@@ -1332,13 +1337,22 @@ describe("the hourly sweep", () => {
     await functions.flushStaffActivityAlerts.run({});
     await functions.flushStaffActivityAlerts.run({});
     const stored = await requestDoc(requestId);
-    assert.ok(stored.reminders.staff1hAt);
+    // Two hours of 20-minute steps (docs/REQUEST_REMINDERS.md) overdue
+    // at once: one push, the latest step.
+    assert.ok(stored.reminders.staff120mAt);
+    assert.ok(stored.reminders.staff20mAt);
     assert.equal(stored.reminders.staff4hAt, undefined);
-    const bell = await db.collection("users").doc(OWNER)
+    const reminders = await db.collection("users").doc(OWNER)
         .collection("notifications")
-        .where("data.requestId", "==", requestId)
-        .where("data.event", "==", "waiting_1h").get();
-    assert.equal(bell.size, 1, "one push, never two");
+        .where("data.requestId", "==", requestId).get();
+    const steps = reminders.docs.map((doc) => doc.data())
+        .filter((n) => /^waiting_/.test(n.data.event));
+    assert.equal(steps.length, 1, "one push, never two");
+    assert.equal(steps[0].data.event, "waiting_120m");
+    assert.equal(steps[0].data.shipMode, "sea");
+    // The business sees how it travels first (docs/REQUEST_REMINDERS.md §3).
+    assert.match(steps[0].title, new RegExp("^🚢 (SEA · Waiting 2 hours|" +
+        "MER · En attente de votre prix depuis 2 heures)"));
   });
 
   it("reminds once about an unconfirmed estimate, then expires it",

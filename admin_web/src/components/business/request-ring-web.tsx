@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BellRing } from "lucide-react";
 import { currentLanguage } from "@/lib/format";
-import { moreRingingText, newRingingIds, RING_LIMIT_MS, RING_SILENCE_EVENT, ringingTitle, ringShouldStop, ringSoundShouldPlay } from "@/lib/request-ring";
+import { moreRingingText, newRingingIds, REQUEST_SOUND_URL, requestNotificationTag, RING_LIMIT_MS, RING_SILENCE_EVENT, ringingTitle, ringShouldStop, ringSoundShouldPlay } from "@/lib/request-ring";
 import { waitingItems } from "@/lib/waiting-requests";
 
 // A new package request rings in the open console (functions/request_ring.js):
-// the short ringtone once per new request, a bar above every page for up to
+// a short normal notification ding once per new request (never a phone-call
+// ring, docs/REQUEST_REMINDERS.md §1), a bar above every page for up to
 // a minute, the tab
 // title and a computer notification. Opening it here or on any phone stops it.
 // Names and counts are written per language (data-no-translate); fixed words
@@ -47,7 +48,8 @@ export function RequestRingWeb({ rows, loading, onOpen }: Props) {
       try {
         const note = new Notification(l === "fr" ? "Nouvelle demande d'envoi" : "New package request", {
           body: item ? [item.who, item.what, item.code].filter(Boolean).join(" · ") : "",
-          tag: `req_${fresh[0]}`,
+          // The same tag as the phone pushes: a newer one replaces this one.
+          tag: requestNotificationTag(fresh[0]),
         });
         note.onclick = () => {
           window.focus();
@@ -82,7 +84,7 @@ export function RequestRingWeb({ rows, loading, onOpen }: Props) {
     return () => window.clearInterval(timer);
   }, [ringing.length, rows]);
 
-  // The ringtone plays once each time a new request starts ringing (no loop).
+  // The ding plays once each time a new request starts ringing (no loop).
   const active = ringing.length > 0;
   const ringCount = useRef(0);
   useEffect(() => {
@@ -90,7 +92,7 @@ export function RequestRingWeb({ rows, loading, onOpen }: Props) {
     ringCount.current = ringing.length;
     if (!ringSoundShouldPlay(previousCount, ringing.length)) return;
     if (!audio.current) {
-      audio.current = new Audio("/sounds/new_request.mp3");
+      audio.current = new Audio(REQUEST_SOUND_URL);
       audio.current.loop = false;
     }
     const sound = audio.current;

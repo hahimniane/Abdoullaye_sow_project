@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The new-request ringtone is only named by pushes and the notification
-     channel, never by code: keep it when resources are shrunk. -->
+<!-- The request sounds are only named by pushes and the notification
+     channels, never by code: keep them when resources are shrunk.
+     request_ding = new requests + reminders since 12/30/2026;
+     new_request = the old ringing channel, kept for phones that have it. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/new_request" />
+    tools:keep="@raw/new_request,@raw/request_ding" />

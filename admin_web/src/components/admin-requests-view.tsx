@@ -13,6 +13,7 @@ import { httpsCallable } from "firebase/functions";
 import { MessageCircle, Package, Pencil, Phone, Plus, RefreshCw, Send } from "lucide-react";
 
 import { RequestPhotos } from "@/components/business/request-photos";
+import { ShipModeLabel } from "@/components/business/ships-by";
 import { AdminFixRequest } from "@/components/admin-fix-request";
 import { CustomerLanguageTag } from "@/components/customer-language-tag";
 import { UnsentList } from "@/components/admin-unsent-view";
@@ -136,6 +137,8 @@ function RequestCard({ request, lang, onChanged }: { request: AdminRequest; lang
   return (
     <li className="wr-admin-row arq-row">
       <div className="arq-head">
+        {/* The big SEA / AIR label, left of the customer's name (docs/REQUEST_REMINDERS.md §3). */}
+        <ShipModeLabel mode={request.shipMode} />
         <strong className="arq-name">
           {request.name ? <span data-no-translate>{request.name}</span> : <span>No name</span>}
         </strong>
@@ -148,7 +151,6 @@ function RequestCard({ request, lang, onChanged }: { request: AdminRequest; lang
       <RequestPhotos paths={photos} />
       <span className="wr-item-meta">
         <span data-no-translate>{countryName({ id: request.countryId, name: request.countryName }, lang)}</span>
-        <span className="wr-tag">{request.shipMode === "air" ? "By air" : "By sea"}</span>
         <span data-no-translate>{formatDateTime(request.createdAtMs)}</span>
         <CustomerLanguageTag language={request.language} />
       </span>

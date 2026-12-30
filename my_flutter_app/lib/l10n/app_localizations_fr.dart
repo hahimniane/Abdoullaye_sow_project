@@ -25717,11 +25717,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get requestRingSilence => 'Silence';
 
   @override
-  String get requestRingSetting => 'Sonner pour les nouvelles demandes';
+  String get requestRingSetting => 'Son pour les nouvelles demandes';
 
   @override
   String get requestRingSettingHelp =>
-      'Une nouvelle demande client sonne une fois sur ce téléphone, un son court et doux.';
+      'Une nouvelle demande client joue un son court une fois sur ce téléphone, comme un message.';
 
   @override
   String requestRingTitleMany(int count) {
@@ -29418,4 +29418,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get lwcVoiceMessage => 'Message vocal';
+
+  @override
+  String get rmlSea => 'MER';
+
+  @override
+  String get rmlAir => 'AVION';
 }

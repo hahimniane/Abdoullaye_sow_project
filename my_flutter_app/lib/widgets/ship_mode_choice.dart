@@ -102,3 +102,71 @@ class AirPackageBadge extends StatelessWidget {
     );
   }
 }
+
+/// The SEA label's colors (docs/REQUEST_REMINDERS.md §3): deep blue on
+/// light blue. The website console uses the same.
+const requestModeSeaInk = Color(0xFF1D4ED8);
+const requestModeSeaFill = Color(0xFFDBEAFE);
+
+/// The AIR label's colors: orange on light orange.
+const requestModeAirInk = Color(0xFFC2410C);
+const requestModeAirFill = Color(0xFFFFEDD5);
+
+/// The big SEA / AIR label every request shows the business
+/// (docs/REQUEST_REMINDERS.md §3, owner 12/30/2026): a company that ships
+/// both ways must never misread how a request travels. A ship or a plane,
+/// one bold uppercase word, its own color, at least as big as the request's
+/// code. Business screens only; customers' screens do not show it.
+class RequestModeLabel extends StatelessWidget {
+  const RequestModeLabel({super.key, required this.air, this.fontSize = 14});
+
+  /// True for AIR (plane, orange), false for SEA (ship, blue): pass
+  /// `PackageRequest.travelsByAir`.
+  final bool air;
+
+  /// The word's size; the icon and padding follow it. Match or beat the
+  /// size of the request code next to it.
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final ink = air ? requestModeAirInk : requestModeSeaInk;
+    final fill = air ? requestModeAirFill : requestModeSeaFill;
+    final word = air ? l10n.rmlAir : l10n.rmlSea;
+    return Container(
+      key: Key('request-mode-label:${air ? 'air' : 'sea'}'),
+      padding: EdgeInsets.symmetric(
+        horizontal: fontSize * 0.7,
+        vertical: fontSize * 0.25,
+      ),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: ink.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            air ? Icons.flight : Icons.directions_boat,
+            size: fontSize + 4,
+            color: ink,
+          ),
+          SizedBox(width: fontSize * 0.35),
+          Text(
+            word.toUpperCase(),
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: fontSize,
+              height: 1.1,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+              color: ink,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

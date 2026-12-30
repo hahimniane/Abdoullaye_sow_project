@@ -63,7 +63,7 @@ import {
   type PackageShipMode,
   type ProofDraft,
 } from "@/lib/package-proof";
-import { ShipsByChoice } from "@/components/business/ships-by";
+import { ShipModeLabel, ShipsByChoice } from "@/components/business/ships-by";
 import { CONTAINER_MESSAGES } from "@/lib/container-manifest";
 import { readPiecePrice, type PieceDraft } from "@/lib/piece-drafts";
 import { PRICE_MODE, PRICE_MODE_HINT, PRICE_MODE_OPTIONS, packagePriceModeOf, type PriceMode } from "@/lib/package-price-mode";
@@ -359,7 +359,10 @@ function RequestTitle({ row }: { row: Row }) {
   const l = lang();
   const destination = { id: str(row.destinationCountryId, 60), name: str(row.destinationCountryName, 120) };
   const pieces = requestPieces(row);
+  // The big SEA / AIR label leads every request row (docs/REQUEST_REMINDERS.md §3).
   return (
+    <span className="smode-row">
+    <ShipModeLabel row={row} />
     <span className="pkq-title">
       <strong data-no-translate>{requestSummaryText(pieces, l)}</strong>
       {/* Which car: the business sees it before it opens the request. */}
@@ -370,6 +373,7 @@ function RequestTitle({ row }: { row: Row }) {
         <span data-no-translate>{str(row.code, 20)}</span>
         {destination.id && <span data-no-translate>{` · ${countryName(destination, l)}`}</span>}
       </small>
+    </span>
     </span>
   );
 }
@@ -910,7 +914,6 @@ function ClosedAsksSection({ rows, focusId }: { rows: FirestoreRow[]; focusId: s
                 <RequestTitle row={row} />
                 <span className="status-pill muted">{OUTCOME_LABELS[state]}</span>
               </span>
-              <small>{str(row.shipMode) === "air" ? "Air" : "Sea"}</small>
               {priceWasText(row, l) && <small data-no-translate>{priceWasText(row, l)}</small>}
               {rankText(row, l) && <small data-no-translate>{rankText(row, l)}</small>}
             </div>
@@ -1155,6 +1158,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
       <div className="lst-modal pkq-modal" onClick={(event) => event.stopPropagation()}>
         <header className="lst-modal-head">
           <div>
+            <ShipModeLabel row={row} />
             <h3>{isAsk ? "Send your price" : "Estimate"}</h3>
             <p>
               <span data-no-translate>{str(row.code)}</span> ·{" "}
@@ -1709,6 +1713,7 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
       <div className="lst-modal pkq-modal" onClick={(event) => event.stopPropagation()}>
         <header className="lst-modal-head">
           <div>
+            <ShipModeLabel row={row} />
             <h3>Request</h3>
             <p><span data-no-translate>{str(row.code)}</span></p>
           </div>
@@ -1949,6 +1954,7 @@ function ReceiveDialog({ businessId, row, staffOptions, onClose, onReceived, onF
       <div className="lst-modal pkq-modal" onClick={(event) => event.stopPropagation()}>
         <header className="lst-modal-head">
           <div>
+            <ShipModeLabel mode={shipMode} />
             <h3>{kgCame ? "Weigh the package" : collect ? "Picked up · Received" : <span data-no-translate>{l === "fr" ? "Reçu" : "Received"}</span>}</h3>
             {onePriceMode
               ? <p>Confirm the final price. This registers the package and sends the received message on WhatsApp.</p>

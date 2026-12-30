@@ -14743,8 +14743,8 @@
   "requestRingTitle": "Nouvelle demande d'envoi",
   "requestRingOpen": "Ouvrir la demande",
   "requestRingSilence": "Silence",
-  "requestRingSetting": "Sonner pour les nouvelles demandes",
-  "requestRingSettingHelp": "Une nouvelle demande client sonne une fois sur ce téléphone, un son court et doux.",
+  "requestRingSetting": "Son pour les nouvelles demandes",
+  "requestRingSettingHelp": "Une nouvelle demande client joue un son court une fois sur ce téléphone, comme un message.",
   "requestRingTitleMany": "{count} nouvelles demandes d'envoi",
   "@requestRingTitleMany": {
     "placeholders": {
@@ -16806,5 +16806,9 @@
   "lwcNoCalls": "Pas encore d'appels. Les clients peuvent vous appeler gratuitement par Laawol.",
   "@lwcNoCalls": {"description": "Calls through Laawol (docs/LAAWOL_CALLS.md): empty business Calls screen"},
   "lwcVoiceMessage": "Message vocal",
-  "@lwcVoiceMessage": {"description": "Calls through Laawol (docs/LAAWOL_CALLS.md): label over a voice message player on a call row"}
+  "@lwcVoiceMessage": {"description": "Calls through Laawol (docs/LAAWOL_CALLS.md): label over a voice message player on a call row"},
+  "rmlSea": "MER",
+  "@rmlSea": {"description": "Big Sea / Air label on a request, business side (docs/REQUEST_REMINDERS.md 3): the word next to the ship icon, bold uppercase"},
+  "rmlAir": "AVION",
+  "@rmlAir": {"description": "Big Sea / Air label on a request, business side (docs/REQUEST_REMINDERS.md 3): the word next to the plane icon, bold uppercase"}
 }

@@ -1,7 +1,8 @@
 /**
  * Ringing for new package requests in the business console
  * (functions/request_ring.js). While the console is open, a request that
- * arrives plays the short ringtone (about 7 seconds) once and shows the bar
+ * arrives plays a short normal notification "ding" (about 1 second) once
+ * (docs/REQUEST_REMINDERS.md §1: never like a phone call) and shows the bar
  * for up to a minute; opening it anywhere (a phone, the app, this console)
  * stops it: the server writes `ringStoppedAt` on the request.
  *
@@ -23,6 +24,21 @@ function millis(value: unknown): number {
 
 /** Window event: the waiting-requests pop-up was answered, stop ringing. */
 export const RING_SILENCE_EVENT = "laawol:ring-silence";
+
+/**
+ * The new-request sound: a short normal notification ding, played once
+ * (docs/REQUEST_REMINDERS.md §1, owner 12/30/2026). The old 6.9 s chime
+ * (/sounds/new_request.mp3) stays on the server for old cached pages.
+ */
+export const REQUEST_SOUND_URL = "/sounds/request_ding.mp3";
+
+/**
+ * The computer notification's tag: the same `request-<id>` as the phone
+ * pushes, so a newer notification about the request replaces the last one.
+ */
+export function requestNotificationTag(requestId: string): string {
+  return `request-${requestId}`;
+}
 
 /** How long the ringing bar stays up at most (the sound itself plays once). */
 export const RING_LIMIT_MS = 60 * 1000;

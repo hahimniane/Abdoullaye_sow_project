@@ -12,6 +12,7 @@ import '../services/package_requests.dart';
 import '../services/waiting_requests.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import 'ship_mode_choice.dart' show RequestModeLabel;
 
 /// Waiting requests on the business home (docs/WAITING_REQUESTS.md, owner
 /// 2026-12-06): a red bar while any request waits for the business's price,
@@ -367,9 +368,17 @@ class _WaitingRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  label,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                Row(
+                  children: [
+                    RequestModeLabel(air: request.travelsByAir),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Wrap(

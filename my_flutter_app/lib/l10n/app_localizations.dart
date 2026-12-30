@@ -42645,13 +42645,13 @@ abstract class AppLocalizations {
   /// No description provided for @requestRingSetting.
   ///
   /// In en, this message translates to:
-  /// **'Ring for new requests'**
+  /// **'Sound for new requests'**
   String get requestRingSetting;
 
   /// No description provided for @requestRingSettingHelp.
   ///
   /// In en, this message translates to:
-  /// **'A new customer request rings once on this phone, a short soft sound.'**
+  /// **'A new customer request plays a short sound once on this phone, like a message.'**
   String get requestRingSettingHelp;
 
   /// No description provided for @requestRingTitleMany.
@@ -48683,6 +48683,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Voice message'**
   String get lwcVoiceMessage;
+
+  /// Big Sea / Air label on a request, business side (docs/REQUEST_REMINDERS.md 3): the word next to the ship icon, bold uppercase
+  ///
+  /// In en, this message translates to:
+  /// **'SEA'**
+  String get rmlSea;
+
+  /// Big Sea / Air label on a request, business side (docs/REQUEST_REMINDERS.md 3): the word next to the plane icon, bold uppercase
+  ///
+  /// In en, this message translates to:
+  /// **'AIR'**
+  String get rmlAir;
 }
 
 class _AppLocalizationsDelegate

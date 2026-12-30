@@ -5,6 +5,7 @@
 import { readPerKgView, type PerKgView } from "./package-per-kg.ts";
 import { pieceDescriptionAddsToBox, requestBoxOf, requestBoxText, requestSummaryText } from "./package-box.ts";
 import { carPieceLine, readCarDetails } from "./package-cars.ts";
+import { requestTravelMode } from "./ship-mode-label.ts";
 
 type Lang = "en" | "fr";
 
@@ -65,7 +66,8 @@ export function parseAdminRequests(data: unknown): AdminRequestPage {
       receiverName: str(row.receiverName, 120),
       receiverPhone: str(row.receiverPhone, 40),
       language: row.language === "fr" ? "fr" : row.language === "en" ? "en" : "",
-      shipMode: row.shipMode === "air" ? "air" : "sea",
+      // A Guinea -> USA request (direction "to_us") only flies.
+      shipMode: requestTravelMode(row),
       countryId: str(row.countryId, 80),
       countryName: str(row.countryName, 120),
       pieces: Array.isArray(row.pieces) ? row.pieces : [],

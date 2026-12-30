@@ -8779,6 +8779,17 @@ Object.assign(ATTRIBUTE_TRANSLATIONS, {
   "Filter by how packages ship": "Filtrer selon le mode d’expédition",
 });
 
+// The big SEA / AIR label on every request a business sees
+// (docs/REQUEST_REMINDERS.md §3, ShipModeLabel in ships-by.tsx).
+Object.assign(TEXT_TRANSLATIONS, {
+  "SEA": "MER",
+  "AIR": "AVION",
+});
+Object.assign(ATTRIBUTE_TRANSLATIONS, {
+  "Travels by sea": "Voyage par bateau",
+  "Travels by air": "Voyage par avion",
+});
+
 // Staff balances (docs/STAFF_BALANCES.md): Money -> Staff balances, the
 // hand-overs between people, the Business account and its refusals.
 Object.assign(TEXT_TRANSLATIONS, {

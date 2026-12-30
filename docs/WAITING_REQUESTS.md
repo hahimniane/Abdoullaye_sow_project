@@ -95,6 +95,21 @@ Code:
   `my_flutter_app/functions/package_requests.js`.
 - `sweepWaitingRequestReminders` in `index.js`.
 
+### Reminders every 20 min (12/30/2026)
+
+docs/REQUEST_REMINDERS.md §2 replaces the single 1 h reminder: pushes at
+20, 40, 60, 80, 100 and 120 minutes after the wait started
+(`waitingSinceMs`), keys `reminders.staff20mAt` .. `staff120mAt`, events
+`waiting_20m` .. `waiting_120m` ("Waiting 20 min for your price", 120 ->
+"Waiting 2 hours ..."), then `waiting_4h` and `ask_ending` as before. Same
+photo rule, photo restart, quiet hours (several due after the night = one
+push, the 4 h one wins) and comparison-end drop. A request that already has
+`staff1hAt` skips 20-60 min; one that already has `staff4hAt` gets no step.
+Every request push carries the tag / collapse id `request-<id>` (each
+replaces the last), the `request_ding` sound, and a title starting with
+"🚢 SEA · " / "✈️ AIR · " (FR "MER" / "AVION"). `waiting_1h` stays only
+for the super admin's "Remind the companies".
+
 ## 3. Laawol admin: "Waiting too long"
 
 On the admin Today tab. It lists every request still unanswered after

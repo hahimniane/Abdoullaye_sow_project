@@ -302,4 +302,29 @@ void main() {
     expect(find.byKey(const Key('waiting-requests-bar')), findsNothing);
     expect(find.textContaining('0 customers'), findsNothing);
   });
+
+  // docs/REQUEST_REMINDERS.md §3: the pop-up's rows say how each travels.
+  for (final (locale, sea, air) in const [
+    (Locale('en'), 'SEA', 'AIR'),
+    (Locale('fr'), 'MER', 'AVION'),
+  ]) {
+    testWidgets('pop-up rows say SEA or AIR ($locale)', (tester) async {
+      final byAir = PackageRequest.fromMap('z', {
+        'businessId': 'b1',
+        'code': 'R-Z',
+        'sender': {'name': 'Binta'},
+        'pieces': const [
+          {'id': 'p1', 'kind': 'box'},
+        ],
+        'status': 'new',
+        'shipMode': 'air',
+        'createdAt': _now.subtract(_hour),
+      });
+      await _pump(tester, open: [_old, byAir], locale: locale);
+      expect(find.byKey(const Key('waiting-requests-popup')), findsOneWidget);
+      expect(find.text(sea), findsOneWidget);
+      expect(find.text(air), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

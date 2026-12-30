@@ -31,6 +31,7 @@ import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
+import '../widgets/ship_mode_choice.dart' show RequestModeLabel;
 import '../widgets/to_us_business_widgets.dart';
 import 'business_calls_screen.dart';
 import 'containers_screen.dart' show containerPiecesSummary;
@@ -693,32 +694,35 @@ class BusinessRequestCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (asking)
-                        Text(
-                          containerPiecesSummary(
-                            l10n,
-                            requestSummaryPieces(request),
+                      // How it travels, big, left of the name: a company
+                      // that ships both ways never misreads it.
+                      Row(
+                        children: [
+                          RequestModeLabel(air: request.travelsByAir),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              asking
+                                  ? containerPiecesSummary(
+                                      l10n,
+                                      requestSummaryPieces(request),
+                                    )
+                                  : request.senderName,
+                              key: asking
+                                  ? const Key('request-card-pieces')
+                                  : null,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ink,
+                              ),
+                            ),
                           ),
-                          key: const Key('request-card-pieces'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.ink,
-                          ),
-                        )
-                      else ...[
-                        Text(
-                          request.senderName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.ink,
-                          ),
-                        ),
+                        ],
+                      ),
+                      if (!asking) ...[
                         Text(
                           [
                             // Staff read it about the customer, not in

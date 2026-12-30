@@ -10,6 +10,7 @@ import { RING_SILENCE_EVENT } from "@/lib/request-ring";
 import { currentLanguage } from "@/lib/format";
 import { countryName } from "@/lib/package-requests";
 import { AdminConversations } from "@/components/request-messages";
+import { ShipModeLabel } from "@/components/business/ships-by";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
 import {
   itemLabel,
@@ -111,7 +112,10 @@ export function WaitingRequestsReminder({ rows, onOpen }: Props) {
                   return (
                     <li key={item.id}>
                       <button className="wr-item" onClick={() => open(item.id)} type="button">
-                        <span className="wr-item-main" data-no-translate>{itemLabel(item, l)}</span>
+                        <span className="smode-row">
+                          <ShipModeLabel mode={item.shipMode} />
+                          <span className="wr-item-main" data-no-translate>{itemLabel(item, l)}</span>
+                        </span>
                         <span className="wr-item-meta">
                           {item.isAsk && <span className="wr-tag">Comparing prices</span>}
                           {item.hasMessage && <span className="wr-tag">New message from the customer</span>}

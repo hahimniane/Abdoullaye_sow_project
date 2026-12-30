@@ -10,6 +10,8 @@ import { bargainAskedAtMs, bargainIsWaiting } from "./package-bargain-settings.t
 import { requestSummaryText } from "./package-box.ts";
 import { hasUnreadForBusiness, readMessageSummary } from "./request-messages.ts";
 import { askedPhotoCameMs, businessWaitsForPhoto } from "./package-photo-ask.ts";
+import type { PackageShipMode } from "./package-proof.ts";
+import { requestTravelMode } from "./ship-mode-label.ts";
 
 type Lang = "en" | "fr";
 type Row = Record<string, unknown>;
@@ -39,6 +41,8 @@ export type WaitingItem = {
   hasMessage: boolean;
   businessId: string;
   businessName: string;
+  /** How it travels: the big SEA / AIR label on the pop-up row (docs/REQUEST_REMINDERS.md §3). */
+  shipMode: PackageShipMode;
 };
 
 const CLOSED_STATUSES = new Set(["cancelled", "declined", "expired", "delivered", "closed"]);
@@ -76,6 +80,7 @@ export function waitingItems(rows: readonly unknown[], lang: Lang): WaitingItem[
         hasMessage: hasUnreadForBusiness(row),
         businessId: str(row.businessId, 120),
         businessName: str(row.businessName, 120),
+        shipMode: requestTravelMode(row),
       };
     })
     .filter((item) => item.id)

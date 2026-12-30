@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/services/request_ringer.dart';
@@ -21,13 +25,108 @@ void main() {
       expect(ringTagFor('x' * 200).length, lessThanOrEqualTo(60));
     });
 
-    test('the channel matches the server', () {
+    test('the new tag is shared by the request push and its reminders', () {
+      expect(requestNotificationTag('abc123'), 'request-abc123');
+    });
+
+    test('new requests use the package_requests channel and the ding', () {
+      // docs/REQUEST_REMINDERS.md §1: a normal notification, not a ring.
+      expect(packageRequestsChannel.id, 'package_requests');
+      final sound =
+          packageRequestsChannel.sound! as RawResourceAndroidNotificationSound;
+      expect(sound.sound, 'request_ding');
+      expect(packageRequestsChannel.playSound, isTrue);
+      expect(packageRequestsChannel.importance, Importance.high);
+      expect(requestDingAsset, 'sounds/request_ding.mp3');
+      // The old ringing channel stays for phones that already have it.
       expect(requestRingChannel.id, 'new_request_ring');
     });
 
-    test('the in-app ring plays once, never on a loop', () {
+    test('the in-app ding plays once, never on a loop', () {
       expect(requestRingReleaseMode, ReleaseMode.stop);
       expect(requestRingInAppLimit, const Duration(seconds: 60));
+    });
+
+    test('Android keeps the ding when resources are shrunk', () {
+      final keep = File(
+        'android/app/src/main/res/raw/keep.xml',
+      ).readAsStringSync();
+      expect(keep, contains('@raw/request_ding'));
+      expect(keep, contains('@raw/new_request'));
+      expect(
+        File('android/app/src/main/res/raw/request_ding.ogg').existsSync(),
+        isTrue,
+      );
+      expect(File('assets/sounds/request_ding.mp3').existsSync(), isTrue);
+    });
+
+    test('iPhone: request_ding.caf ships in the Runner app', () {
+      final pbx = File(
+        'ios/Runner.xcodeproj/project.pbxproj',
+      ).readAsStringSync();
+      expect(File('ios/Runner/request_ding.caf').existsSync(), isTrue);
+      // The Runner target's own Copy Bundle Resources phase lists it (not the
+      // RunnerTests target's).
+      final runner = RegExp(
+        r'97C146EC1CF9000F007C117D /\* Resources \*/ = \{[^}]*\}',
+      ).firstMatch(pbx)!.group(0)!;
+      expect(runner, contains('request_ding.caf in Resources'));
+    });
+  });
+
+  group('the in-app ding', () {
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('plays request_ding once per new request, never looping', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final player = _FakePlayer();
+      final ringer = RequestRinger(playerFactory: () => player);
+      const ring = RingingRequest(
+        requestId: 'r1',
+        businessId: 'b1',
+        title: 'New package request',
+        body: '',
+        data: {},
+      );
+      await ringer.start(ring);
+      expect(player.played, [requestDingAsset]);
+      expect(player.modes, [ReleaseMode.stop]);
+      // The same request again (the push came twice): no second sound.
+      await ringer.start(ring);
+      expect(player.played, hasLength(1));
+      await ringer.silence();
+    });
+
+    test(
+      'ring_stop clears the new request-<id> and the old req_<id>',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final plugin = _FakeNotifications();
+        final ringer = RequestRinger(notifications: plugin);
+        await ringer.onStopPush({
+          'type': 'ring_stop',
+          'requestId': 'abc123',
+          'tag': 'request-abc123',
+        });
+        expect(plugin.cancelled, ['0:request-abc123', '0:req_abc123']);
+      },
+    );
+
+    test('iPhone plays no second sound over the push', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final player = _FakePlayer();
+      final ringer = RequestRinger(playerFactory: () => player);
+      await ringer.start(
+        const RingingRequest(
+          requestId: 'r1',
+          businessId: 'b1',
+          title: '',
+          body: '',
+          data: {},
+        ),
+      );
+      expect(player.played, isEmpty);
+      await ringer.silence();
     });
   });
 
@@ -146,4 +245,44 @@ void main() {
     await tester.pump();
     expect(ringer.ringing.value, isEmpty);
   });
+}
+
+/// Records what the ringer asks of the audio player.
+class _FakePlayer implements AudioPlayer {
+  final played = <String>[];
+  final modes = <ReleaseMode>[];
+
+  @override
+  Future<void> setReleaseMode(ReleaseMode releaseMode) async =>
+      modes.add(releaseMode);
+
+  @override
+  Future<void> play(
+    Source source, {
+    double? volume,
+    double? balance,
+    AudioContext? ctx,
+    Duration? position,
+    PlayerMode? mode,
+  }) async {
+    played.add((source as AssetSource).path);
+  }
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Records which notifications the ringer removes.
+class _FakeNotifications implements FlutterLocalNotificationsPlugin {
+  final cancelled = <String>[];
+
+  @override
+  Future<void> cancel({required int id, String? tag}) async =>
+      cancelled.add('$id:$tag');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
