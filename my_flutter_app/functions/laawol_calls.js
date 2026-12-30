@@ -165,18 +165,43 @@ function buildDialTwiml({callerId, businessE164, timeLimitSeconds, actionUrl,
       `${xmlEscape(businessE164)}</Number></Dial>`);
 }
 
+// The owner's own voice (ElevenLabs clone, 12/30): one short clip per
+// country, served from the public site (public_site/call-voice/). A country
+// without its own clip plays the plain "Laawol customer." clip.
+const WHISPER_CLIP_BASE = "https://laawoldigital.com/call-voice/";
+const WHISPER_CLIPS = {
+  "guinea": "guinea", "guinee": "guinea", "senegal": "senegal",
+  "sierra leone": "sierra-leone", "cote d'ivoire": "ivory-coast",
+  "ivory coast": "ivory-coast", "mali": "mali", "gambia": "gambia",
+  "the gambia": "gambia", "gambie": "gambia", "liberia": "liberia",
+  "ghana": "ghana", "nigeria": "nigeria", "cameroon": "cameroon",
+  "cameroun": "cameroon", "burkina faso": "burkina-faso",
+  "united states": "united-states", "united states of america":
+    "united-states", "usa": "united-states", "etats-unis": "united-states",
+  "canada": "canada", "france": "france",
+};
+
 /**
- * What the company hears when it picks up.
+ * @param {string} countryName The customer's country, or "".
+ * @return {string} The clip's full URL (the plain one when none fits).
+ */
+function whisperClipUrl(countryName) {
+  const key = text(countryName, 80).normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/[\u2019`]/g, "'")
+      .toLowerCase().trim();
+  return `${WHISPER_CLIP_BASE}${WHISPER_CLIPS[key] || "generic"}.mp3`;
+}
+
+/**
+ * What the company hears when it picks up: the owner's voice saying
+ * "Laawol customer from <country>."
  *
  * @param {string} countryName The customer's country, or "".
  * @return {string} TwiML.
  */
 function buildWhisperTwiml(countryName) {
-  const country = text(countryName, 80);
-  const words = country ? `Laawol customer from ${country}.` :
-    "Laawol customer.";
-  return twimlResponse(
-      `<Say voice="Polly.Joanna" language="en-US">${xmlEscape(words)}</Say>`);
+  const url = xmlEscape(whisperClipUrl(countryName));
+  return twimlResponse(`<Play>${url}</Play>`);
 }
 
 /** @return {string} TwiML that refuses the call. */
@@ -1031,6 +1056,7 @@ module.exports = {
   buildDialTwiml,
   buildVoiceAccessToken,
   buildWhisperTwiml,
+  whisperClipUrl,
   callIdentity,
   callOutcome,
   callPushWords,

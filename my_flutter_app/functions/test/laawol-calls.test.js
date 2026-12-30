@@ -91,18 +91,32 @@ describe("TwiML", () => {
     assert.equal(calls.xmlEscape("a'b&"), "a&apos;b&amp;");
   });
 
-  it("the whisper names the country, or just Laawol", () => {
-    assert.equal(calls.buildWhisperTwiml("Guinea"),
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>" +
-        "<Say voice=\"Polly.Joanna\" language=\"en-US\">" +
-        "Laawol customer from Guinea.</Say></Response>");
-    assert.match(calls.buildWhisperTwiml(""),
-        />Laawol customer\.<\/Say>/);
-    assert.match(calls.buildWhisperTwiml("Côte <d'Ivoire>"),
-        /from Côte &lt;d&apos;Ivoire&gt;\./);
-    assert.match(calls.rejectTwiml(), /<Response><Reject\/><\/Response>$/);
-    assert.match(calls.hangupTwiml(), /<Response><Hangup\/><\/Response>$/);
-  });
+  it("the whisper plays the owner's clip for the country, else the plain one",
+      () => {
+        assert.equal(calls.buildWhisperTwiml("Guinea"),
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>" +
+            "<Play>https://laawoldigital.com/call-voice/guinea.mp3</Play>" +
+            "</Response>");
+        assert.match(calls.whisperClipUrl("Côte d’Ivoire"),
+            /ivory-coast\.mp3$/);
+        assert.match(calls.whisperClipUrl(" United States "),
+            /united-states\.mp3$/);
+        assert.match(calls.whisperClipUrl(""), /generic\.mp3$/);
+        assert.match(calls.whisperClipUrl("Atlantis <x>"), /generic\.mp3$/);
+        // Every clip named exists in public_site/call-voice/.
+        const fs = require("node:fs");
+        const path = require("node:path");
+        const dir = path.join(__dirname, "../../../public_site/call-voice");
+        for (const name of ["Guinea", "Senegal", "Sierra Leone",
+          "Ivory Coast", "Mali", "Gambia", "Liberia", "Ghana", "Nigeria",
+          "Cameroon", "Burkina Faso", "United States", "Canada", "France",
+          ""]) {
+          const file = calls.whisperClipUrl(name).split("/").pop();
+          assert.ok(fs.existsSync(path.join(dir, file)), file);
+        }
+        assert.match(calls.rejectTwiml(), /<Response><Reject\/><\/Response>$/);
+        assert.match(calls.hangupTwiml(), /<Response><Hangup\/><\/Response>$/);
+      });
 });
 
 describe("twilioSignatureValid", () => {
