@@ -1848,7 +1848,12 @@ async function runReady(input, ready, gate, deps) {
   const movable = new Set(rules.filter((q) => q.itemId &&
     !priceLines.has(q.itemId) && fixTargets(input, input.items.find(
       (item) => item.id === q.itemId)).length > 0).map((q) => q.itemId));
-  const closed = asked.filter((id) => !movable.has(id));
+  // A line with a photo stays open to the model for photo questions even
+  // when the word list already moved it (a flyer under "clothes box").
+  const anyLinePhoto = ready.photos.some((p) => !p.itemId);
+  const photoLines = new Set(ready.photos.map((p) => p.itemId || ""));
+  const hasPhoto = (id) => anyLinePhoto || photoLines.has(id);
+  const closed = asked.filter((id) => !movable.has(id) && !hasPhoto(id));
   if (fixedQs.length >= MAX_QUESTIONS_READY || gate.ai === false ||
     typeof callModel !== "function" ||
     input.items.every((item) => closed.includes(item.id))) {
@@ -1868,8 +1873,12 @@ async function runReady(input, ready, gate, deps) {
       MAX_FIXES - fixes.length) : [];
   fixes.push(...aiFixes);
   const kept = dropFixed(fixedQs);
-  const ai = read.ok ? dropFixed(validateQuestions(read.value, input,
-      {exclude: asked, max: MAX_QUESTIONS_READY - kept.length, ready})) : [];
+  const onFixed = (q) => fixes.some((f) => f.itemId === q.itemId);
+  const ai = read.ok ? validateQuestions(read.value, input,
+      {exclude: asked.filter((id) => !hasPhoto(id) ||
+        fixedQs.some((q) => q.itemId === id)),
+      max: MAX_QUESTIONS_READY - kept.length, ready})
+      .filter((q) => !onFixed(q) || Number.isInteger(q.photoIndex)) : [];
   const questions = [...kept, ...ai];
   await log({
     ruleQuestions: kept.length,

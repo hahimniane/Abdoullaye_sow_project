@@ -708,6 +708,34 @@ describe("ready: can a company price this? (§10, owner 12/30)", () => {
         assert.equal(ready.photos[1].data, JPEG);
       });
 
+  it("a line the word list moved still gets its photo checked", async () => {
+    // Regression 12/30: "carton de vêtements" was moved to Boxes by the word
+    // list and the model was never asked, so an ad photo went through.
+    const over = {mode: "sea", kinds: ["barrel", "box", "car"],
+      items: [{id: "l1", kind: "other", description: "carton de vêtements"}]};
+    const flyer = {...photoQ, text: "This photo does not show the items.",
+      choices: [{label: "Change the photo", action: {type: "focus_field",
+        kind: "", field: "photo", country: ""}}, photoQ.choices[1]]};
+    const {seen, deps: d} = deps(() => reply([flyer]));
+    const out = await check.runCheck(raw(over), d);
+    assert.equal(seen.calls.length, 1);
+    assert.deepEqual(out.fixes.map((f) => f.action.kind), ["box"]);
+    assert.equal(out.questions.length, 1);
+    assert.equal(out.questions[0].photoIndex, 0);
+    assert.equal(out.questions[0].blocking, true);
+  });
+
+  it("a moved line without a photo is not asked about by the model",
+      async () => {
+        const over = {mode: "sea", kinds: ["barrel", "box", "car"], photos: [],
+          items: [{id: "l1", kind: "other",
+            description: "carton de vêtements"}]};
+        const {seen, deps: d} = deps(() => reply([photoQ]));
+        const out = await check.runCheck(raw(over), d);
+        assert.equal(seen.calls.length, 0);
+        assert.equal(out.questions.length, 0);
+      });
+
   it("a photoIndex that was not sent is not kept", async () => {
     const {deps: d} = deps(() => reply([{...photoQ, photoIndex: 3}]));
     const out = await check.runCheck(raw(), d);
