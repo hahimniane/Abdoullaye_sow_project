@@ -10505,6 +10505,10 @@ Object.assign(ATTRIBUTE_TRANSLATIONS, {
 // "Close" -> "Fermer", "Connecting…" -> "Connexion…", "Voice message", "Load more", "Stop", "Send", "Sending…".
 Object.assign(TEXT_TRANSLATIONS, {
   "Call free": "Appel gratuit",
+  "Call free in the app": "Appel gratuit dans l'app",
+  "You pay nothing.": "Vous ne payez rien.",
+  "Other ways": "Autres moyens",
+  "Calls from outside the US cost money.": "Hors des États-Unis, l'appel est payant.",
   "Through Laawol, from anywhere": "Par Laawol, depuis n'importe où",
   "Their number": "Leur numéro",
   Dial: "Composer",

@@ -16147,6 +16147,11 @@ img.pkr-handoff-photo-pickup { object-position: 62% 50%; }
 .pkr-call-secondary:focus-visible,
 .pkr-call-round:focus-visible,
 .pkr-call-close:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+.pkr-call-other { align-items: center; background: none; border: 0; color: #0b3b38; cursor: pointer; display: inline-flex; font: inherit; font-size: 14px; font-weight: 700; gap: 4px; justify-self: start; min-height: 44px; padding: 0 4px; }
+.pkr-call-other:hover { color: #0d9488; }
+.pkr-call-other svg { transition: transform 0.15s ease; }
+.pkr-call-other svg.open { transform: rotate(180deg); }
+.pkr-call-other:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pkr-call-number { background: #f7fbfa; border: 1px solid #d5e9e6; border-radius: 14px; display: grid; gap: 8px; padding: 12px 14px; }
 .pkr-call-number-line { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; }
 .pkr-call-number-text { color: #0b3b38; font-size: 18px; font-weight: 700; letter-spacing: 0.01em; }

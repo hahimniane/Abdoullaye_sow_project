@@ -20,15 +20,12 @@ export type ContactTapKind = "number" | "whatsapp" | "tel";
 // ---------------------------------------------------------------------------
 
 const EN_WORDS = {
-    callFree: "Call free",
-    callFreeSub: "Through Laawol, from anywhere",
+    callFree: "Call free in the app",
+    callFreeSub: "You pay nothing.",
+    otherWays: "Other ways",
     whatsApp: "WhatsApp",
-    theirNumber: "Their number",
     dial: "Dial",
-    intlWarning: "Outside the US this is an international call and costs you money. Call free costs nothing.",
-    say: "Say: \"I found you on Laawol.\"",
-    needAnswer: "Need an answer now?",
-    sendFirstTip: "Send the package first. The company sees your photos and gives a better price.",
+    intlWarning: "Calls from outside the US cost money.",
     connecting: "Connecting…",
     ringing: "Ringing…",
     freeBadge: "Free call through Laawol",
@@ -62,15 +59,12 @@ const EN_WORDS = {
 export type CallWords = { readonly [K in keyof typeof EN_WORDS]: string };
 
 const FR_WORDS: CallWords = {
-    callFree: "Appel gratuit",
-    callFreeSub: "Par Laawol, depuis n'importe où",
+    callFree: "Appel gratuit dans l'app",
+    callFreeSub: "Vous ne payez rien.",
+    otherWays: "Autres moyens",
     whatsApp: "WhatsApp",
-    theirNumber: "Leur numéro",
     dial: "Composer",
-    intlWarning: "Hors des États-Unis, c'est un appel international payant. L'appel gratuit ne coûte rien.",
-    say: "Dites : « Je vous ai trouvé sur Laawol. »",
-    needAnswer: "Besoin d'une réponse maintenant ?",
-    sendFirstTip: "Envoyez d'abord le colis. La société voit vos photos et donne un meilleur prix.",
+    intlWarning: "Hors des États-Unis, l'appel est payant.",
     connecting: "Connexion…",
     ringing: "Ça sonne…",
     freeBadge: "Appel gratuit par Laawol",

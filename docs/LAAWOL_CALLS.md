@@ -163,20 +163,11 @@ When `callsEnabled` is false, keep today's BusinessPhoneLine / business phone wi
 
 When it is true:
 
-**Price cards (offers) and the chosen card:**
-- The big primary button is **Call free**, with the smaller line "Through Laawol, from anywhere".
-- Under it, two smaller buttons: **WhatsApp** and **Their number**.
-
-**Compare rows (choose the companies, before a request is sent):**
-- Keep the request flow primary.
-- A compact row shows: "Need an answer now?", then **Call free** · WhatsApp · Their number.
-- Tapping any of them never ticks or unticks the row.
-- Tip under it: "Send the package first. The company sees your photos and gives a better price."
-
-**Their number:**
-- Reveals the number (US style) with a **Dial** button (`tel:`).
-- A warning box: "Outside the US this is an international call and costs you money. Call free costs nothing." Then: "Say: "I found you on Laawol.""
-- Logs tap `number`.
+**Fewer words (owner 12/30/2026: "Just say call through the app without being charged, and hide the other options first"):**
+- Price cards and the chosen card: one big **Call free in the app** button with the small line "You pay nothing." Compare rows: the same button, no small line.
+- Under it a quiet **Other ways** button with a chevron, closed every time. Tapping it never ticks or unticks a row, and logs tap `number`.
+- Opened, it shows the **WhatsApp** button, the company number (US style) with a **Dial** button (`tel:`, logs `tel`) and one line: "Calls from outside the US cost money."
+- Gone: "Through Laawol, from anywhere", "Need an answer now?", the "Send the package first" tip, the long international warning and "Say: I found you on Laawol."
 
 **WhatsApp:**
 - Prefilled text: "Hi, I found you on Laawol. I want to send a package to {country}." When the country is unknown: "Hi, I found you on Laawol."

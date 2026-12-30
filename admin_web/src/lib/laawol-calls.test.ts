@@ -156,7 +156,8 @@ test("every word has its French, and the dictionary agrees with the words writte
   const fr = CALL_WORDS.fr;
   assert.deepEqual(Object.keys(fr).sort(), Object.keys(en).sort());
   // The contract's own words (docs/LAAWOL_CALLS.md, Words).
-  assert.equal(fr.callFree, "Appel gratuit");
+  assert.equal(fr.callFree, "Appel gratuit dans l'app");
+  assert.equal(fr.otherWays, "Autres moyens");
   assert.equal(fr.tryAgain, "Réessayer");
   assert.equal(fr.callAgain, "Rappeler");
   assert.equal(fr.signInToCall, "Connectez-vous pour appeler");

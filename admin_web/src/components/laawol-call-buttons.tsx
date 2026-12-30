@@ -1,6 +1,6 @@
 "use client";
 
-// Calls through Laawol (docs/LAAWOL_CALLS.md): the customer's Call free, WhatsApp and Their number, on price
+// Calls through Laawol (docs/LAAWOL_CALLS.md): the customer's Call free in the app, then WhatsApp and the number behind "Other ways", on price
 // cards and the chosen card ("card") and on the choose-the-companies rows ("row"). With the switch off for this
 // viewer, or no full number to ring, it is exactly today's BusinessPhoneLine (docs/BUSINESS_NUMBERS.md).
 //
@@ -8,7 +8,7 @@
 // data-no-translate. A tap here never ticks or unticks the row it sits in.
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { Hash, MessageCircle, Phone, PhoneCall } from "lucide-react";
+import { ChevronDown, MessageCircle, Phone, PhoneCall } from "lucide-react";
 
 import { BusinessPhoneLine } from "@/components/business-phone-line";
 import { LaawolCallOverlay } from "@/components/laawol-call-overlay";
@@ -91,7 +91,8 @@ function CallButtons({ variant, businessId, businessName, phone, phoneE164, coun
   const numberText = theirNumberText(phone, phoneE164);
   const row = variant === "row";
 
-  const openNumber = () => {
+  // One big "Call free in the app"; WhatsApp and the company's own number wait behind "Other ways" (owner 12/30/2026).
+  const openMore = () => {
     if (!showNumber) logBusinessContactTap({ ...target, kind: "number" });
     setShowNumber(!showNumber);
   };
@@ -99,28 +100,24 @@ function CallButtons({ variant, businessId, businessName, phone, phoneE164, coun
 
   return (
     <span aria-label={businessName} className={`pkr-call pkr-call-${variant}`} data-no-translate onClick={keepInside} role="group">
-      {row && <span className="pkr-call-ask">{words.needAnswer}</span>}
-      <span className="pkr-call-actions">
-        <button className="pkr-call-primary" onClick={() => controller.call()} type="button">
-          <PhoneCall aria-hidden="true" size={row ? 18 : 22} />
-          <span className="pkr-call-primary-words">
-            <strong>{words.callFree}</strong>
-            {!row && <small>{words.callFreeSub}</small>}
-          </span>
-        </button>
-        <span className="pkr-call-more">
+      <button className="pkr-call-primary" onClick={() => controller.call()} type="button">
+        <PhoneCall aria-hidden="true" size={row ? 18 : 22} />
+        <span className="pkr-call-primary-words">
+          <strong>{words.callFree}</strong>
+          {!row && <small>{words.callFreeSub}</small>}
+        </span>
+      </button>
+      <button aria-expanded={showNumber} className="pkr-call-other" onClick={openMore} type="button">
+        <span>{words.otherWays}</span>
+        <ChevronDown aria-hidden="true" className={showNumber ? "open" : ""} size={16} />
+      </button>
+      {showNumber && (
+        <span className="pkr-call-number">
           {whatsAppHref && (
             <a className="pkr-call-secondary" href={whatsAppHref} onClick={onWhatsApp} rel="noreferrer" target="_blank">
               <MessageCircle aria-hidden="true" size={18} /> <span>{words.whatsApp}</span>
             </a>
           )}
-          <button aria-expanded={showNumber} className="pkr-call-secondary" onClick={openNumber} type="button">
-            <Hash aria-hidden="true" size={18} /> <span>{words.theirNumber}</span>
-          </button>
-        </span>
-      </span>
-      {showNumber && (
-        <span className="pkr-call-number">
           <span className="pkr-call-number-line">
             <span className="pkr-call-number-text">{numberText}</span>
             {telHref && (
@@ -130,10 +127,8 @@ function CallButtons({ variant, businessId, businessName, phone, phoneE164, coun
             )}
           </span>
           <span className="pkr-call-warning" role="note">{words.intlWarning}</span>
-          <span className="pkr-call-say">{words.say}</span>
         </span>
       )}
-      {row && <small className="pkr-call-tip">{words.sendFirstTip}</small>}
       {state.phase !== "idle" && state.phase !== "calls_off" && (
         <LaawolCallOverlay
           businessName={businessName}
