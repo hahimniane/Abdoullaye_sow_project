@@ -920,6 +920,60 @@ describe("the customer's page", () => {
           assert.equal(row.businessPhoneE164, "+16465550199");
         }
       });
+
+  it("says callsEnabled only to accounts while the calls switch is on " +
+      "(docs/LAAWOL_CALLS.md)", async () => {
+    const calls = db.collection("platformConfig").doc("calls");
+    const sent = await ask(["A", "B"]);
+    await db.collection("packageAsks").doc(sent.askId)
+        .update({"sender.uid": "ask-call-owner"});
+    const page = (uid, token) => call("getPackageRequestByToken",
+        {askToken: sent.token}, uid, token);
+    const options = (uid, token, data = {}) =>
+      call("listPackageRequestOptions", data, uid, token);
+    const slug = (await db.collection("businesses").doc(ID.A).get())
+        .data().requestSlug;
+    try {
+      // Off (missing): false for everyone.
+      await calls.delete();
+      const off = await page("ask-call-owner", {});
+      assert.equal(off.callsEnabled, false);
+      assert.equal(off.ask.callsEnabled, false);
+      assert.equal(off.callsOn, false);
+      assert.equal((await page(undefined)).callsOn, false);
+      assert.equal((await options("options-call-viewer", {})).callsEnabled,
+          false);
+      await calls.set({enabled: true});
+      // The ask's signed-in owner, and any account on the compare step.
+      const owner = await page("ask-call-owner", {});
+      assert.equal(owner.callsEnabled, true);
+      assert.equal(owner.ask.callsEnabled, true);
+      assert.equal(owner.ask.phonesForAccount, true);
+      assert.equal((await options("options-call-viewer", {})).callsEnabled,
+          true);
+      assert.equal((await options("options-call-viewer", {}, {slug}))
+          .callsEnabled, true);
+      // Never a guest, an anonymous session or someone else's page.
+      for (const other of [await page(undefined),
+        await page("ask-call-owner", ANON), await page("someone-else", {})]) {
+        assert.equal(other.callsEnabled, false);
+        assert.equal(other.ask.callsEnabled, false);
+        // The switch alone, so a guest's line can say "Sign in to call".
+        assert.equal(other.callsOn, true);
+        assert.equal(other.ask.callsOn, true);
+      }
+      assert.equal((await options(undefined)).callsOn, true);
+      assert.equal((await options(undefined)).callsEnabled, false);
+      assert.equal((await options("options-call-anon", ANON)).callsEnabled,
+          false);
+      assert.equal((await options(undefined, ANON, {slug})).callsEnabled,
+          false);
+      await calls.set({enabled: "yes"});
+      assert.equal((await page("ask-call-owner", {})).callsEnabled, false);
+    } finally {
+      await calls.delete();
+    }
+  });
 });
 
 describe("the timers", () => {

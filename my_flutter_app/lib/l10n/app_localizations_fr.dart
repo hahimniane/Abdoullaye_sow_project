@@ -29290,4 +29290,132 @@ class AppLocalizationsFr extends AppLocalizations {
   String bphWhatsAppBusiness(String business) {
     return 'Écrire à $business sur WhatsApp';
   }
+
+  @override
+  String get lwcCallFree => 'Appel gratuit';
+
+  @override
+  String get lwcThroughLaawol => 'Par Laawol, depuis n\'importe où';
+
+  @override
+  String get lwcTheirNumber => 'Leur numéro';
+
+  @override
+  String get lwcDial => 'Composer';
+
+  @override
+  String get lwcIntlWarning =>
+      'Hors des États-Unis, c\'est un appel international payant. L\'appel gratuit ne coûte rien.';
+
+  @override
+  String get lwcSayFoundYou => 'Dites : « Je vous ai trouvé sur Laawol. »';
+
+  @override
+  String lwcWaHelloCountry(String country) {
+    return 'Bonjour, je vous ai trouvé sur Laawol. Je veux envoyer un colis $country.';
+  }
+
+  @override
+  String get lwcWaHello => 'Bonjour, je vous ai trouvé sur Laawol.';
+
+  @override
+  String get lwcNeedAnswerNow => 'Besoin d\'une réponse maintenant ?';
+
+  @override
+  String get lwcSendFirstTip =>
+      'Envoyez d\'abord le colis. La société voit vos photos et donne un meilleur prix.';
+
+  @override
+  String get lwcConnecting => 'Connexion…';
+
+  @override
+  String get lwcRinging => 'Ça sonne…';
+
+  @override
+  String get lwcFreeCallBadge => 'Appel gratuit par Laawol';
+
+  @override
+  String get lwcMute => 'Muet';
+
+  @override
+  String get lwcSpeaker => 'Haut-parleur';
+
+  @override
+  String get lwcEndCall => 'Raccrocher';
+
+  @override
+  String get lwcFooter =>
+      'Utilise votre internet, comme un appel WhatsApp. Internet faible ? Envoyez plutôt un WhatsApp.';
+
+  @override
+  String get lwcAllowMic => 'Autorisez le micro pour appeler';
+
+  @override
+  String get lwcCouldNotConnect => 'L\'appel n\'a pas pu se connecter';
+
+  @override
+  String get lwcOneMinuteLeft => 'Il reste 1 minute';
+
+  @override
+  String get lwcCallEnded => 'Appel terminé';
+
+  @override
+  String lwcCallEndedTime(String time) {
+    return 'Appel terminé · $time';
+  }
+
+  @override
+  String lwcDidNotAnswer(String company) {
+    return '$company n\'a pas répondu';
+  }
+
+  @override
+  String get lwcCallYouBack => 'Ils vont vous rappeler';
+
+  @override
+  String get lwcWeSentThem =>
+      'Nous leur avons envoyé votre nom et votre numéro :';
+
+  @override
+  String get lwcLeaveVoice => 'Laisser un message vocal';
+
+  @override
+  String get lwcVoiceSent => 'Message vocal envoyé';
+
+  @override
+  String get lwcSendWhatsApp => 'Envoyer un WhatsApp';
+
+  @override
+  String get lwcCallAgain => 'Rappeler';
+
+  @override
+  String get lwcMinutesUsed =>
+      'Vous avez utilisé vos minutes gratuites du jour. Envoyez un WhatsApp ou appelez demain.';
+
+  @override
+  String get lwcSignInToCall => 'Connectez-vous pour appeler';
+
+  @override
+  String get lwcCallsTitle => 'Appels';
+
+  @override
+  String get lwcMissed => 'Manqué';
+
+  @override
+  String lwcMinutes(int n) {
+    return '$n min';
+  }
+
+  @override
+  String get lwcFoundYou => 'Vous a trouvé sur Laawol';
+
+  @override
+  String get lwcCallBack => 'Rappeler';
+
+  @override
+  String get lwcNoCalls =>
+      'Pas encore d\'appels. Les clients peuvent vous appeler gratuitement par Laawol.';
+
+  @override
+  String get lwcVoiceMessage => 'Message vocal';
 }

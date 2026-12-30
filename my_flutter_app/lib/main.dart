@@ -31,6 +31,7 @@ import 'screens/staff_home_screen.dart';
 import 'screens/home_menu.dart';
 import 'screens/bank_zelle_settings_screen.dart';
 import 'screens/business_record_screen.dart';
+import 'screens/business_calls_screen.dart';
 import 'screens/business_reviews_screen.dart';
 import 'screens/business_transport_screen.dart';
 import 'screens/inventory_sales_screen.dart';
@@ -72,6 +73,8 @@ import 'screens/freight_quote_details_screen.dart';
 import 'screens/business_requests_screen.dart';
 import 'screens/fleet_screen.dart';
 import 'services/fleet_requests.dart' show fleetAccess;
+import 'services/laawol_call_engine.dart' show LaawolCallSupport;
+import 'services/laawol_calls.dart' show BusinessCallsArguments;
 import 'services/fleet_tabs.dart' show FleetTab;
 import 'screens/my_package_requests_screen.dart';
 import 'screens/points_screen.dart';
@@ -124,6 +127,9 @@ void main() async {
   // Before runApp, so the tracking link that launched the app is caught;
   // it waits for the splash screen to settle auth before it opens.
   PackageLinkService.instance.start();
+
+  // Before runApp: an Android 7 phone must never show Call free.
+  await _startupStep('call support', LaawolCallSupport.load);
 
   runApp(const MyApp());
 }
@@ -498,6 +504,15 @@ class MyApp extends StatelessWidget {
                   businessId: context.read<AuthProvider>().businessId ?? '',
                   focusRequestId:
                       args is BusinessRequestsArguments ? args.requestId : '',
+                );
+              },
+              // A call through Laawol (docs/LAAWOL_CALLS.md): Calls.
+              '/business-calls': (context) {
+                final args = ModalRoute.of(context)?.settings.arguments;
+                return BusinessCallsScreen(
+                  businessId: context.read<AuthProvider>().businessId ?? '',
+                  focusCallId:
+                      args is BusinessCallsArguments ? args.callId : '',
                 );
               },
               // A Fleet alert: Fleet on a tab, then the driver or plate.

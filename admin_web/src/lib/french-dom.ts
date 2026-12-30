@@ -8290,6 +8290,9 @@ export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
 // than one English source must name its English here; french-dom.test.ts fails
 // on any new ambiguous pair that is not resolved in this table.
 export const REVERSE_PREFERENCES: Record<string, string> = {
+  // Calls through Laawol: the business's "Call back" and the customer's "Call again" are one French word.
+  Rappeler: "Call back",
+  "Message vocal envoyé": "Voice note sent",
   // The "Didn't send" box labels say in French what these older labels say.
   "Comment le destinataire le reçoit": "How the receiver gets it",
   "Ville d’arrivée": "Arrival city",
@@ -10460,6 +10463,61 @@ Object.assign(TEXT_TRANSLATIONS, {
 Object.assign(ATTRIBUTE_TRANSLATIONS, {
   Call: "Appeler",
   "Message on WhatsApp": "Écrire sur WhatsApp",
+});
+
+// Calls through Laawol (docs/LAAWOL_CALLS.md). The customer's buttons and the calling screen carry the company's
+// name and number, so components/laawol-call-*.tsx write them per language (lib/laawol-calls.ts) under
+// data-no-translate; they are listed here so the dictionary agrees (laawol-calls.test.ts). The business's Calls
+// page (components/business/calls-panel.tsx) is plain English, translated here. Already in the main table:
+// "Close" -> "Fermer", "Connecting…" -> "Connexion…", "Voice message", "Load more", "Stop", "Send", "Sending…".
+Object.assign(TEXT_TRANSLATIONS, {
+  "Call free": "Appel gratuit",
+  "Through Laawol, from anywhere": "Par Laawol, depuis n'importe où",
+  "Their number": "Leur numéro",
+  Dial: "Composer",
+  "Outside the US this is an international call and costs you money. Call free costs nothing.":
+    "Hors des États-Unis, c'est un appel international payant. L'appel gratuit ne coûte rien.",
+  "Say: \"I found you on Laawol.\"": "Dites : « Je vous ai trouvé sur Laawol. »",
+  "Hi, I found you on Laawol.": "Bonjour, je vous ai trouvé sur Laawol.",
+  "Need an answer now?": "Besoin d'une réponse maintenant ?",
+  "Send the package first. The company sees your photos and gives a better price.":
+    "Envoyez d'abord le colis. La société voit vos photos et donne un meilleur prix.",
+  "Ringing…": "Ça sonne…",
+  "Free call through Laawol": "Appel gratuit par Laawol",
+  Mute: "Muet",
+  "End call": "Raccrocher",
+  "Uses your internet, like a WhatsApp call. Weak internet? You can send a WhatsApp instead.":
+    "Utilise votre internet, comme un appel WhatsApp. Internet faible ? Envoyez plutôt un WhatsApp.",
+  "Allow the microphone to call": "Autorisez le micro pour appeler",
+  "The call could not connect": "L'appel n'a pas pu se connecter",
+  "1 minute left": "Il reste 1 minute",
+  "Call ended": "Appel terminé",
+  "No answer": "Pas de réponse",
+  "They will call you back": "Ils vont vous rappeler",
+  "We sent them your name and number:": "Nous leur avons envoyé votre nom et votre numéro :",
+  "We sent them your name and number.": "Nous leur avons envoyé votre nom et votre numéro.",
+  "Leave a voice message": "Laisser un message vocal",
+  "Send a WhatsApp": "Envoyer un WhatsApp",
+  "Call again": "Rappeler",
+  "You used today's free minutes. Send a WhatsApp or call tomorrow.":
+    "Vous avez utilisé vos minutes gratuites du jour. Envoyez un WhatsApp ou appelez demain.",
+  "Sign in to call": "Connectez-vous pour appeler",
+  "Record again": "Enregistrer à nouveau",
+  "Voice message sent": "Message vocal envoyé",
+  "The voice message could not be sent. Try again.": "Le message vocal n'a pas pu être envoyé. Réessayez.",
+  // The business's Calls page.
+  Calls: "Appels",
+  "Customers who called you": "Clients qui vous ont appelé",
+  Missed: "Manqué",
+  "Found you on Laawol": "Vous a trouvé sur Laawol",
+  "Call back": "Rappeler",
+  "No calls yet. Customers can call you free through Laawol.":
+    "Pas encore d'appels. Les clients peuvent vous appeler gratuitement par Laawol.",
+  "Loading calls...": "Chargement des appels...",
+  "Could not load calls.": "Impossible de charger les appels.",
+});
+Object.assign(ATTRIBUTE_TRANSLATIONS, {
+  "Refresh calls": "Actualiser les appels",
 });
 
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };

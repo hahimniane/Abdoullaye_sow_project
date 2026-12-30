@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../data/us_locations.dart';
 import '../l10n/app_localizations.dart';
 import '../services/request_draft_saver.dart';
@@ -13,6 +14,8 @@ import '../services/arrive_by.dart';
 import '../services/eastern_clock.dart' show shopToday;
 import '../services/box_sizes.dart' show boxSizeAsset;
 import '../services/business_price_list.dart' show priceLbText;
+import '../services/laawol_calls.dart'
+    show LaawolCallSetup, LaawolCallSource;
 import '../services/package_form_clarity.dart' show RequestProgress;
 import '../services/package_inside.dart';
 import '../services/package_price_list.dart';
@@ -1815,12 +1818,24 @@ class _ToUsRequestFormState extends State<ToUsRequestForm>
                 // docs/BUSINESS_NUMBERS.md: a signed-in customer may call
                 // or WhatsApp the company before choosing it; a guest is
                 // sent no number.
+                // docs/LAAWOL_CALLS.md: with calls on, Call free first.
                 if (widget.customer != null && !option.companyHidden)
-                  BusinessPhoneLine(
+                  BusinessContactActions(
                     keyId: option.businessId,
+                    businessId: option.businessId,
                     phone: option.businessPhone,
                     e164: option.businessPhoneE164,
                     businessName: option.businessName,
+                    compact: true,
+                    calls: LaawolCallSetup(
+                      enabled: widget.answer.callsEnabled,
+                      source: LaawolCallSource.compare,
+                      countryName: localizedCountryNameById(
+                        toUsCountryId,
+                        'United States',
+                        Localizations.localeOf(context),
+                      ),
+                    ),
                     openLink: _phoneOpener,
                   ),
               ],

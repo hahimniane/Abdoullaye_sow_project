@@ -49,8 +49,16 @@ export function businessPhoneWords(businessName: string, lang: Lang) {
       };
 }
 
-/** A guest on the prices page: why there is no number, and the button that signs them in on the same page. */
-export function phoneSignInWords(lang: Lang) {
+/**
+ * A guest on the prices page: why there is no number, and the button that signs them in on the same page.
+ * With calls through Laawol on (`callsOn`, docs/LAAWOL_CALLS.md) the line reads "Sign in to call".
+ */
+export function phoneSignInWords(lang: Lang, callsOn = false) {
+  if (callsOn) {
+    return lang === "fr"
+      ? { line: "Connectez-vous pour appeler", button: "Se connecter" }
+      : { line: "Sign in to call", button: "Sign in" };
+  }
   return lang === "fr"
     ? { line: "Connectez-vous pour voir leur numéro", button: "Se connecter" }
     : { line: "Sign in to see their phone number", button: "Sign in" };

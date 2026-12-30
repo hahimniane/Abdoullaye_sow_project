@@ -16075,6 +16075,188 @@ img.pkr-handoff-photo-pickup { object-position: 62% 50%; }
 .tus-row-item { display: grid; gap: 8px; }
 .tus-row-item .pkr-biz-phone { margin: 0; padding: 0 16px; }
 
+/* Calls through Laawol (docs/LAAWOL_CALLS.md): Call free first, then WhatsApp and Their number; the calling screen. */
+.pkr-call { display: grid; gap: 10px; margin-top: 10px; }
+.pkr-call-row { gap: 8px; margin-top: 8px; }
+.pkr-call-ask { color: #0b3b38; font-size: 14px; font-weight: 700; }
+.pkr-call-actions { display: grid; gap: 8px; }
+.pkr-call-row .pkr-call-actions { align-items: stretch; display: flex; flex-wrap: wrap; }
+.pkr-call-more { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
+.pkr-call-row .pkr-call-more { display: flex; flex-wrap: wrap; }
+.pkr-call-primary,
+.pkr-call-secondary {
+  align-items: center;
+  border-radius: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 8px;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 16px;
+  text-decoration: none;
+}
+.pkr-call-primary {
+  background: linear-gradient(135deg, #0d9488, #0b3b38);
+  border: 0;
+  box-shadow: 0 6px 16px rgba(11, 59, 56, 0.22);
+  color: #ffffff;
+  font-weight: 700;
+}
+.pkr-call-primary:hover { filter: brightness(1.06); }
+.pkr-call-primary:disabled,
+.pkr-call-secondary:disabled { cursor: default; opacity: 0.6; }
+.pkr-call-card .pkr-call-primary { min-height: 60px; width: 100%; }
+.pkr-call-primary-words { display: grid; gap: 1px; justify-items: start; text-align: left; }
+.pkr-call-primary-words strong { font-size: 17px; }
+.pkr-call-primary-words small { color: #ccfbf1; font-size: 12.5px; font-weight: 500; }
+.pkr-call-row .pkr-call-primary { min-height: 44px; padding: 0 14px; }
+.pkr-call-row .pkr-call-primary-words strong { font-size: 15px; }
+.pkr-call-secondary {
+  background: #ffffff;
+  border: 1px solid #b8d7d3;
+  color: #0b3b38;
+  font-weight: 600;
+}
+.pkr-call-secondary:hover { background: #f0fdfa; border-color: #0d9488; }
+.pkr-call-row .pkr-call-secondary { min-height: 44px; padding: 0 12px; }
+.pkr-call-primary:focus-visible,
+.pkr-call-secondary:focus-visible,
+.pkr-call-round:focus-visible,
+.pkr-call-close:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+.pkr-call-number { background: #f7fbfa; border: 1px solid #d5e9e6; border-radius: 14px; display: grid; gap: 8px; padding: 12px 14px; }
+.pkr-call-number-line { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; }
+.pkr-call-number-text { color: #0b3b38; font-size: 18px; font-weight: 700; letter-spacing: 0.01em; }
+.pkr-call-warning { background: #fef3c7; border-radius: 10px; color: #7a4b00; display: block; font-size: 13.5px; line-height: 1.4; padding: 10px 12px; }
+.pkr-call-say { color: #0b3b38; display: block; font-size: 14px; font-weight: 600; }
+.pkr-call-tip { color: var(--muted); display: block; font-size: 12.5px; line-height: 1.35; }
+.tus-row-item .pkr-call { margin: 0; padding: 0 16px; }
+
+.pkr-call-overlay {
+  background: #082f2d;
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  overflow-y: auto;
+  position: fixed;
+  z-index: 1200;
+}
+.pkr-call-screen {
+  align-items: center;
+  box-sizing: border-box;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 440px;
+  min-height: 100%;
+  outline: none;
+  padding: 56px 20px 28px;
+  position: relative;
+  text-align: center;
+  width: 100%;
+}
+.pkr-call-close {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 0;
+  border-radius: 999px;
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  width: 44px;
+}
+.pkr-call-badge {
+  align-items: center;
+  background: rgba(13, 148, 136, 0.22);
+  border: 1px solid rgba(94, 234, 212, 0.35);
+  border-radius: 999px;
+  color: #a7f3d0;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 6px 12px;
+}
+.pkr-call-tile {
+  align-items: center;
+  background: #0b3b38;
+  border: 2px solid #0d9488;
+  border-radius: 24px;
+  color: #ffffff;
+  display: inline-flex;
+  font-size: 34px;
+  font-weight: 700;
+  height: 96px;
+  justify-content: center;
+  letter-spacing: 0.02em;
+  margin-top: 12px;
+  width: 96px;
+}
+.pkr-call-company { color: #ffffff; font-size: 24px; font-weight: 700; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+.pkr-call-status { color: #a7f3d0; font-size: 18px; font-variant-numeric: tabular-nums; font-weight: 600; margin: 0; }
+.pkr-call-note { background: #fef3c7; border-radius: 999px; color: #7a4b00; font-size: 14px; font-weight: 700; margin: 0; padding: 6px 14px; }
+.pkr-call-controls { align-items: flex-end; display: flex; gap: 40px; justify-content: center; margin-top: auto; padding-top: 32px; }
+.pkr-call-round {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  gap: 8px;
+}
+.pkr-call-round svg { background: #0b3b38; border-radius: 999px; box-sizing: content-box; padding: 21px; }
+.pkr-call-round.on svg { background: #ffffff; color: #0b3b38; }
+.pkr-call-round:disabled { cursor: default; opacity: 0.55; }
+.pkr-call-end svg { background: #dc2626; padding: 25px; }
+.pkr-call-end:hover:not(:disabled) svg { background: #b91c1c; }
+.pkr-call-footer { color: rgba(255, 255, 255, 0.72); font-size: 13px; line-height: 1.45; margin: 8px 0 0; max-width: 340px; }
+.pkr-call-result { display: grid; gap: 10px; margin-top: 8px; width: 100%; }
+.pkr-call-panel { background: #ffffff; border-radius: 20px; color: #222222; padding: 18px 16px; text-align: left; }
+.pkr-call-wide { width: 100%; }
+.pkr-call-result .pkr-call-primary { min-height: 56px; }
+.pkr-call-back { align-items: center; color: #047857; display: flex; font-size: 18px; gap: 10px; margin: 0; }
+.pkr-call-back.small { font-size: 15px; }
+.pkr-call-sent { color: #3f3f3f; font-size: 14.5px; line-height: 1.45; margin: 0; }
+.pkr-call-sent strong { color: #0b3b38; white-space: nowrap; }
+.pkr-call-problem { color: #b91c1c; font-size: 16px; font-weight: 700; margin: 0; }
+.pkr-call-problem.small { font-size: 14px; }
+.pkr-call-voice { display: grid; gap: 8px; }
+.pkr-call-voice-time { align-items: center; color: #0b3b38; display: inline-flex; font-size: 18px; font-variant-numeric: tabular-nums; font-weight: 700; gap: 8px; }
+.pkr-call-rec-dot { animation: pkr-call-blink 1s steps(2, start) infinite; background: #dc2626; border-radius: 999px; display: inline-block; height: 10px; width: 10px; }
+.pkr-call-audio { width: 100%; }
+@keyframes pkr-call-blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .pkr-call-rec-dot { animation: none; } }
+
+/* Overview -> Calls (business console). */
+.calls-body { display: grid; gap: 12px; padding: 16px; }
+.calls-muted { color: var(--muted); margin: 0; }
+.calls-error { align-items: center; color: var(--danger); display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
+.calls-list { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.calls-row { border: 1px solid #ebebeb; border-radius: 14px; display: grid; gap: 6px; padding: 14px 16px; }
+.calls-row.missed { border-color: #fecaca; }
+.calls-row-top { align-items: center; display: flex; gap: 10px; justify-content: space-between; }
+.calls-name { font-size: 15.5px; overflow-wrap: anywhere; }
+.calls-pill { align-items: center; border-radius: 999px; display: inline-flex; flex: none; font-size: 12.5px; font-weight: 700; gap: 5px; padding: 3px 10px; }
+.calls-pill.answered { background: #dcfce7; color: #166534; }
+.calls-pill.missed { background: #fee2e2; color: #b91c1c; }
+.calls-meta { color: var(--muted); display: flex; flex-wrap: wrap; font-size: 13.5px; gap: 4px 14px; margin: 0; }
+.calls-found { color: #0b3b38; font-size: 13px; font-weight: 600; margin: 0; }
+.calls-voice { align-items: center; display: flex; flex-wrap: wrap; font-size: 13px; gap: 8px; }
+.calls-voice audio { max-width: 100%; }
+.calls-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.calls-button { min-height: 44px; padding: 0 16px; text-decoration: none; }
+
 .pkr-estimate-lines { display: grid; gap: 0; }
 
 .pkr-estimate-line {

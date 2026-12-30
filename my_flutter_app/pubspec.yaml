@@ -80,6 +80,9 @@ dependencies:
   posthog_flutter: ^5.61.3
   flutter_tts: 4.2.5
   video_player: ^2.14.1
+  # Calls through Laawol (docs/LAAWOL_CALLS.md): outgoing internet calls
+  # only. Needs Android minSdk 26 and iOS 13 (the plugin's floor).
+  twilio_voice: ^0.5.0
 
 dev_dependencies:
   flutter_test:

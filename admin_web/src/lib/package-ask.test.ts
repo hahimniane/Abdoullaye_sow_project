@@ -119,6 +119,15 @@ test("company phones: on each offer for the signed-in owner, never for a guest (
   assert.deepEqual(guest.offers.map((o) => o.businessPhone + o.businessPhoneE164), ["", "", "", ""]);
 });
 
+test("calls through Laawol: the switch for this viewer, and the switch alone for a guest's line (docs/LAAWOL_CALLS.md)", () => {
+  const on = view({ callsEnabled: true });
+  assert.deepEqual([on.callsEnabled, on.callsOn], [true, true]);
+  const guest = view({ callsOn: true });
+  assert.deepEqual([guest.callsEnabled, guest.callsOn], [false, true]);
+  const old = view();
+  assert.deepEqual([old.callsEnabled, old.callsOn], [false, false]);
+});
+
 test("links: /a/<token> and its query form", () => {
   assert.equal(askLink(TOKEN), `/a/${TOKEN}`);
   assert.equal(askQueryLink(TOKEN), `/?service=package-ask&a=${TOKEN}`);

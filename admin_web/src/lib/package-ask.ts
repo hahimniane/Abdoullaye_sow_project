@@ -176,6 +176,13 @@ export type AskView = {
   nextAskToken: string;
   /** The viewer is the ask's signed-in owner: the offers carry each company's phone (docs/BUSINESS_NUMBERS.md). */
   phonesForAccount: boolean;
+  /**
+   * Calls through Laawol (docs/LAAWOL_CALLS.md): the switch is on AND the viewer is signed in. Then the cards
+   * lead with "Call free"; otherwise they keep today's phone line.
+   */
+  callsEnabled: boolean;
+  /** The switch alone (optional on the server): a guest's sign-in line then reads "Sign in to call". */
+  callsOn: boolean;
 };
 
 type Row = Record<string, unknown>;
@@ -343,6 +350,8 @@ export function readAskView(value: unknown): AskView | null {
     canCancel: v.canCancel === true,
     nextAskToken: str(v.nextAskToken, 60),
     phonesForAccount: v.phonesForAccount === true,
+    callsEnabled: v.callsEnabled === true,
+    callsOn: v.callsOn === true || v.callsEnabled === true,
   };
 }
 

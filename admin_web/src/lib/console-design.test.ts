@@ -56,10 +56,11 @@ describe("console design follows the public site", () => {
   it("keeps the logo navy as the brand color and the old teal out", () => {
     assert.match(css, /--brand:\s*#032346;/);
     assert.match(css, /--ink:\s*#222222;/);
-    // One exception: the "How this page works" video pill and pop-up (.page-video-*) use the teal of the
-    // owner-approved design shared with the app (docs/PAGE_VIDEOS.md rule 5). Nothing else may.
+    // Two exceptions: the "How this page works" video pill and pop-up (.page-video-*), and the customer's
+    // Call free buttons and calling screen (.pkr-call-*), use the teal of owner-approved designs shared with the
+    // app (docs/PAGE_VIDEOS.md rule 5, docs/LAAWOL_CALLS.md). Nothing else may.
     const outsidePageVideos = rules()
-      .filter((rule) => !rule.selector.split(",").every((part) => part.includes(".page-video-")))
+      .filter((rule) => !rule.selector.split(",").every((part) => part.includes(".page-video-") || part.includes(".pkr-call-")))
       .map((rule) => `${rule.selector}{${rule.body}}`)
       .join("\n")
       .toLowerCase();

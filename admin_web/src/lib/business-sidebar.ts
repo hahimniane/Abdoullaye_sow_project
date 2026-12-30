@@ -21,6 +21,7 @@ export type BusinessTab =
   | "growth"
   | "staffBalances"
   | "shipping"
+  | "calls"
   | "cards"
   | "fleet"
   // The five Fleet menu items before they became tabs of Fleet (fleetViewForTab):
@@ -120,6 +121,9 @@ export const businessSidebarTabs: BusinessSidebarTab[] = [
   // Every shipping step in one page (shippingSteps below): it shows when the
   // viewer can open at least one of them (visibleShippingSteps).
   {id: "shipping", label: "Shipping", description: "Requests, waiting list, containers, deliveries", group: "overview", services: shippingServiceIds, keywords: ["Barrels", "Barrel orders", "Freight", "Volume", "Waiting list", "Packages"]},
+  // Calls through Laawol (docs/LAAWOL_CALLS.md): customers who called free from a request, next to Shipping's
+  // Requests. Everyone at a shipping business sees it (the server checks membership), so no permission.
+  {id: "calls", label: "Calls", description: "Customers who called you", group: "overview", services: shippingServiceIds, keywords: ["Phone", "Missed calls", "Call back", "Voice message"]},
   {id: "parking", label: "Parking", description: "Stored cars", group: "cars", service: "carParking", permission: "parking"},
   {id: "ledger", label: "Lot ledger", description: "Activity, expenses, reports", group: "cars", service: "carParking", permission: "ledger"},
   {id: "transport", label: "Transport jobs", description: "Vehicle moves", group: "cars", service: "carTransport", permission: "transport", keywords: ["Transport"]},
@@ -240,7 +244,7 @@ export function visibleBusinessTabs(
  * Fleet leads (docs/FLEET.md section 17): a business whose main work is plate
  * leasing (Landa) works Fleet all day and takes shipping only as requests
  * from Laawol customers. When this viewer may open Fleet, it heads the menu,
- * Shipping (which opens on Requests) comes next, and Today follows; every
+ * Shipping (which opens on Requests) and Calls come next, and Today follows; every
  * other section keeps its place. Nothing is hidden.
  */
 export function fleetLeads(tabs: readonly Pick<BusinessSidebarTab, "id">[]): boolean {
@@ -250,7 +254,7 @@ export function fleetLeads(tabs: readonly Pick<BusinessSidebarTab, "id">[]): boo
 /** The sections in menu order: Fleet, Shipping, then the rest as before, when Fleet leads. */
 export function fleetFirstTabs<T extends Pick<BusinessSidebarTab, "id">>(tabs: readonly T[]): T[] {
   if (!fleetLeads(tabs)) return [...tabs];
-  const lead: BusinessTab[] = ["fleet", "shipping"];
+  const lead: BusinessTab[] = ["fleet", "shipping", "calls"];
   return [
     ...lead.flatMap((id) => tabs.filter((tab) => tab.id === id)),
     ...tabs.filter((tab) => !lead.includes(tab.id)),

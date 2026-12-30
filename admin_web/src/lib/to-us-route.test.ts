@@ -136,6 +136,12 @@ test("the route's options are read, and an older server's USA -> Africa rows nev
   assert.deepEqual(readToUsAnswer(null).options, []);
 });
 
+test("calls through Laawol: the answer's switch is kept, absent means off (docs/LAAWOL_CALLS.md)", () => {
+  assert.equal(readToUsAnswer({ ...answer, callsEnabled: true }).callsEnabled, true);
+  assert.equal(readToUsAnswer(answer).callsEnabled, undefined);
+  assert.equal(readToUsAnswer({ ...answer, callsEnabled: "yes" }).callsEnabled, undefined);
+});
+
 test("the route's answer has its own device cache key", () => {
   assert.equal(toUsCacheKey(""), "to_us.all");
   assert.equal(toUsCacheKey("Keetah-Wayz"), "to_us.keetah-wayz");

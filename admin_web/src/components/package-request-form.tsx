@@ -1,6 +1,6 @@
 "use client";
 
-import { BusinessPhoneLine } from "@/components/business-phone-line";
+import { LaawolCallButtons } from "@/components/laawol-call-buttons";
 import { deviceStorage, loadPackageOptions, type PackageAudience, readCachedPackageOptions, writeCachedPackageOptions } from "@/lib/package-request-options";
 import { watchPackageAudience } from "@/lib/request-audience";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -366,6 +366,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   // The check before Send (docs/AI_REQUEST_CHECK.md): its switch (from the options answer), the one run per
   // filled-in form, the questions on screen and which send waits behind them, and the field an answer opens.
   const [aiCheck, setAiCheck] = useState(false);
+  // Calls through Laawol for this signed-in viewer (docs/LAAWOL_CALLS.md); off: rows keep the phone line.
+  const [callsEnabled, setCallsEnabled] = useState(false);
   // Company names are hidden (docs/HIDE_BUSINESS_NAMES.md): the options name nobody and the server chooses who is asked.
   const [namesHidden, setNamesHidden] = useState(false);
   const checkDraftId = useRef(newIdempotencyKey());
@@ -465,13 +467,14 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
     if (!audience) return undefined;
     let active = true;
     setLoadError("");
-    type Answer = { business: RequestBusinessHeader | null; options: RequestOption[]; askEnabled?: boolean; aiCheck?: boolean };
+    type Answer = { business: RequestBusinessHeader | null; options: RequestOption[]; askEnabled?: boolean; aiCheck?: boolean; callsEnabled?: boolean };
     const apply = (result: Answer) => {
       const list = Array.isArray(result.options) ? result.options : [];
       setLoadError("");
       setOptions(list);
       setAskEnabled((result as { askEnabled?: unknown }).askEnabled === true);
       setAiCheck((result as { aiCheck?: unknown }).aiCheck === true);
+      setCallsEnabled((result as { callsEnabled?: unknown }).callsEnabled === true);
       setBusiness(result.business ?? null);
       setNamesHidden(!result.business && (result as { namesHidden?: unknown }).namesHidden === true);
       if (result.business) {
@@ -2267,8 +2270,19 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           </span>
           <span className="pkr-compare-body">
             <strong data-no-translate>{row.businessName}</strong>
-            {/* Signed-in accounts only: a guest's rows carry no phone (docs/BUSINESS_NUMBERS.md). */}
-            <BusinessPhoneLine businessName={row.businessName} lang={lang} phone={row.option.businessPhone} phoneE164={row.option.businessPhoneE164} />
+            {/* Signed-in accounts only: a guest's rows carry no phone (docs/BUSINESS_NUMBERS.md). With calls on, a
+                compact "Need an answer now?" row; the request stays the main way (docs/LAAWOL_CALLS.md). */}
+            <LaawolCallButtons
+              businessId={row.businessId}
+              businessName={row.businessName}
+              callsEnabled={callsEnabled}
+              country={compareCountry}
+              lang={lang}
+              phone={row.option.businessPhone}
+              phoneE164={row.option.businessPhoneE164}
+              source="compare"
+              variant="row"
+            />
             {draft.handoff === "collect" ? (
               (pickupAreasLine(row.option.collect.areas, lang) || area) && <small data-no-translate>{pickupAreasLine(row.option.collect.areas, lang) || area}</small>
             ) : (

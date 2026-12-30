@@ -923,6 +923,45 @@ describe("unsent request draft rules", () => {
   });
 });
 
+// docs/LAAWOL_CALLS.md: calls, free minutes and contact taps are the
+// server's; a voice message is written into a call's folder, never read.
+describe("calls through Laawol rules", () => {
+  it("lets no client read, list or write the call collections", async () => {
+    for (const uid of ["super-admin", "owner-a", "customer-owner", null]) {
+      const db = firestoreFor(uid);
+      for (const [name, id] of [["laawolCalls", "call-1"],
+        ["laawolCallUsage", "u1_2026-12-29"], ["businessContactTaps", "t1"]]) {
+        await assertFails(db.doc(`${name}/${id}`).get());
+        await assertFails(db.collection(name).get());
+        await assertFails(db.doc(`${name}/${id}`).set({uid: uid || ""}));
+      }
+    }
+  });
+
+  it("takes a signed-in account's audio, under 5 MB, no reads", async () => {
+    const put = (storage, fileName, options = {}) => storage
+        .ref(`laawolCalls/call-1/${fileName}`).put(
+            Buffer.alloc(options.size || 16, 1),
+            {contentType: options.contentType || "audio/mp4"});
+    const account = storageForToken("customer-owner", {});
+    await assertSucceeds(put(account, "voice.m4a"));
+    await assertSucceeds(put(account, "voice.webm",
+        {contentType: "audio/webm"}));
+    await assertFails(put(storageForToken("anon-1",
+        {firebase: {sign_in_provider: "anonymous"}}), "voice.m4a"));
+    await assertFails(put(storageFor(null), "voice.m4a"));
+    await assertFails(put(account, "voice.m4a", {contentType: "image/png"}));
+    await assertFails(put(account, "voice.m4a",
+        {size: 5 * 1024 * 1024}));
+    await assertFails(put(account, "other.m4a"));
+    await assertFails(account.ref("laawolCalls/call-1/voice.m4a")
+        .getMetadata());
+    await assertFails(storageFor("owner-a")
+        .ref("laawolCalls/call-1/voice.m4a").getMetadata());
+    await assertFails(account.ref("laawolCalls/call-1/voice.m4a").delete());
+  });
+});
+
 describe("platform insights rules", () => {
   it("lets admins read the numbers; nobody writes them", async () => {
     await assertSucceeds(

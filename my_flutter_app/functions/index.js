@@ -839,6 +839,14 @@ const deepseekApiKey = defineSecret("DEEPSEEK_API_KEY");
 const twilioAccountSid = defineSecret("TWILIO_ACCOUNT_SID");
 const twilioAuthToken = defineSecret("TWILIO_AUTH_TOKEN");
 const twilioFromNumber = defineSecret("TWILIO_FROM_NUMBER");
+// Calls through Laawol (docs/LAAWOL_CALLS.md): a Twilio API key for Voice
+// access tokens, the TwiML App whose Voice URL is laawolCallTwiml, and the
+// number companies see (empty = TWILIO_FROM_NUMBER). Not created until the
+// owner says yes; only the laawolCall* functions bind them.
+const twilioApiKeySid = defineSecret("TWILIO_API_KEY_SID");
+const twilioApiKeySecret = defineSecret("TWILIO_API_KEY_SECRET");
+const twilioTwimlAppSid = defineSecret("TWILIO_TWIML_APP_SID");
+const twilioVoiceCallerId = defineSecret("TWILIO_VOICE_CALLER_ID");
 const googleMapsApiKey = defineSecret("GOOGLE_MAPS_API_KEY");
 const terminal49ApiKey = defineSecret("TERMINAL49_API_KEY");
 // WhatsApp Cloud API, for container updates to customers. Both stay set to
@@ -52875,6 +52883,9 @@ async function listToUsPackageOptions(db, request) {
     // Company phones only for a real account (docs/BUSINESS_NUMBERS.md).
     options: businessPhones.optionRowsWithPhones(namesHidden ?
       toUsRoute.hiddenOptions(options) : options, signedIn),
+    // "Call free" (docs/LAAWOL_CALLS.md): the switch, for accounts only.
+    callsEnabled: await laawolCalls.callsEnabledFor(signedIn),
+    callsOn: await laawolCalls.callsSwitchOn(),
   };
 }
 
@@ -54776,6 +54787,90 @@ async function markRequestDraftSent(request, sent) {
   return sent;
 }
 
+// ===========================================================================
+// Calls through Laawol (docs/LAAWOL_CALLS.md): a signed-in customer calls a
+// company free over the internet; Twilio rings the company's phone. Dark
+// until platformConfig/calls.enabled. Rules and the Firestore half in
+// laawol_calls.js; the people told are the ones request pushes reach.
+const laawolCalls = require("./laawol_calls").createLaawolCallsHandlers({
+  admin,
+  HttpsError,
+  logger,
+  FieldValue: FirestoreFieldValue,
+  requireBusinessPermission,
+  staffSection: CONTAINER_SECTION,
+  callerVerifiedPhone,
+  staffOf: (db, businessId) => packageRequestStaffOf(db, businessId),
+  notify: safeSendPreferenceNotification,
+  recipientLanguage,
+  relatedRecordFields,
+  enforceCallableRateLimit,
+  bucket: requestPhotoBucket,
+  voiceDownloadUrl,
+  twilio: () => ({
+    accountSid: String(safeSecretValue(twilioAccountSid)).trim(),
+    authToken: String(safeSecretValue(twilioAuthToken)).trim(),
+    apiKeySid: String(safeSecretValue(twilioApiKeySid)).trim(),
+    apiKeySecret: String(safeSecretValue(twilioApiKeySecret)).trim(),
+    appSid: String(safeSecretValue(twilioTwimlAppSid)).trim(),
+    callerId: (() => {
+      const own = String(safeSecretValue(twilioVoiceCallerId)).trim();
+      return own && own.toLowerCase() !== "unset" ? own :
+        String(safeSecretValue(twilioFromNumber)).trim();
+    })(),
+  }),
+});
+// The callables bind only the secrets they read; the webhooks the auth
+// token (signatures) and the numbers. One instance each: a call is a few
+// document reads.
+const LAAWOL_CALL_START_SECRETS = [twilioAccountSid, twilioApiKeySid,
+  twilioApiKeySecret, twilioTwimlAppSid];
+const LAAWOL_CALL_WEBHOOK_SECRETS = [twilioAuthToken, twilioVoiceCallerId,
+  twilioFromNumber];
+
+exports.startLaawolCall = onCall(
+    {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
+      maxInstances: 1, secrets: LAAWOL_CALL_START_SECRETS},
+    async (request) => laawolCalls.startLaawolCall(request));
+
+exports.logBusinessContactTap = onCall(
+    {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
+      maxInstances: 1},
+    async (request) => laawolCalls.logBusinessContactTap(request));
+
+exports.attachLaawolCallVoice = onCall(
+    {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
+      maxInstances: 1},
+    async (request) => laawolCalls.attachLaawolCallVoice(request));
+
+exports.getLaawolCall = onCall(
+    {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
+      maxInstances: 1},
+    async (request) => laawolCalls.getLaawolCall(request));
+
+exports.listLaawolCalls = onCall(
+    {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
+      maxInstances: 1},
+    async (request) => laawolCalls.listLaawolCalls(request));
+
+// Twilio's webhooks (POST, signed with the auth token; a bad signature gets
+// 403). The TwiML App's Voice URL is
+// https://us-central1-<project>.cloudfunctions.net/laawolCallTwiml.
+exports.laawolCallTwiml = onRequest(
+    {cors: false, invoker: "public", maxInstances: 1,
+      secrets: LAAWOL_CALL_WEBHOOK_SECRETS},
+    async (req, res) => laawolCalls.laawolCallTwiml(req, res));
+
+exports.laawolCallWhisper = onRequest(
+    {cors: false, invoker: "public", maxInstances: 1,
+      secrets: LAAWOL_CALL_WEBHOOK_SECRETS},
+    async (req, res) => laawolCalls.laawolCallWhisper(req, res));
+
+exports.laawolCallStatus = onRequest(
+    {cors: false, invoker: "public", maxInstances: 1,
+      secrets: LAAWOL_CALL_WEBHOOK_SECRETS},
+    async (req, res) => laawolCalls.laawolCallStatus(req, res));
+
 exports.listPackageRequestOptions = onCall(
     {
       enforceAppCheck: ENFORCE_APP_CHECK,
@@ -54815,6 +54910,9 @@ exports.listPackageRequestOptions = onCall(
       const hideBarrelPrice = await pricing.barrelsHiddenFor(request.data);
       // Company phones only for a real account (docs/BUSINESS_NUMBERS.md).
       const signedIn = businessPhones.signedInAccount(request.auth);
+      // "Call free" (docs/LAAWOL_CALLS.md): the switch, for accounts only.
+      const callsEnabled = await laawolCalls.callsEnabledFor(signedIn);
+      const callsOn = await laawolCalls.callsSwitchOn();
       const slug = String(request.data?.slug || "").trim().toLowerCase();
       if (slug) {
         if (!packageRequests.slugValid(slug)) {
@@ -54851,6 +54949,8 @@ exports.listPackageRequestOptions = onCall(
               options.some((row) => row.carsOnly === true),
           },
           options: businessPhones.optionRowsWithPhones(options, signedIn),
+          callsEnabled,
+          callsOn,
         };
       }
       const options = await allPackageRequestOptions(db,
@@ -54863,11 +54963,13 @@ exports.listPackageRequestOptions = onCall(
         return {business: null, namesHidden: true, askEnabled,
           aiCheck: (await requestAiCheckGate(db)).enabled,
           options: businessPhones.optionRowsWithPhones(
-              hiddenBusinesses.mergedOptions(options), signedIn)};
+              hiddenBusinesses.mergedOptions(options), signedIn),
+          callsEnabled, callsOn};
       }
       return {business: null, askEnabled,
         aiCheck: (await requestAiCheckGate(db)).enabled,
-        options: businessPhones.optionRowsWithPhones(options, signedIn)};
+        options: businessPhones.optionRowsWithPhones(options, signedIn),
+        callsEnabled, callsOn};
     },
 );
 
@@ -55312,11 +55414,19 @@ exports.getPackageRequestByToken = onCall(
       const db = admin.firestore();
       // The page of an ask (docs/ASK_BUSINESSES.md §5.3).
       if (request.data?.askToken) {
-        return packageAskPage(db, await packageAskByToken(db,
+        const page = await packageAskPage(db, await packageAskByToken(db,
             request.data.askToken), Date.now(),
         {partialAware: request.data.partialAware === true,
           perKgAware: request.data.perKgAware === true,
           auth: request.auth});
+        // "Call free" (docs/LAAWOL_CALLS.md): the switch, for the same
+        // viewer who gets the phones (the ask's signed-in owner). On the
+        // page and next to phonesForAccount.
+        const callsEnabled = await laawolCalls.callsEnabledFor(
+            page.ask?.phonesForAccount === true);
+        const callsOn = await laawolCalls.callsSwitchOn();
+        return {...page, ask: {...page.ask, callsEnabled, callsOn},
+          callsEnabled, callsOn};
       }
       const doc = await requestByToken(db, request.data?.token);
       const row = doc.data() || {};

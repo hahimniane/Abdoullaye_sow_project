@@ -7,6 +7,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../services/laawol_calls.dart' show LaawolCallSetup;
 import '../services/package_form_clarity.dart';
 import '../services/package_price_list.dart';
 import '../services/package_request_compare.dart';
@@ -459,7 +460,13 @@ class RequestComparisonCard extends StatelessWidget {
     this.collecting = false,
     this.showPhone = false,
     this.openLink,
+    this.calls,
   });
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): with the server's
+  /// `callsEnabled`, the row offers "Need an answer now?" with Call free,
+  /// WhatsApp and Their number; null or off keeps today's line.
+  final LaawolCallSetup? calls;
 
   /// The company's number with Call and WhatsApp, when the row has one
   /// (docs/BUSINESS_NUMBERS.md): the form passes whether the customer is
@@ -621,11 +628,14 @@ class RequestComparisonCard extends StatelessWidget {
               ),
               // Its own taps: Call or WhatsApp never ticks the row.
               if (showPhone && enabled)
-                BusinessPhoneLine(
+                BusinessContactActions(
                   keyId: option.businessId,
+                  businessId: option.businessId,
                   phone: option.businessPhone,
                   e164: option.businessPhoneE164,
                   businessName: option.businessName,
+                  calls: calls,
+                  compact: true,
                   openLink: openLink,
                 ),
               if (row.carsLeftOut > 0)

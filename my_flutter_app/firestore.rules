@@ -1107,6 +1107,19 @@ service cloud.firestore {
     match /businessBankUsage/{usageId} {
       allow read, write: if false;
     }
+    // Calls through Laawol (docs/LAAWOL_CALLS.md): each call, each
+    // customer's free minutes per US Eastern day, and the taps on a
+    // company's number or WhatsApp. The server's alone: customers and staff
+    // read them through getLaawolCall / listLaawolCalls.
+    match /laawolCalls/{callId} {
+      allow read, write: if false;
+    }
+    match /laawolCallUsage/{usageId} {
+      allow read, write: if false;
+    }
+    match /businessContactTaps/{tapId} {
+      allow read, write: if false;
+    }
     // Once a business has two or more active stores, a staff member sees only
     // their home store's stock rows, sales and stock movements: those queries
     // must carry `where storeId == <home store>`. The owner, a platform admin

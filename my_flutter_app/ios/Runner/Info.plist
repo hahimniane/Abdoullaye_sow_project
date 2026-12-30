@@ -61,7 +61,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We use your location to auto-fill your pickup address.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Laawol uses the microphone to record voice notes you send to customers on WhatsApp.</string>
+	<string>Laawol uses the microphone for free calls to shipping companies and to record voice messages.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>We add selected car images to your library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

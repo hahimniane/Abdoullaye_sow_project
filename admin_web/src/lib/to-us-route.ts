@@ -116,6 +116,8 @@ export type ToUsAnswer = {
   business: { businessId: string; name: string; slug: string; acceptRequests: boolean } | null;
   origins: ToUsOrigin[];
   options: ToUsOption[];
+  /** Calls through Laawol on for this signed-in viewer (docs/LAAWOL_CALLS.md); absent = off. */
+  callsEnabled?: boolean;
 };
 
 const NO_DEPARTURE: NextDepartureResult = { dateKey: "", source: "none", approximate: false };
@@ -191,7 +193,7 @@ export function readToUsAnswer(raw: unknown): ToUsAnswer {
   const business = text(header.businessId, 128)
     ? { businessId: text(header.businessId, 128), name: text(header.name, 120), slug: text(header.slug, 40), acceptRequests: header.acceptRequests === true }
     : null;
-  return { business, origins, options };
+  return { business, origins, options, ...(row.callsEnabled === true ? { callsEnabled: true } : {}) };
 }
 
 /** The device cache key for the route's answer (the from-USA answer has its own; `_` is never in a business slug). */

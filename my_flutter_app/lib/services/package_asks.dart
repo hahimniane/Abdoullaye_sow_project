@@ -630,6 +630,8 @@ class PackageAsk {
     this.neededBy,
     this.skew = Duration.zero,
     this.phonesForAccount,
+    this.callsEnabled = false,
+    this.callsOn = false,
   });
 
   /// [deviceNow] is the phone's clock when the answer arrived: the page then
@@ -677,6 +679,8 @@ class PackageAsk {
       phonesForAccount: m['phonesForAccount'] is bool
           ? m['phonesForAccount'] as bool
           : null,
+      callsEnabled: m['callsEnabled'] == true,
+      callsOn: m['callsEnabled'] == true || m['callsOn'] == true,
       skew: serverNow == null || deviceNow == null
           ? Duration.zero
           : serverNow.difference(deviceNow),
@@ -736,6 +740,15 @@ class PackageAsk {
 
   /// A guest's price cards say "Sign in to see their phone number".
   bool get phonesNeedSignIn => phonesForAccount == false;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): the switch is on and the
+  /// viewer is the ask's signed-in owner, so the cards offer Call free.
+  final bool callsEnabled;
+
+  /// The switch is on, whoever is looking: a guest's sign-in line then says
+  /// "Sign in to call". The server's `callsEnabled` is false for a guest,
+  /// so this reads its optional `callsOn` too (false when absent).
+  final bool callsOn;
 
   /// Nobody sent a price yet and nothing may be said about who was asked:
   /// there is nothing to sort, hold or choose.

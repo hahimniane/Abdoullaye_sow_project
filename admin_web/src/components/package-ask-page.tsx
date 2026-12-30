@@ -4,6 +4,8 @@ import { OfferArrival } from "@/components/offer-arrival";
 import { PageVideo } from "@/components/page-video";
 import { AskPhotoUpload } from "@/components/ask-photo-upload";
 import { BusinessPhoneLine } from "@/components/business-phone-line";
+import { LaawolCallButtons } from "@/components/laawol-call-buttons";
+import { showsLaawolCall } from "@/lib/laawol-calls";
 import { phoneSignInWords, showsPhoneSignIn } from "@/lib/business-phone";
 import { GetAppBanner } from "@/components/get-app-banner";
 import { paymentNote } from "@/lib/package-form-copy";
@@ -168,8 +170,10 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
         setLoadError("");
       }
       try {
-        const result = await call<{ ask?: unknown }>("getPackageRequestByToken", loadPayload(token));
-        const next = readAskView(result?.ask);
+        const result = await call<{ ask?: unknown; callsEnabled?: unknown; callsOn?: unknown }>("getPackageRequestByToken", loadPayload(token));
+        const read = readAskView(result?.ask);
+        // The call switch may come on the answer itself rather than on the ask (docs/LAAWOL_CALLS.md).
+        const next = read && { ...read, callsEnabled: read.callsEnabled || result?.callsEnabled === true, callsOn: read.callsOn || result?.callsOn === true || result?.callsEnabled === true };
         if (!next) {
           if (!quiet) {
             setDead(true);
@@ -485,7 +489,20 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
             </li>
           ))}
         </ol>
-        <BusinessPhoneLine businessName={chosen.businessName} className="pkr-chosen-phone" lang={lang} phone={chosen.businessPhone} phoneE164={chosen.businessPhoneE164} />
+        {/* Calls through Laawol first when the switch is on (docs/LAAWOL_CALLS.md); else today's number line. */}
+        <LaawolCallButtons
+          askToken={token}
+          businessId={chosen.businessId}
+          businessName={chosen.businessName}
+          callsEnabled={view.callsEnabled}
+          className="pkr-chosen-phone"
+          country={countryName(view.destination, lang)}
+          lang={lang}
+          phone={chosen.businessPhone}
+          phoneE164={chosen.businessPhoneE164}
+          source="chosen"
+          variant="card"
+        />
         {errorLine}
         <div className="pkr-actions pkr-ask-actions">
           {chosen.token && <a className="primary-button" href={requestLink(chosen.token)}>See your request</a>}
@@ -582,7 +599,7 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
       {showsPhoneSignIn(view, signedIn) && (
         <div className="pkr-phone-signin" data-no-translate>
           <Phone aria-hidden="true" size={16} />
-          <span>{phoneSignInWords(lang).line}</span>
+          <span>{phoneSignInWords(lang, view.callsOn).line}</span>
           {onSignIn && <button className="secondary-button pkr-biz-phone-button" onClick={onSignIn} type="button">{phoneSignInWords(lang).button}</button>}
         </div>
       )}
@@ -606,7 +623,7 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
                 </span>
                 <span className="pkr-compare-body">
                   <strong data-no-translate>{offerName(offer, lang)}</strong>
-                  {!offer.anonymous && <BusinessPhoneLine businessName={offer.businessName} lang={lang} phone={offer.businessPhone} phoneE164={offer.businessPhoneE164} />}
+                  {!offer.anonymous && !showsLaawolCall(view.callsEnabled, offer.businessPhoneE164) && <BusinessPhoneLine businessName={offer.businessName} lang={lang} phone={offer.businessPhone} phoneE164={offer.businessPhoneE164} />}
                   {meta && (
                     <small data-no-translate>
                       {offer.rating !== null && <Star aria-hidden="true" size={12} />} {meta.replace(/^★ /, "")}
@@ -627,6 +644,21 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
                   label && <span className="pkr-ask-label">{label === "waiting" && <Clock3 aria-hidden="true" size={14} />} {OFFER_LABEL_TEXT[label]}</span>
                 )}
               </div>
+              {/* Calls through Laawol (docs/LAAWOL_CALLS.md): the big Call free under the company, WhatsApp and Their number. */}
+              {!offer.anonymous && showsLaawolCall(view.callsEnabled, offer.businessPhoneE164) && (
+                <LaawolCallButtons
+                  askToken={token}
+                  businessId={offer.businessId}
+                  businessName={offer.businessName}
+                  callsEnabled={view.callsEnabled}
+                  country={country}
+                  lang={lang}
+                  phone={offer.businessPhone}
+                  phoneE164={offer.businessPhoneE164}
+                  source="offer"
+                  variant="card"
+                />
+              )}
               {offer.perKg && offer.state !== "declined" && <PerKgOffer lang={lang} price={offer.perKg} />}
               {offer.totalCents !== null && offer.state !== "declined" && leftOutText(offer, lang) && (
                 <p className="pkr-ask-takes" data-no-translate>{leftOutText(offer, lang)}</p>

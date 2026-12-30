@@ -283,6 +283,11 @@ export function businessTargetForNotification(
     // A customer's package request: Containers, the Requests list, that one.
     case "package_request":
       return {tab: "containers", focusId, panelView: "requests"};
+    // Calls through Laawol (docs/LAAWOL_CALLS.md): a call, a missed call or a voice message opens Calls.
+    case "laawol_call":
+    case "laawol_call_missed":
+    case "laawol_call_voice":
+      return {tab: "calls"};
     // "Laawol set up your prices": Shipping, Price list.
     case "package_price_list":
       return {tab: "containers", panelView: "priceList"};

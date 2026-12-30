@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- Calls through Laawol (docs/LAAWOL_CALLS.md): twilio_voice needs Android 8
+         (API 26). The app still installs on Android 7; LaawolCallSupport hides
+         Call free there, so the plugin's code never runs on those phones. -->
+    <uses-sdk tools:overrideLibrary="com.twilio.twilio_voice, com.twilio.voice" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Voice notes sent to customers on WhatsApp (Support). -->

@@ -270,6 +270,7 @@ class ToUsAnswer {
     this.businessId = '',
     this.origins = const [],
     this.options = const [],
+    this.callsEnabled = false,
   });
 
   factory ToUsAnswer.fromResponse(Object? raw) {
@@ -290,8 +291,13 @@ class ToUsAnswer {
       businessId: _text(_row(row['business'])['businessId'], 128),
       origins: listed.isEmpty ? offered.values.toList() : listed,
       options: options,
+      callsEnabled: row['callsEnabled'] == true,
     );
   }
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): the switch is on and the
+  /// viewer is signed in.
+  final bool callsEnabled;
 
   /// The business whose own link was opened, else ''.
   final String businessId;

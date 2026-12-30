@@ -23,6 +23,8 @@ import '../services/business_price_list.dart' show priceLbText;
 import '../services/arrive_by.dart';
 import '../services/eastern_clock.dart' show easternWall, shopToday;
 import '../widgets/arrive_by_widgets.dart';
+import '../services/laawol_calls.dart'
+    show LaawolCallSetup, LaawolCallSource;
 import '../services/package_asks.dart';
 import '../services/package_cars.dart';
 import '../services/package_form_clarity.dart';
@@ -4768,6 +4770,17 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             // guest; the form does not show one to a guest either.
             showPhone: _hasAccount,
             openLink: widget.openLink,
+            // docs/LAAWOL_CALLS.md: Call free beside the number while the
+            // server says calls are on for this signed-in customer.
+            calls: LaawolCallSetup(
+              enabled: _hasAccount && (_options?.callsEnabled ?? false),
+              source: LaawolCallSource.compare,
+              countryName: localizedCountryNameById(
+                row.option.countryId,
+                row.option.countryName,
+                Localizations.localeOf(context),
+              ),
+            ),
             selected: asking
                 ? ticked.contains(row.option.businessId)
                 : chosen?.option.businessId == row.option.businessId,

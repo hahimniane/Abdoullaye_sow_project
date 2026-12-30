@@ -1783,6 +1783,7 @@ class RequestOptions {
     this.askEnabled = false,
     this.aiCheck = false,
     this.namesHidden = false,
+    this.callsEnabled = false,
   });
 
   factory RequestOptions.fromResponse(Object? data) {
@@ -1793,6 +1794,7 @@ class RequestOptions {
       askEnabled: _bool(m['askEnabled']),
       aiCheck: m['aiCheck'] == true,
       namesHidden: hidden,
+      callsEnabled: m['callsEnabled'] == true,
       business: business,
       options:
           [
@@ -1828,6 +1830,10 @@ class RequestOptions {
   /// can take it. Never with a business's own link, and only the server
   /// decides.
   final bool namesHidden;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): true only when the switch
+  /// is on and the viewer is signed in; the rows then offer Call free.
+  final bool callsEnabled;
 
   /// Every destination on offer, each once, by name.
   List<({String id, String name})> get countries {

@@ -150,6 +150,28 @@ const ASK_STRINGS = [
   // Company phones (docs/BUSINESS_NUMBERS.md): written per language in lib/business-phone.ts, kept in the dictionary.
   "Sign in to see their phone number",
   "Message on WhatsApp",
+  // Calls through Laawol (docs/LAAWOL_CALLS.md): written per language in lib/laawol-calls.ts, kept in the dictionary.
+  "Sign in to call",
+  "Call free",
+  "Through Laawol, from anywhere",
+  "Their number",
+  "Dial",
+  "Need an answer now?",
+  "Send the package first. The company sees your photos and gives a better price.",
+  "Outside the US this is an international call and costs you money. Call free costs nothing.",
+  "Free call through Laawol",
+  "Ringing…",
+  "End call",
+  "Mute",
+  "Allow the microphone to call",
+  "The call could not connect",
+  "1 minute left",
+  "They will call you back",
+  "We sent them your name and number:",
+  "Leave a voice message",
+  "Send a WhatsApp",
+  "Call again",
+  "You used today's free minutes. Send a WhatsApp or call tomorrow.",
 ];
 
 const SOURCES = [
@@ -160,6 +182,7 @@ const SOURCES = [
   "src/lib/package-ask.ts",
   "src/lib/package-ask-console.ts",
   "src/lib/business-phone.ts",
+  "src/lib/laawol-calls.ts",
 ].map((file) => readFileSync(file, "utf8")).join("\n");
 
 test("every fixed ask string has a French entry", () => {

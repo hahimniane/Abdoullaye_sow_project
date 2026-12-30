@@ -8,6 +8,8 @@ import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/arrive_by.dart';
 import '../services/business_phone.dart';
 import '../services/eastern_clock.dart' show easternWall, shopToday;
+import '../services/laawol_calls.dart'
+    show LaawolCallSetup, LaawolCallSource;
 import '../services/package_asks.dart';
 import '../services/package_bargain.dart';
 import '../services/package_per_kg.dart' show perKgMoney;
@@ -689,6 +691,21 @@ class _PackageAskScreenState extends State<PackageAskScreen>
     if (mounted) await _fetch();
   }
 
+  /// Calls through Laawol on this page (docs/LAAWOL_CALLS.md): on only
+  /// when the server says so for this signed-in owner.
+  LaawolCallSetup _calls(PackageAsk ask, String source) => LaawolCallSetup(
+    enabled: ask.callsEnabled,
+    source: source,
+    askToken: widget.token,
+    countryName: ask.destinationName.isEmpty
+        ? ''
+        : localizedCountryNameById(
+            ask.destinationId,
+            ask.destinationName,
+            Localizations.localeOf(context),
+          ),
+  );
+
   Future<void> _choose(AskOffer offer) async {
     final l10n = AppLocalizations.of(context)!;
     final ask = _ask;
@@ -1131,6 +1148,8 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           locale: locale,
           canChoose: ask.canChoose,
           phonesNeedSignIn: ask.phonesNeedSignIn,
+          callsOn: ask.callsOn,
+          calls: _calls(ask, LaawolCallSource.offer),
           onSignIn: _signingIn ? null : _signIn,
           openLink: widget.openLink,
           busy: _busy,
@@ -1304,12 +1323,15 @@ class _PackageAskScreenState extends State<PackageAskScreen>
                 ),
               ],
             ),
-            // Call or WhatsApp the chosen company (docs/BUSINESS_NUMBERS.md).
-            BusinessPhoneLine(
+            // Call or WhatsApp the chosen company (docs/BUSINESS_NUMBERS.md);
+            // Call free first while calls are on (docs/LAAWOL_CALLS.md).
+            BusinessContactActions(
               keyId: 'chosen',
+              businessId: chosen.businessId,
               phone: chosen.businessPhone,
               e164: chosen.businessPhoneE164,
               businessName: chosen.businessName,
+              calls: _calls(ask, LaawolCallSource.chosen),
               openLink: widget.openLink,
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -1411,6 +1433,8 @@ class _PackageAskScreenState extends State<PackageAskScreen>
               locale: locale,
               canChoose: ask.canSwitch,
               phonesNeedSignIn: ask.phonesNeedSignIn,
+              callsOn: ask.callsOn,
+              calls: _calls(ask, LaawolCallSource.offer),
               onSignIn: _signingIn ? null : _signIn,
               openLink: widget.openLink,
               busy: _busy,
@@ -1636,11 +1660,20 @@ class AskOfferCard extends StatelessWidget {
     this.phonesNeedSignIn = false,
     this.onSignIn,
     this.openLink,
+    this.calls,
+    this.callsOn = false,
   });
 
   /// A guest's page (docs/BUSINESS_NUMBERS.md): the card says "Sign in to
   /// see their phone number" where the number would be.
   final bool phonesNeedSignIn;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): Call free on the card
+  /// while the server says calls are on; null or off keeps today's line.
+  final LaawolCallSetup? calls;
+
+  /// The switch is on: a guest's line says "Sign in to call".
+  final bool callsOn;
 
   /// The guest's Sign in; null while a sign-in is open.
   final VoidCallback? onSignIn;
@@ -1821,17 +1854,20 @@ class AskOfferCard extends StatelessWidget {
                   e164: offer.businessPhoneE164,
                 ) !=
                 null)
-              BusinessPhoneLine(
+              BusinessContactActions(
                 keyId: offer.requestId,
+                businessId: offer.businessId,
                 phone: offer.businessPhone,
                 e164: offer.businessPhoneE164,
                 businessName: offer.businessName,
+                calls: calls,
                 openLink: openLink,
               )
             else if (phonesNeedSignIn)
               BusinessPhoneSignInLine(
                 keyId: offer.requestId,
                 onSignIn: onSignIn,
+                callsOn: callsOn,
               ),
           // "Arrives about 12/28 – 01/02" and the can-arrive line
           // (docs/ARRIVE_BY.md); nothing from an app that sends no transit.

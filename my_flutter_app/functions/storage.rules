@@ -490,6 +490,22 @@ service firebase.storage {
       allow read, write: if false;
     }
 
+    // Voice messages left after a missed call through Laawol
+    // (docs/LAAWOL_CALLS.md): any signed-in account (never an anonymous
+    // session) may write `voice.<ext>` into a call's folder, audio only,
+    // under 5 MB. Call ids are random and attachLaawolCallVoice checks the
+    // caller is the call's customer before the business ever hears it. No
+    // client reads: staff get a link from listLaawolCalls. No deletes.
+    match /laawolCalls/{callId}/{fileName} {
+      allow read: if false;
+      allow create, update: if request.auth != null &&
+        request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous' &&
+        fileName.matches('^voice[.][a-z0-9]{2,5}$') &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('audio/.*');
+      allow delete: if false;
+    }
+
     // Optional: allow read-only access for other files if needed
     match /{allPaths=**} {
       allow read: if false;

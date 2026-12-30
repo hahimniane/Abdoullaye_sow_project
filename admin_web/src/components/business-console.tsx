@@ -37,6 +37,7 @@ import {
   Users,
   FileWarning,
   CarFront,
+  PhoneCall,
 } from "lucide-react";
 
 import {AssistantWidget} from "@/components/business/assistant-widget";
@@ -52,6 +53,7 @@ import {containerDeepLinkFromSearch, type ContainerDeepLink} from "@/lib/package
 import {InventoryPanel} from "@/components/business/inventory-panel";
 import {InvoicesPanel} from "@/components/business/invoices-panel";
 import {StaffBalancesPanel} from "@/components/business/staff-balances-panel";
+import {CallsPanel} from "@/components/business/calls-panel";
 import {GrowthPanel} from "@/components/business/growth-panel";
 import {
   BarrelsPanel,
@@ -1167,6 +1169,9 @@ export function BusinessConsole({
               view={fleetView}
             />
           )}
+          {activeTab === "calls" && (
+            <CallsPanel businessId={businessId} previewMode={previewMode} />
+          )}
           {activeTab === "staffBalances" && (
             <StaffBalancesPanel
               businessId={businessId}
@@ -1840,6 +1845,7 @@ function tabIcon(tab: BusinessTab) {
     growth: <Sparkles {...props} />,
     staffBalances: <Scale {...props} />,
     shipping: <Container {...props} />,
+    calls: <PhoneCall {...props} />,
     cards: <Contact {...props} />,
     fleet: <CarFront {...props} />,
     fleetPayments: <Banknote {...props} />,

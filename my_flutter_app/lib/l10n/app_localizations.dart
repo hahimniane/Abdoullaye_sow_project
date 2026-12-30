@@ -48455,6 +48455,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'WhatsApp {business}'**
   String bphWhatsAppBusiness(String business);
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): big teal button that calls the company free over the internet
+  ///
+  /// In en, this message translates to:
+  /// **'Call free'**
+  String get lwcCallFree;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): small line under Call free
+  ///
+  /// In en, this message translates to:
+  /// **'Through Laawol, from anywhere'**
+  String get lwcThroughLaawol;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): button that shows the company's own phone number
+  ///
+  /// In en, this message translates to:
+  /// **'Their number'**
+  String get lwcTheirNumber;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): button beside the company's number that opens the phone's dialer
+  ///
+  /// In en, this message translates to:
+  /// **'Dial'**
+  String get lwcDial;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): warning box under the company's number
+  ///
+  /// In en, this message translates to:
+  /// **'Outside the US this is an international call and costs you money. Call free costs nothing.'**
+  String get lwcIntlWarning;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): what to say when calling the company's own number
+  ///
+  /// In en, this message translates to:
+  /// **'Say: \"I found you on Laawol.\"'**
+  String get lwcSayFoundYou;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): prefilled WhatsApp message to the company
+  ///
+  /// In en, this message translates to:
+  /// **'Hi, I found you on Laawol. I want to send a package to {country}.'**
+  String lwcWaHelloCountry(String country);
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): prefilled WhatsApp message when the country is unknown
+  ///
+  /// In en, this message translates to:
+  /// **'Hi, I found you on Laawol.'**
+  String get lwcWaHello;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): small title over Call free / WhatsApp / Their number on a compare row
+  ///
+  /// In en, this message translates to:
+  /// **'Need an answer now?'**
+  String get lwcNeedAnswerNow;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): tip under the call buttons on a compare row
+  ///
+  /// In en, this message translates to:
+  /// **'Send the package first. The company sees your photos and gives a better price.'**
+  String get lwcSendFirstTip;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): calling screen state
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get lwcConnecting;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): calling screen state
+  ///
+  /// In en, this message translates to:
+  /// **'Ringing…'**
+  String get lwcRinging;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): badge at the top of the calling screen
+  ///
+  /// In en, this message translates to:
+  /// **'Free call through Laawol'**
+  String get lwcFreeCallBadge;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): round button on the calling screen
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get lwcMute;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): round button on the calling screen
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker'**
+  String get lwcSpeaker;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): red round button on the calling screen
+  ///
+  /// In en, this message translates to:
+  /// **'End call'**
+  String get lwcEndCall;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): footer of the calling screen
+  ///
+  /// In en, this message translates to:
+  /// **'Uses your internet, like a WhatsApp call. Weak internet? You can send a WhatsApp instead.'**
+  String get lwcFooter;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): calling screen when the microphone was refused
+  ///
+  /// In en, this message translates to:
+  /// **'Allow the microphone to call'**
+  String get lwcAllowMic;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): calling screen when the call failed
+  ///
+  /// In en, this message translates to:
+  /// **'The call could not connect'**
+  String get lwcCouldNotConnect;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): calling screen, one minute before the call limit
+  ///
+  /// In en, this message translates to:
+  /// **'1 minute left'**
+  String get lwcOneMinuteLeft;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): calling screen right after hang-up
+  ///
+  /// In en, this message translates to:
+  /// **'Call ended'**
+  String get lwcCallEnded;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): calling screen after an answered call, with its length (3:25)
+  ///
+  /// In en, this message translates to:
+  /// **'Call ended · {time}'**
+  String lwcCallEndedTime(String time);
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): no-answer screen title
+  ///
+  /// In en, this message translates to:
+  /// **'{company} did not answer'**
+  String lwcDidNotAnswer(String company);
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): no-answer screen, beside a green tick
+  ///
+  /// In en, this message translates to:
+  /// **'They will call you back'**
+  String get lwcCallYouBack;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): no-answer screen; the masked number (••35) follows
+  ///
+  /// In en, this message translates to:
+  /// **'We sent them your name and number:'**
+  String get lwcWeSentThem;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): no-answer screen primary button
+  ///
+  /// In en, this message translates to:
+  /// **'Leave a voice message'**
+  String get lwcLeaveVoice;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): no-answer screen after the voice message was sent (not in the contract table; needed for the state)
+  ///
+  /// In en, this message translates to:
+  /// **'Voice message sent'**
+  String get lwcVoiceSent;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): button that opens WhatsApp with the company
+  ///
+  /// In en, this message translates to:
+  /// **'Send a WhatsApp'**
+  String get lwcSendWhatsApp;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): no-answer screen button that calls again
+  ///
+  /// In en, this message translates to:
+  /// **'Call again'**
+  String get lwcCallAgain;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): calling screen when the daily free minutes are used
+  ///
+  /// In en, this message translates to:
+  /// **'You used today\'s free minutes. Send a WhatsApp or call tomorrow.'**
+  String get lwcMinutesUsed;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): a guest's line on a price card while calls are on
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to call'**
+  String get lwcSignInToCall;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): business Calls screen title and the Requests header button
+  ///
+  /// In en, this message translates to:
+  /// **'Calls'**
+  String get lwcCallsTitle;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): red pill on a missed call row
+  ///
+  /// In en, this message translates to:
+  /// **'Missed'**
+  String get lwcMissed;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): green pill on an answered call row
+  ///
+  /// In en, this message translates to:
+  /// **'{n} min'**
+  String lwcMinutes(int n);
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): line on every call row
+  ///
+  /// In en, this message translates to:
+  /// **'Found you on Laawol'**
+  String get lwcFoundYou;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): button on a call row that dials the customer
+  ///
+  /// In en, this message translates to:
+  /// **'Call back'**
+  String get lwcCallBack;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): empty business Calls screen
+  ///
+  /// In en, this message translates to:
+  /// **'No calls yet. Customers can call you free through Laawol.'**
+  String get lwcNoCalls;
+
+  /// Calls through Laawol (docs/LAAWOL_CALLS.md): label over a voice message player on a call row
+  ///
+  /// In en, this message translates to:
+  /// **'Voice message'**
+  String get lwcVoiceMessage;
 }
 
 class _AppLocalizationsDelegate

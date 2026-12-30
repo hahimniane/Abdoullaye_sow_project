@@ -496,3 +496,9 @@ test("a WhatsApp message opens Laawol's WhatsApp view on that conversation", () 
   assert.equal(target.caseId, "wa_laawol_224621000001");
   assert.equal(target.supportView, "whatsapp");
 });
+
+test("a call through Laawol, a missed call or a voice message opens Calls (docs/LAAWOL_CALLS.md)", () => {
+  for (const type of ["laawol_call", "laawol_call_missed", "laawol_call_voice"]) {
+    assert.deepEqual(businessTargetForNotification({type, callId: "call-1"}), {tab: "calls"}, type);
+  }
+});

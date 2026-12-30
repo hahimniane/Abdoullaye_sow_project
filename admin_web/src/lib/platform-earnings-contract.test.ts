@@ -61,6 +61,9 @@ test("the charts are inline SVG, with no charting dependency added", () => {
 
   const deps = Object.keys(packageJson.dependencies).sort();
   assert.deepEqual(deps, [
+    // Calls through Laawol (docs/LAAWOL_CALLS.md): the Twilio Voice SDK, loaded by a dynamic import only when a
+    // customer taps Call free. It draws no charts.
+    "@twilio/voice-sdk",
     "firebase",
     "heic2any",
     // Invoices are handed over as PDF files; jsPDF is loaded on first use

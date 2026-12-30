@@ -212,7 +212,9 @@ describe("function instance budget", () => {
   // 2026-12-19: +1 for remindWhatsAppWaiting (docs/WHATSAPP_WAITING.md)
   // 2026-12-19: +2 for checkPackageRequestDraft (docs/AI_REQUEST_CHECK.md)
   // 2026-12-22: +2 for adminFixPackageAsk (docs/FIX_REQUEST.md)
-  const RESERVED_CPU_BUDGET = 1018;
+  // 2026-12-29: +8 for Calls through Laawol, one instance each
+  // (docs/LAAWOL_CALLS.md: 5 callables + 3 Twilio webhooks)
+  const RESERVED_CPU_BUDGET = 1026;
 
   it("stays under the reserved-CPU budget", () => {
     const globalMatch =

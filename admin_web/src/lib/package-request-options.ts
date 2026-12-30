@@ -30,7 +30,8 @@ export function audienceOf(user: { isAnonymous: boolean } | null | undefined): P
   return user && !user.isAnonymous ? "account" : "guest";
 }
 
-export type PackageOptionsAnswer = { business: unknown; options: unknown[] };
+/** `callsEnabled`: calls through Laawol are on for this signed-in viewer (docs/LAAWOL_CALLS.md). */
+export type PackageOptionsAnswer = { business: unknown; options: unknown[]; callsEnabled?: boolean };
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 

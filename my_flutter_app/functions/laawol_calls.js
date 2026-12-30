@@ -1,0 +1,1037 @@
+"use strict";
+
+/**
+ * Calls through Laawol (docs/LAAWOL_CALLS.md).
+ *
+ * A signed-in customer taps "Call free": the call runs over their internet
+ * (Twilio Voice SDK) and Twilio connects it to the company's normal phone.
+ * The company hears a whisper ("Laawol customer from Guinea"), then the two
+ * people talk. Afterwards the company's staff get a push and a row in Calls.
+ *
+ * Dark until the owner funds Twilio: platformConfig/calls.enabled must be
+ * true, and the four new Twilio secrets must exist.
+ *
+ * The first half of this file is pure (no Firestore, no network) and
+ * unit-tested in test/laawol-calls.test.js. The second half,
+ * createLaawolCallsHandlers(deps), touches Firestore and Storage; index.js
+ * hands it its helpers and keeps one-line exports. Emulator tests:
+ * test/laawol-calls-callables.test.js.
+ *
+ * Server-only collections (firestore.rules deny every client):
+ *   laawolCalls/{callId}             one call
+ *   laawolCallUsage/{uid}_{day}      seconds talked per US Eastern day
+ *   businessContactTaps/{id}         taps on a company's number / WhatsApp
+ */
+
+const crypto = require("node:crypto");
+const {todayKey} = require("./arrive_by");
+const {businessPhoneE164, signedInAccount} = require("./business_phone");
+const {isAnonymousCaller} = require("./guest_contact");
+const {strictE164} = require("./phone_e164");
+const {ALL_COUNTRIES} = require("./country_catalog");
+// The same check the SMS status callback uses (Twilio's documented
+// algorithm, tested with Twilio's own example in test/sms-fallback.test.js).
+const {twilioSignatureValid} = require("./sms_fallback");
+
+const CALLS = "laawolCalls";
+const USAGE = "laawolCallUsage";
+const TAPS = "businessContactTaps";
+const SWITCH_DOC = "calls";
+
+const DEFAULTS = Object.freeze({dailyMinutesPerCustomer: 30,
+  maxCallMinutes: 15});
+const TOKEN_TTL_SECONDS = 600;
+// A call that never reached Twilio within the token's life is not placed.
+const START_WINDOW_MS = TOKEN_TTL_SECONDS * 1000;
+const DIAL_TIMEOUT_SECONDS = 25;
+const PAGE_SIZE = 50;
+const VOICE_MAX_BYTES = 5 * 1024 * 1024;
+const REGION = "us-central1";
+
+const SOURCES = Object.freeze(["compare", "offer", "chosen", "company"]);
+const TAP_KINDS = Object.freeze(["number", "whatsapp", "tel"]);
+const STATUS = Object.freeze({
+  STARTING: "starting",
+  RINGING: "ringing",
+  ANSWERED: "answered",
+  MISSED: "missed",
+});
+const FUNCTION_NAMES = Object.freeze({
+  TWIML: "laawolCallTwiml",
+  WHISPER: "laawolCallWhisper",
+  STATUS: "laawolCallStatus",
+});
+
+// ---------------------------------------------------------------------------
+// Pure helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {*} value Anything.
+ * @param {number} max Longest kept.
+ * @return {string} Trimmed text, at most `max` characters.
+ */
+function text(value, max = 200) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+/**
+ * @param {Buffer|string} input Bytes or text.
+ * @return {string} base64url without padding.
+ */
+function base64url(input) {
+  return Buffer.from(input).toString("base64url");
+}
+
+/**
+ * A Twilio Voice access token: an HS256 JWT signed with the API key secret.
+ *
+ * @param {object} args {accountSid, apiKeySid, apiKeySecret, appSid,
+ *   identity, ttlSeconds, nowSeconds (for tests; default now)}.
+ * @return {string} The JWT.
+ */
+function buildVoiceAccessToken({accountSid, apiKeySid, apiKeySecret, appSid,
+  identity, ttlSeconds = TOKEN_TTL_SECONDS, nowSeconds}) {
+  const now = Number.isFinite(nowSeconds) ? Math.floor(nowSeconds) :
+    Math.floor(Date.now() / 1000);
+  const header = {typ: "JWT", alg: "HS256", cty: "twilio-fpa;v=1"};
+  const payload = {
+    jti: `${apiKeySid}-${now}`,
+    iss: apiKeySid,
+    sub: accountSid,
+    iat: now,
+    exp: now + Math.max(1, Math.floor(Number(ttlSeconds) || 0)),
+    grants: {identity, voice: {outgoing: {application_sid: appSid}}},
+  };
+  const unsigned = `${base64url(JSON.stringify(header))}.` +
+    base64url(JSON.stringify(payload));
+  const signature = crypto.createHmac("sha256", String(apiKeySecret))
+      .update(unsigned).digest("base64url");
+  return `${unsigned}.${signature}`;
+}
+
+/**
+ * @param {string} uid The customer's uid.
+ * @return {string} Their Twilio client identity.
+ */
+function callIdentity(uid) {
+  return `c_${uid}`;
+}
+
+/**
+ * @param {*} from Twilio's `From` ("client:c_<uid>").
+ * @return {string} The identity ("c_<uid>"), or "".
+ */
+function identityFromTwilio(from) {
+  const value = text(from, 300);
+  return value.startsWith("client:") ? value.slice("client:".length) : "";
+}
+
+/**
+ * @param {*} value Anything.
+ * @return {string} Safe inside an XML attribute or element.
+ */
+function xmlEscape(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+const XML_HEAD = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+
+/**
+ * @param {string} inner The verbs.
+ * @return {string} A TwiML document.
+ */
+function twimlResponse(inner) {
+  return `${XML_HEAD}<Response>${inner}</Response>`;
+}
+
+/**
+ * The TwiML that rings the company: Laawol's number shows, the company hears
+ * the whisper on pick-up, the call ends at the time limit.
+ *
+ * @param {object} args {callerId, businessE164, timeLimitSeconds, actionUrl,
+ *   whisperUrl}.
+ * @return {string} TwiML.
+ */
+function buildDialTwiml({callerId, businessE164, timeLimitSeconds, actionUrl,
+  whisperUrl}) {
+  const limit = Math.max(1, Math.floor(Number(timeLimitSeconds) || 0));
+  return twimlResponse(
+      `<Dial callerId="${xmlEscape(callerId)}" timeLimit="${limit}" ` +
+      `timeout="${DIAL_TIMEOUT_SECONDS}" answerOnBridge="true" ` +
+      `action="${xmlEscape(actionUrl)}" method="POST">` +
+      `<Number url="${xmlEscape(whisperUrl)}" method="POST">` +
+      `${xmlEscape(businessE164)}</Number></Dial>`);
+}
+
+/**
+ * What the company hears when it picks up.
+ *
+ * @param {string} countryName The customer's country, or "".
+ * @return {string} TwiML.
+ */
+function buildWhisperTwiml(countryName) {
+  const country = text(countryName, 80);
+  const words = country ? `Laawol customer from ${country}.` :
+    "Laawol customer.";
+  return twimlResponse(
+      `<Say voice="Polly.Joanna" language="en-US">${xmlEscape(words)}</Say>`);
+}
+
+/** @return {string} TwiML that refuses the call. */
+function rejectTwiml() {
+  return twimlResponse("<Reject/>");
+}
+
+/** @return {string} TwiML that ends the call. */
+function hangupTwiml() {
+  return twimlResponse("<Hangup/>");
+}
+
+/**
+ * @param {*} dialCallStatus Twilio's DialCallStatus.
+ * @param {*} durationSeconds Twilio's DialCallDuration.
+ * @return {string} "answered" | "missed".
+ */
+function callOutcome(dialCallStatus, durationSeconds) {
+  const status = text(dialCallStatus, 40).toLowerCase();
+  const seconds = Number(durationSeconds) || 0;
+  if ((status === "completed" || status === "answered") && seconds > 0) {
+    return STATUS.ANSWERED;
+  }
+  return STATUS.MISSED;
+}
+
+/**
+ * @param {*} usedSeconds Seconds talked today.
+ * @param {*} dailyMinutes The daily allowance.
+ * @return {number} Seconds left today (never below 0).
+ */
+function secondsLeftToday(usedSeconds, dailyMinutes) {
+  const allowed = Math.max(0, Number(dailyMinutes) || 0) * 60;
+  return Math.max(0, Math.floor(allowed - Math.max(0,
+      Number(usedSeconds) || 0)));
+}
+
+/**
+ * Free minutes left today. "Today" is the US Eastern day: usageDocId keys
+ * the usage on it, so the allowance starts again at midnight in New York.
+ *
+ * @param {*} usedSeconds Seconds talked today.
+ * @param {*} dailyMinutes The daily allowance.
+ * @return {number} Whole minutes left.
+ */
+function minutesLeftToday(usedSeconds, dailyMinutes) {
+  return Math.floor(secondsLeftToday(usedSeconds, dailyMinutes) / 60);
+}
+
+/**
+ * @param {string} uid The customer.
+ * @param {number} nowMs Now.
+ * @return {string} laawolCallUsage id: `${uid}_${YYYY-MM-DD in New York}`.
+ */
+function usageDocId(uid, nowMs) {
+  return `${uid}_${todayKey(nowMs)}`;
+}
+
+/**
+ * The switch, with defaults. Missing or `enabled !== true` is off.
+ *
+ * @param {*} data platformConfig/calls.
+ * @return {{enabled: boolean, dailyMinutesPerCustomer: number,
+ *   maxCallMinutes: number}}
+ */
+function callsSwitchOf(data) {
+  const row = data && typeof data === "object" ? data : {};
+  const positive = (value, fallback) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  };
+  return {
+    enabled: row.enabled === true,
+    dailyMinutesPerCustomer: positive(row.dailyMinutesPerCustomer,
+        DEFAULTS.dailyMinutesPerCustomer),
+    maxCallMinutes: positive(row.maxCallMinutes, DEFAULTS.maxCallMinutes),
+  };
+}
+
+/**
+ * @param {number} maxCallMinutes The longest call.
+ * @param {number} secondsLeft Seconds left today.
+ * @return {number} The time limit of the next call, in seconds.
+ */
+function maxSecondsFor(maxCallMinutes, secondsLeft) {
+  return Math.max(0, Math.floor(Math.min(Number(maxCallMinutes) * 60,
+      Number(secondsLeft))));
+}
+
+/**
+ * @param {string} project The Firebase project id.
+ * @param {string} name A function's name.
+ * @return {string} Its public https address (as the SMS status callback
+ *   and the parkingDocument photo links are built).
+ */
+function functionUrl(project, name) {
+  return `https://${REGION}-${project}.cloudfunctions.net/${name}`;
+}
+
+/**
+ * Every address Twilio may have signed for this request: the canonical
+ * cloudfunctions.net one (what Laawol gives Twilio) and the one the request
+ * itself arrived on (a run.app address, a forwarded host).
+ *
+ * @param {object} req The request (headers, originalUrl / url).
+ * @param {string} project The project id.
+ * @param {string} name The function's name.
+ * @return {string[]} Candidate URLs, no duplicates.
+ */
+function signedUrlCandidates(req, project, name) {
+  const header = (key) => {
+    const value = typeof req?.get === "function" ? req.get(key) :
+      req?.headers?.[key];
+    return text(Array.isArray(value) ? value[0] : value, 300)
+        .split(",")[0].trim();
+  };
+  const path = String(req?.originalUrl || req?.url || "/");
+  const queryAt = path.indexOf("?");
+  const query = queryAt >= 0 ? path.slice(queryAt) : "";
+  const out = [];
+  if (project) out.push(`${functionUrl(project, name)}${query}`);
+  const host = header("x-forwarded-host") || header("host");
+  if (host) {
+    const pathOnly = queryAt >= 0 ? path.slice(0, queryAt) : path;
+    out.push(`https://${host}${pathOnly}${query}`);
+    // Behind cloudfunctions.net the function sees "/" as its path.
+    if (pathOnly === "/" || pathOnly === "") {
+      out.push(`https://${host}/${name}${query}`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * @param {object} args {authToken, urls, params, signature}.
+ * @return {boolean} Whether any candidate URL carries Twilio's signature.
+ */
+function twilioRequestSigned({authToken, urls, params, signature}) {
+  return (urls || []).some((url) => twilioSignatureValid({authToken, url,
+    params, signature}));
+}
+
+/**
+ * @param {*} code ISO alpha-2 (homeCountryId).
+ * @return {string} The English country name, or "".
+ */
+function countryNameOfCode(code) {
+  const iso = text(code, 4).toUpperCase();
+  if (!/^[A-Z]{2}$/.test(iso)) return "";
+  const found = ALL_COUNTRIES.find((country) => country.code === iso);
+  return found ? found.name : "";
+}
+
+/**
+ * The customer's country as the company hears it: the ask's from-country,
+ * then the profile's home country, then "".
+ *
+ * @param {?object} ask The ask (or null).
+ * @param {?object} profile users/{uid}.
+ * @return {string}
+ */
+function customerCountryOf(ask, profile) {
+  const fromAsk = text(ask?.originCountryName || ask?.origin?.name, 80);
+  if (fromAsk) return fromAsk;
+  return countryNameOfCode(profile?.homeCountryId) ||
+    text(profile?.country, 80);
+}
+
+/**
+ * @param {?object} profile users/{uid}.
+ * @param {?object} auth The callable's auth.
+ * @return {string} The customer's name, or "".
+ */
+function customerNameOf(profile, auth) {
+  return text(profile?.fullName || profile?.displayName || profile?.name ||
+    auth?.token?.name, 120);
+}
+
+/**
+ * @param {*} phone A saved number.
+ * @return {string} +E.164, or "" (a bare US number counts).
+ */
+function phoneE164Of(phone) {
+  return strictE164(text(phone, 40)) || businessPhoneE164(phone);
+}
+
+/**
+ * @param {number} seconds Talked.
+ * @return {number} Minutes as staff read them (at least 1 for a real call).
+ */
+function minutesOf(seconds) {
+  const n = Math.max(0, Number(seconds) || 0);
+  return n > 0 ? Math.max(1, Math.round(n / 60)) : 0;
+}
+
+const WORDS = Object.freeze({
+  en: {
+    answered: (name, n) => `${name} called you (${n} min)`,
+    missed: (name) => `Missed call: ${name}`,
+    voice: (name) => `Voice message from ${name}`,
+    found: "Found you on Laawol",
+    someone: "A customer",
+  },
+  fr: {
+    answered: (name, n) => `${name} vous a appelé (${n} min)`,
+    missed: (name) => `Appel manqué : ${name}`,
+    voice: (name) => `Message vocal de ${name}`,
+    found: "Vous a trouvé sur Laawol",
+    someone: "Un client",
+  },
+});
+
+/**
+ * The staff push for a call, in one language.
+ *
+ * @param {string} event "answered" | "missed" | "voice".
+ * @param {object} call The stored call.
+ * @param {string} language "en" | "fr".
+ * @return {{title: string, body: string}}
+ */
+function callPushWords(event, call, language) {
+  const words = language === "fr" ? WORDS.fr : WORDS.en;
+  const name = text(call?.customerName, 120) || words.someone;
+  const title = event === STATUS.ANSWERED ?
+    words.answered(name, minutesOf(call?.seconds)) :
+    event === "voice" ? words.voice(name) : words.missed(name);
+  const body = [words.found, text(call?.customerCountry, 80),
+    text(call?.customerPhone, 40)].filter(Boolean).join(" · ");
+  return {title, body};
+}
+
+/**
+ * @param {string} callId The call.
+ * @param {*} storagePath What the client says it uploaded.
+ * @return {string} The path when it is a file right in the call's folder,
+ *   else "".
+ */
+function voicePathFor(callId, storagePath) {
+  const path = text(storagePath, 300);
+  const prefix = `${CALLS}/${callId}/`;
+  if (!callId || !path.startsWith(prefix)) return "";
+  const file = path.slice(prefix.length);
+  return /^[A-Za-z0-9._-]{1,64}$/.test(file) && !file.includes("..") ?
+    path : "";
+}
+
+/**
+ * @param {*} value A Firestore time, ms or nothing.
+ * @return {number} ms, or 0.
+ */
+function msOf(value) {
+  if (!value) return 0;
+  if (typeof value === "number") return value;
+  if (typeof value.toMillis === "function") return value.toMillis();
+  if (typeof value.seconds === "number") return value.seconds * 1000;
+  return 0;
+}
+
+/**
+ * @param {*} value A secret's value.
+ * @return {boolean} Whether it is a real value (not empty, not "unset").
+ */
+function secretSet(value) {
+  const v = text(value, 4000);
+  return v !== "" && v.toLowerCase() !== "unset";
+}
+
+// ---------------------------------------------------------------------------
+// Firestore / Storage half
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {object} deps {
+ *   admin, HttpsError, logger, FieldValue,
+ *   requireBusinessPermission(uid, businessId, section) -> user,
+ *   staffSection: "containers",
+ *   callerVerifiedPhone(request) -> Promise<string>,
+ *   staffOf(db, businessId) -> Promise<Map<uid, user>> (the people who get
+ *     request pushes),
+ *   notify(payload) -> Promise (safeSendPreferenceNotification),
+ *   recipientLanguage(user) -> "en" | "fr",
+ *   relatedRecordFields(collection, id) -> object,
+ *   enforceCallableRateLimit(request, options) -> Promise,
+ *   bucket() -> a Storage bucket,
+ *   voiceDownloadUrl(bucketName, path, token) -> string,
+ *   twilio() -> {accountSid, authToken, apiKeySid, apiKeySecret, appSid,
+ *     callerId} (secret values, "" when unset),
+ *   project() -> string, nowMs() -> number}.
+ * @return {object} The handlers.
+ */
+function createLaawolCallsHandlers(deps) {
+  const {admin, HttpsError, logger, FieldValue} = deps;
+  const db = () => admin.firestore();
+  const now = () => (deps.nowMs ? deps.nowMs() : Date.now());
+  const project = () => text(deps.project ? deps.project() :
+    process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT, 100);
+  const twilio = () => (deps.twilio ? deps.twilio() : {});
+  const refuse = (status, reason, message = "The call was refused.") =>
+    new HttpsError(status, message, {reason});
+
+  let switchCache = {atMs: 0, value: null};
+  /**
+   * platformConfig/calls, read at most once a minute (every read on the
+   * emulator, so tests can flip it).
+   *
+   * @return {Promise<object>} callsSwitchOf(...).
+   */
+  async function callsSwitch() {
+    const nowMs = Date.now();
+    const emulator = process.env.FUNCTIONS_EMULATOR === "true";
+    if (!emulator && switchCache.value && nowMs - switchCache.atMs < 60000) {
+      return switchCache.value;
+    }
+    try {
+      const snap = await db().collection("platformConfig").doc(SWITCH_DOC)
+          .get();
+      switchCache = {atMs: nowMs, value: callsSwitchOf(snap.data())};
+    } catch (error) {
+      logger.warn("Calls switch not read",
+          {error: String(error?.message || error)});
+      return callsSwitchOf(null);
+    }
+    return switchCache.value;
+  }
+
+  /**
+   * `callsEnabled` on a customer payload: the switch is on and the viewer
+   * is signed in with a real account (the same rule as company phones).
+   *
+   * @param {boolean} signedIn Whether the viewer may see phones.
+   * @return {Promise<boolean>}
+   */
+  async function callsEnabledFor(signedIn) {
+    if (!signedIn) return false;
+    return (await callsSwitch()).enabled;
+  }
+
+  /**
+   * `callsOn` on a customer payload: the switch alone, whoever looks, so a
+   * guest's sign-in line can say "Sign in to call". Carries no phone.
+   *
+   * @return {Promise<boolean>}
+   */
+  async function callsSwitchOn() {
+    return (await callsSwitch()).enabled === true;
+  }
+
+  const twilioReady = (secrets) => ["accountSid", "apiKeySid",
+    "apiKeySecret", "appSid"].every((key) => secretSet(secrets[key]));
+
+  /**
+   * @param {string} token An ask's link token.
+   * @param {string} uid The caller.
+   * @return {Promise<?object>} The caller's own ask, or null.
+   */
+  async function ownAskByToken(token, uid) {
+    const value = text(token, 100);
+    if (!/^[A-Za-z0-9_-]{20,64}$/.test(value)) return null;
+    const snap = await db().collection("packageAsks")
+        .where("token", "==", value).limit(1).get();
+    if (snap.empty) return null;
+    const ask = {id: snap.docs[0].id, ...snap.docs[0].data()};
+    return String(ask.sender?.uid || "") === uid ? ask : null;
+  }
+
+  const requireAccount = (request) => {
+    if (!request.auth?.uid || isAnonymousCaller(request.auth)) {
+      throw refuse("unauthenticated", "sign_in_required", "Sign in first.");
+    }
+    return request.auth.uid;
+  };
+
+  const validId = (value) => {
+    const id = text(value, 200);
+    return id && !id.includes("/") ? id : "";
+  };
+
+  /**
+   * startLaawolCall({businessId, askToken?, source}).
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<object>} {callId, token, identity, maxSeconds}.
+   */
+  async function startLaawolCall(request) {
+    const uid = requireAccount(request);
+    const data = request.data || {};
+    const settings = await callsSwitch();
+    if (!settings.enabled) {
+      throw refuse("failed-precondition", "calls_off", "Calls are off.");
+    }
+    const secrets = twilio();
+    if (!twilioReady(secrets)) {
+      logger.warn("Calls are on but Twilio Voice is not set up");
+      throw refuse("failed-precondition", "calls_off", "Calls are off.");
+    }
+    await deps.enforceCallableRateLimit(request, {name: "startLaawolCall",
+      limit: 20, windowSeconds: 60 * 60});
+    const businessId = validId(data.businessId);
+    const businessSnap = businessId ?
+      await db().collection("businesses").doc(businessId).get() : null;
+    const business = businessSnap?.exists ? businessSnap.data() || {} : null;
+    const businessE164 = business && String(business.status) === "approved" ?
+      businessPhoneE164(business.phone) : "";
+    if (!businessE164) {
+      throw refuse("not-found", "business_not_found",
+          "This company cannot take calls.");
+    }
+    const nowMs = now();
+    const usageRef = db().collection(USAGE).doc(usageDocId(uid, nowMs));
+    const [usageSnap, profileSnap, verified, ask] = await Promise.all([
+      usageRef.get(),
+      db().collection("users").doc(uid).get(),
+      deps.callerVerifiedPhone(request).catch(() => ""),
+      data.askToken ? ownAskByToken(data.askToken, uid) : null,
+    ]);
+    const secondsLeft = secondsLeftToday(usageSnap.data()?.secondsUsed,
+        settings.dailyMinutesPerCustomer);
+    if (minutesLeftToday(usageSnap.data()?.secondsUsed,
+        settings.dailyMinutesPerCustomer) < 1) {
+      throw refuse("resource-exhausted", "minutes_used",
+          "You used today's free minutes.");
+    }
+    const maxSeconds = maxSecondsFor(settings.maxCallMinutes, secondsLeft);
+    const profile = profileSnap.exists ? profileSnap.data() || {} : {};
+    const customerPhone = text(verified || profile.phone, 40);
+    const source = SOURCES.includes(data.source) ? data.source : "company";
+    const ref = db().collection(CALLS).doc();
+    await ref.set({
+      customerUid: uid,
+      customerName: customerNameOf(profile, request.auth),
+      customerPhone,
+      customerPhoneE164: phoneE164Of(customerPhone),
+      customerCountry: customerCountryOf(ask, profile),
+      businessId,
+      businessName: text(business.name || businessId, 120),
+      businessPhoneE164: businessE164,
+      askId: ask ? ask.id : null,
+      source,
+      status: STATUS.STARTING,
+      seconds: 0,
+      maxSeconds,
+      createdAt: FieldValue.serverTimestamp(),
+      createdAtMs: nowMs,
+      voiceMessagePath: null,
+    });
+    const identity = callIdentity(uid);
+    const token = buildVoiceAccessToken({
+      accountSid: secrets.accountSid, apiKeySid: secrets.apiKeySid,
+      apiKeySecret: secrets.apiKeySecret, appSid: secrets.appSid, identity,
+      ttlSeconds: TOKEN_TTL_SECONDS, nowSeconds: Math.floor(nowMs / 1000)});
+    return {callId: ref.id, token, identity, maxSeconds};
+  }
+
+  /**
+   * logBusinessContactTap({businessId, kind, askToken?, source}).
+   * Signed-in only; anyone else (and anything odd) is quietly ignored.
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<{logged: boolean}>}
+   */
+  async function logBusinessContactTap(request) {
+    if (!signedInAccount(request.auth)) return {logged: false};
+    const data = request.data || {};
+    const businessId = validId(data.businessId);
+    if (!businessId || !TAP_KINDS.includes(data.kind)) return {logged: false};
+    try {
+      await deps.enforceCallableRateLimit(request,
+          {name: "logBusinessContactTap", limit: 120, windowSeconds: 60 * 60});
+      const ask = data.askToken ?
+        await ownAskByToken(data.askToken, request.auth.uid) : null;
+      await db().collection(TAPS).add({
+        businessId,
+        uid: request.auth.uid,
+        kind: data.kind,
+        source: SOURCES.includes(data.source) ? data.source : "company",
+        askId: ask ? ask.id : null,
+        at: FieldValue.serverTimestamp(),
+        atMs: now(),
+      });
+      return {logged: true};
+    } catch (error) {
+      logger.warn("Contact tap not logged",
+          {error: String(error?.message || error)});
+      return {logged: false};
+    }
+  }
+
+  /**
+   * Pushes the business's staff (the people who get request pushes), each
+   * in their language. Best-effort.
+   *
+   * @param {string} event "answered" | "missed" | "voice".
+   * @param {string} callId The call.
+   * @param {object} call The stored call (after the change).
+   * @return {Promise<number>} How many people were told.
+   */
+  async function pushStaff(event, callId, call) {
+    try {
+      const people = await deps.staffOf(db(), String(call.businessId));
+      await Promise.all([...people.values()].map((user) => {
+        const words = callPushWords(event, call,
+            deps.recipientLanguage(user));
+        return deps.notify({
+          uid: user.id,
+          preferenceKey: "businessActivity",
+          title: words.title,
+          body: words.body,
+          data: {
+            type: "laawol_call",
+            event,
+            businessId: String(call.businessId),
+            callId,
+            ...deps.relatedRecordFields(CALLS, callId),
+          },
+          pushOnly: true,
+        });
+      }));
+      return people.size;
+    } catch (error) {
+      logger.warn("Call push failed", {callId, event,
+        error: String(error?.message || error)});
+      return 0;
+    }
+  }
+
+  /**
+   * attachLaawolCallVoice({callId, storagePath}).
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<{success: boolean}>}
+   */
+  async function attachLaawolCallVoice(request) {
+    const uid = requireAccount(request);
+    const data = request.data || {};
+    const callId = validId(data.callId);
+    const ref = callId ? db().collection(CALLS).doc(callId) : null;
+    const snap = ref ? await ref.get() : null;
+    if (!snap?.exists) throw refuse("not-found", "call_not_found");
+    const call = snap.data() || {};
+    if (String(call.customerUid) !== uid) {
+      throw refuse("permission-denied", "not_your_call");
+    }
+    if (call.status !== STATUS.MISSED) {
+      throw refuse("failed-precondition", "call_not_missed");
+    }
+    const path = voicePathFor(callId, data.storagePath);
+    if (!path) throw refuse("invalid-argument", "path_invalid");
+    const bucket = deps.bucket();
+    const file = bucket.file(path);
+    let meta;
+    try {
+      [meta] = await file.getMetadata();
+    } catch (error) {
+      throw refuse("failed-precondition", "voice_missing");
+    }
+    if (!/^audio\//.test(String(meta?.contentType || "")) ||
+        Number(meta?.size) > VOICE_MAX_BYTES) {
+      throw refuse("invalid-argument", "voice_invalid");
+    }
+    // A download token, as request voice messages carry: the link works
+    // without a signing key (also on the emulator).
+    const voiceToken = crypto.randomUUID();
+    await file.setMetadata({metadata: {firebaseStorageDownloadTokens:
+      voiceToken}});
+    const first = !call.voiceMessagePath;
+    const nowMs = now();
+    await ref.update({voiceMessagePath: path, voiceMessageToken: voiceToken,
+      voiceMessageAt: FieldValue.serverTimestamp(),
+      voiceMessageAtMs: nowMs});
+    if (first) {
+      await pushStaff("voice", callId, {...call, voiceMessagePath: path});
+    }
+    return {success: true};
+  }
+
+  /**
+   * @param {string} uid The caller.
+   * @param {string} businessId The business.
+   * @return {Promise<boolean>} Whether they are that business's staff.
+   */
+  async function isStaffOf(uid, businessId) {
+    try {
+      await deps.requireBusinessPermission(uid, businessId,
+          deps.staffSection);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /**
+   * getLaawolCall({callId}): the customer of the call or the business's
+   * staff.
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<{status: string, seconds: number,
+   *   businessName: string}>}
+   */
+  async function getLaawolCall(request) {
+    if (!request.auth?.uid) {
+      throw refuse("unauthenticated", "sign_in_required", "Sign in first.");
+    }
+    const uid = request.auth.uid;
+    const callId = validId(request.data?.callId);
+    const snap = callId ? await db().collection(CALLS).doc(callId).get() :
+      null;
+    if (!snap?.exists) throw refuse("not-found", "call_not_found");
+    const call = snap.data() || {};
+    if (String(call.customerUid) !== uid &&
+        !(await isStaffOf(uid, String(call.businessId)))) {
+      throw refuse("permission-denied", "not_your_call");
+    }
+    return {status: String(call.status || ""),
+      seconds: Number(call.seconds) || 0,
+      businessName: String(call.businessName || "")};
+  }
+
+  /**
+   * listLaawolCalls({businessId, cursor?}): newest first, 50 a page.
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<{calls: object[], nextCursor: ?number}>}
+   */
+  async function listLaawolCalls(request) {
+    if (!request.auth?.uid) {
+      throw refuse("unauthenticated", "sign_in_required", "Sign in first.");
+    }
+    const businessId = validId(request.data?.businessId);
+    if (!businessId) throw refuse("invalid-argument", "business_required");
+    await deps.requireBusinessPermission(request.auth.uid, businessId,
+        deps.staffSection);
+    let query = db().collection(CALLS).where("businessId", "==", businessId)
+        .orderBy("createdAtMs", "desc");
+    const cursor = Number(request.data?.cursor);
+    if (Number.isFinite(cursor) && cursor > 0) query = query.startAfter(cursor);
+    const snap = await query.limit(PAGE_SIZE).get();
+    const bucket = snap.docs.some((d) => d.data()?.voiceMessagePath) ?
+      deps.bucket() : null;
+    const calls = snap.docs.map((doc) => {
+      const call = doc.data() || {};
+      const path = String(call.voiceMessagePath || "");
+      const token = String(call.voiceMessageToken || "");
+      return {
+        callId: doc.id,
+        customerName: String(call.customerName || ""),
+        customerPhone: String(call.customerPhone || ""),
+        customerPhoneE164: String(call.customerPhoneE164 || "") ||
+          phoneE164Of(call.customerPhone),
+        customerCountry: String(call.customerCountry || ""),
+        status: String(call.status || ""),
+        seconds: Number(call.seconds) || 0,
+        createdAt: msOf(call.createdAtMs || call.createdAt),
+        voiceMessageUrl: path && token && bucket ?
+          deps.voiceDownloadUrl(bucket.name, path, token) : null,
+      };
+    });
+    const last = snap.docs[snap.docs.length - 1];
+    return {calls, nextCursor: snap.docs.length === PAGE_SIZE && last ?
+      msOf(last.data()?.createdAtMs) || null : null};
+  }
+
+  // ----- Twilio webhooks --------------------------------------------------
+
+  const sendXml = (res, xml) => {
+    res.set("Content-Type", "text/xml");
+    res.status(200).send(xml);
+  };
+
+  /**
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @param {string} name This function's name.
+   * @return {?object} The POST fields when Twilio signed them, else null
+   *   (and a 403 has been sent).
+   */
+  function signedParams(req, res, name) {
+    const params = req.body && typeof req.body === "object" ? req.body : {};
+    const authToken = text(twilio().authToken, 200);
+    const signature = typeof req.get === "function" ?
+      req.get("x-twilio-signature") : req.headers?.["x-twilio-signature"];
+    if (req.method !== "POST" || !secretSet(authToken) ||
+        !twilioRequestSigned({authToken, params, signature,
+          urls: signedUrlCandidates(req, project(), name)})) {
+      logger.warn("Call webhook with a bad signature", {name});
+      res.status(403).send("Bad signature");
+      return null;
+    }
+    return params;
+  }
+
+  const callIdOf = (req, params) => validId(req.query?.callId ||
+    params.callId);
+
+  /**
+   * laawolCallTwiml: the TwiML App's Voice URL. Rings the company.
+   *
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @return {Promise<void>}
+   */
+  async function laawolCallTwiml(req, res) {
+    const params = signedParams(req, res, FUNCTION_NAMES.TWIML);
+    if (!params) return;
+    const callId = callIdOf(req, params);
+    const identity = identityFromTwilio(params.From);
+    if (!callId || !identity) {
+      sendXml(res, rejectTwiml());
+      return;
+    }
+    const ref = db().collection(CALLS).doc(callId);
+    const nowMs = now();
+    const call = await db().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const row = snap.exists ? snap.data() || {} : null;
+      if (!row || row.status !== STATUS.STARTING ||
+          callIdentity(String(row.customerUid || "")) !== identity ||
+          nowMs - (Number(row.createdAtMs) || 0) > START_WINDOW_MS) {
+        return null;
+      }
+      tx.update(ref, {status: STATUS.RINGING,
+        twilioCallSid: text(params.CallSid, 64),
+        ringingAt: FieldValue.serverTimestamp()});
+      return row;
+    });
+    if (!call) {
+      sendXml(res, rejectTwiml());
+      return;
+    }
+    const secrets = twilio();
+    const base = project();
+    const query = `?callId=${encodeURIComponent(callId)}`;
+    sendXml(res, buildDialTwiml({
+      callerId: text(secrets.callerId, 20),
+      businessE164: String(call.businessPhoneE164 || ""),
+      timeLimitSeconds: Number(call.maxSeconds) ||
+        DEFAULTS.maxCallMinutes * 60,
+      actionUrl: `${functionUrl(base, FUNCTION_NAMES.STATUS)}${query}`,
+      whisperUrl: `${functionUrl(base, FUNCTION_NAMES.WHISPER)}${query}`,
+    }));
+  }
+
+  /**
+   * laawolCallWhisper?callId=: what the company hears on pick-up.
+   *
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @return {Promise<void>}
+   */
+  async function laawolCallWhisper(req, res) {
+    const params = signedParams(req, res, FUNCTION_NAMES.WHISPER);
+    if (!params) return;
+    const callId = callIdOf(req, params);
+    const snap = callId ? await db().collection(CALLS).doc(callId).get() :
+      null;
+    sendXml(res, buildWhisperTwiml(snap?.exists ?
+      snap.data()?.customerCountry : ""));
+  }
+
+  /**
+   * laawolCallStatus?callId= (the Dial action): answered or missed, the
+   * minutes counted, the staff told. A repeated report changes nothing.
+   *
+   * @param {object} req The request.
+   * @param {object} res The response.
+   * @return {Promise<void>}
+   */
+  async function laawolCallStatus(req, res) {
+    const params = signedParams(req, res, FUNCTION_NAMES.STATUS);
+    if (!params) return;
+    const callId = callIdOf(req, params);
+    if (!callId) {
+      sendXml(res, hangupTwiml());
+      return;
+    }
+    const outcome = callOutcome(params.DialCallStatus,
+        params.DialCallDuration);
+    const seconds = outcome === STATUS.ANSWERED ?
+      Math.max(0, Math.floor(Number(params.DialCallDuration) || 0)) : 0;
+    const ref = db().collection(CALLS).doc(callId);
+    const nowMs = now();
+    const after = await db().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const row = snap.exists ? snap.data() || {} : null;
+      if (!row || [STATUS.ANSWERED, STATUS.MISSED].includes(row.status)) {
+        return null;
+      }
+      const uid = String(row.customerUid || "");
+      tx.update(ref, {status: outcome, seconds,
+        dialCallStatus: text(params.DialCallStatus, 40),
+        endedAt: FieldValue.serverTimestamp(), endedAtMs: nowMs});
+      if (uid && seconds > 0) {
+        // The day the call started: a call across midnight counts for the
+        // day it was placed.
+        tx.set(db().collection(USAGE).doc(usageDocId(uid,
+            Number(row.createdAtMs) || nowMs)), {
+          uid,
+          secondsUsed: FieldValue.increment(seconds),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+      }
+      return {...row, status: outcome, seconds};
+    });
+    if (after) await pushStaff(outcome, callId, after);
+    sendXml(res, hangupTwiml());
+  }
+
+  return {
+    callsSwitch,
+    callsEnabledFor,
+    callsSwitchOn,
+    startLaawolCall,
+    logBusinessContactTap,
+    attachLaawolCallVoice,
+    getLaawolCall,
+    listLaawolCalls,
+    laawolCallTwiml,
+    laawolCallWhisper,
+    laawolCallStatus,
+  };
+}
+
+module.exports = {
+  CALLS,
+  USAGE,
+  TAPS,
+  DEFAULTS,
+  FUNCTION_NAMES,
+  SOURCES,
+  STATUS,
+  TAP_KINDS,
+  TOKEN_TTL_SECONDS,
+  buildDialTwiml,
+  buildVoiceAccessToken,
+  buildWhisperTwiml,
+  callIdentity,
+  callOutcome,
+  callPushWords,
+  callsSwitchOf,
+  countryNameOfCode,
+  customerCountryOf,
+  customerNameOf,
+  functionUrl,
+  hangupTwiml,
+  identityFromTwilio,
+  maxSecondsFor,
+  minutesLeftToday,
+  minutesOf,
+  phoneE164Of,
+  rejectTwiml,
+  secondsLeftToday,
+  signedUrlCandidates,
+  twilioRequestSigned,
+  twilioSignatureValid,
+  usageDocId,
+  voicePathFor,
+  xmlEscape,
+  createLaawolCallsHandlers,
+};

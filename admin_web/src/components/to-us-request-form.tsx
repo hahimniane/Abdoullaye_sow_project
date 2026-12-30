@@ -1,6 +1,6 @@
 "use client";
 
-import { BusinessPhoneLine } from "@/components/business-phone-line";
+import { LaawolCallButtons } from "@/components/laawol-call-buttons";
 import { NeededByPicker } from "@/components/needed-by-picker";
 import { PageVideo } from "@/components/page-video";
 import { neededByPayload, words as arriveWords } from "@/lib/arrive-by";
@@ -50,7 +50,7 @@ import { buildCatalog, compareRows, totalText, type BasketLine, type CompareRow 
 import { LANG_SWITCH_EVENT } from "@/lib/package-draft-store";
 import { INSIDE_CONDITIONS, INSIDE_LIMIT, isCondition, modelGiven, numbersOnly, readPaidIn, type InsideCondition, type InsideElectronicId, type PaidCurrency } from "@/lib/package-inside";
 import { progressText } from "@/lib/package-progress";
-import { REQUEST_ERROR_MESSAGES, REQUEST_LIMITS, e164, hoursLines, newIdempotencyKey, requestFailure, type PhotoDraft } from "@/lib/package-requests";
+import { REQUEST_ERROR_MESSAGES, REQUEST_LIMITS, countryName, e164, hoursLines, newIdempotencyKey, requestFailure, type PhotoDraft } from "@/lib/package-requests";
 import { ensureRequestSession, uploadRequestPhoto } from "@/lib/request-photo";
 import {
   APARTMENT_MAX,
@@ -1062,8 +1062,19 @@ export function ToUsRequestForm({ answer, viaBusiness, senderName = "", senderPh
                     <span aria-hidden="true" className="tus-chevron">{active ? <Check size={22} strokeWidth={3} /> : <ChevronRight size={22} />}</span>
                   </button>
                   {/* Signed-in accounts only (docs/BUSINESS_NUMBERS.md); a hidden company has none. */}
+                  {/* With calls on: "Need an answer now?" + Call free first (docs/LAAWOL_CALLS.md). */}
                   {option && !option.companyHidden && (
-                    <BusinessPhoneLine businessName={option.businessName} lang={lang} phone={option.businessPhone} phoneE164={option.businessPhoneE164} />
+                    <LaawolCallButtons
+                      businessId={option.businessId}
+                      businessName={option.businessName}
+                      callsEnabled={answer.callsEnabled}
+                      country={countryName(option.country, lang)}
+                      lang={lang}
+                      phone={option.businessPhone}
+                      phoneE164={option.businessPhoneE164}
+                      source="compare"
+                      variant="row"
+                    />
                   )}
                 </div>
               );

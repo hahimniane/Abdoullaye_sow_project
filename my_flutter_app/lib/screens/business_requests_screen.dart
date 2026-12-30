@@ -32,6 +32,7 @@ import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
 import '../widgets/package_request_widgets.dart';
 import '../widgets/to_us_business_widgets.dart';
+import 'business_calls_screen.dart';
 import 'containers_screen.dart' show containerPiecesSummary;
 import 'package_estimate_screen.dart';
 import 'package_price_list_screen.dart';
@@ -374,6 +375,14 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
     );
   }
 
+  void _openCalls() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BusinessCallsScreen(businessId: widget.businessId),
+      ),
+    );
+  }
+
   void _openPriceList() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -455,6 +464,16 @@ class _BusinessRequestsScreenState extends State<BusinessRequestsScreen> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Calls through Laawol (docs/LAAWOL_CALLS.md).
+                IconButton(
+                  key: const Key('requests-calls'),
+                  tooltip: l10n.lwcCallsTitle,
+                  onPressed: _openCalls,
+                  icon: const Icon(
+                    Icons.phone_in_talk_outlined,
+                    color: AppColors.cobaltDeep,
+                  ),
+                ),
                 IconButton(
                   key: const Key('requests-price-list'),
                   tooltip: l10n.pplTitle,

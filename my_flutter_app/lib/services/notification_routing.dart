@@ -5,6 +5,7 @@ import '../screens/package_request_detail_screen.dart'
 import '../screens/review_composer_screen.dart';
 import '../screens/tracking_screen.dart';
 import 'fleet_tabs.dart' show FleetTab;
+import 'laawol_calls.dart' show BusinessCallsArguments;
 
 /// Who is holding the phone. The same notification type can mean two
 /// different screens: a parking status update sends a customer to their
@@ -515,6 +516,15 @@ NotificationRoute? _businessRouteForNotificationData(
         '/business-requests',
         arguments: BusinessRequestsArguments(
           requestId: _firstNonEmpty(data, ['requestId', 'relatedId']),
+        ),
+      );
+    // "Missed call: Fatou", "Fatou called you (4 min)", "Voice message from
+    // Fatou" (docs/LAAWOL_CALLS.md): Calls, that call marked.
+    case 'laawol_call':
+      return NotificationRoute(
+        '/business-calls',
+        arguments: BusinessCallsArguments(
+          callId: _firstNonEmpty(data, ['callId', 'relatedId']),
         ),
       );
     case 'business_verification_document':

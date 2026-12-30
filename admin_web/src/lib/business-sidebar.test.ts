@@ -41,7 +41,7 @@ describe("business sidebar navigation", () => {
     assert.deepEqual(
       groups.map((group) => [group.label, group.tabs.map((tab) => tab.id)]),
       [
-        ["Overview", ["today", "shipping", "fleet"]],
+        ["Overview", ["today", "shipping", "calls", "fleet"]],
         ["Cars", ["parking", "ledger", "transport", "listings", "purchases", "viewings"]],
         ["Money", ["invoices", "inventory", "staffBalances"]],
         ["Business", ["profile", "destinations", "people", "cards", "reviews", "cases", "growth"]],
@@ -293,6 +293,22 @@ describe("the Fleet page in the sidebar", () => {
   });
 });
 
+describe("Calls (docs/LAAWOL_CALLS.md)", () => {
+  it("shows next to Shipping for a shipping business, to everyone on the team, never to a shop", () => {
+    assert.equal(visibleTabIds(["barrelShipping"], "owner").includes("calls"), true);
+    assert.equal(visibleTabIds(["carParking"], []).includes("calls"), true);
+    assert.equal(visibleTabIds(["inventory"], "owner").includes("calls"), false);
+    const overview = buildBusinessSidebarGroups(visibleBusinessTabs((id) => id === "freight", () => true), [], "")
+      .find((group) => group.id === "overview")?.tabs.map((tab) => tab.id);
+    assert.deepEqual(overview, ["today", "shipping", "calls"]);
+  });
+
+  it("is found by the sidebar search under its old words", () => {
+    const found = buildBusinessSidebarGroups(businessSidebarTabs, [], "missed").flatMap((group) => group.tabs.map((tab) => tab.id));
+    assert.deepEqual(found, ["calls"]);
+  });
+});
+
 describe("Fleet leads the console (docs/FLEET.md section 17)", () => {
   const tabsFor = (offered: string[], permissions: string[] | "owner") =>
     visibleBusinessTabs((id) => offered.includes(id), holder(permissions));
@@ -303,15 +319,15 @@ describe("Fleet leads the console (docs/FLEET.md section 17)", () => {
   it("puts Fleet first and Shipping next for whoever may open Fleet; nothing is hidden", () => {
     const tabs = tabsFor(["fleet", "barrelShipping"], "owner");
     assert.equal(fleetLeads(tabs), true);
-    assert.deepEqual(overviewIds(["fleet", "barrelShipping"], "owner"), ["fleet", "shipping", "today"]);
+    assert.deepEqual(overviewIds(["fleet", "barrelShipping"], "owner"), ["fleet", "shipping", "calls", "today"]);
     assert.deepEqual(fleetFirstTabs(tabs).map((tab) => tab.id).sort(), tabs.map((tab) => tab.id).sort());
     assert.equal(landingBusinessTab(tabs), "fleet");
   });
 
   it("keeps the usual order and Today for a business without Fleet or staff without it", () => {
-    assert.deepEqual(overviewIds(["barrelShipping"], "owner"), ["today", "shipping"]);
+    assert.deepEqual(overviewIds(["barrelShipping"], "owner"), ["today", "shipping", "calls"]);
     assert.equal(landingBusinessTab(tabsFor(["barrelShipping"], "owner")), "today");
-    assert.deepEqual(overviewIds(["fleet", "barrelShipping"], ["containers"]), ["today", "shipping"]);
+    assert.deepEqual(overviewIds(["fleet", "barrelShipping"], ["containers"]), ["today", "shipping", "calls"]);
     assert.equal(landingBusinessTab(tabsFor(["fleet", "barrelShipping"], ["containers"])), "today");
   });
 
