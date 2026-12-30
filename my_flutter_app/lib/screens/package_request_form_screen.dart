@@ -728,6 +728,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final before = _audience;
     _audience = uid;
     if (before == null || before == uid) return;
+    // A guest signed in: what they typed is the account's now (owner report
+    // 12/30 - a phone sign-in sent a customer back to an empty form).
+    if (before.isEmpty) _carryGuestDraft(uid);
     // Past the prices: the companies may be named now, and they are on a
     // screen of their own (1.0.52), so the form goes there once they come.
     if (_page.index >= RequestPage.compare.index) _showCompanies = true;
@@ -936,14 +939,45 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     AppAnalytics.screen('Send a package - $name');
   }
 
-  String _computeScope() {
-    final uid =
-        (widget.customer ?? RequestCustomer.of(context, listen: false))?.uid ??
-        'guest';
+  String _computeScope() => _scopeFor(
+    (widget.customer ?? RequestCustomer.of(context, listen: false))?.uid ??
+        _guestScope,
+  );
+
+  /// Whoever is not signed in to an account.
+  static const _guestScope = 'guest';
+
+  String _scopeFor(String uid) {
     final link = widget.slug.isNotEmpty
         ? widget.slug
         : (_options?.business?.slug ?? '');
     return '$uid.${link.isEmpty ? 'all' : link}';
+  }
+
+  /// A guest became [uid]: the answers on screen (or, with nothing on
+  /// screen yet, the guest's kept draft) go to the account's draft, and the
+  /// guest's copy goes. Called before the options are dropped.
+  void _carryGuestDraft(String uid) {
+    if (_draftDone) return;
+    final from = _scopeFor(_guestScope);
+    final to = _scopeFor(uid);
+    final shown = _options != null && _way == 'from_us'
+        ? _draftFromState()
+        : null;
+    _scopeKey = to;
+    unawaited(_moveDraft(from, to, shown));
+  }
+
+  Future<void> _moveDraft(
+    String from,
+    String to,
+    RequestFormDraft? shown,
+  ) async {
+    final draft = (shown != null && !shown.isEmpty)
+        ? shown
+        : await _draftStore.load(from);
+    if (draft != null && !draft.isEmpty) await _draftStore.save(to, draft);
+    await _draftStore.clear(from);
   }
 
   RequestFormDraft _draftFromState() {
@@ -1036,7 +1070,18 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   Future<void> _offerDraft() async {
     final scope = _computeScope();
     _scopeKey = scope;
-    final draft = await _draftStore.load(scope);
+    var kept = await _draftStore.load(scope);
+    // Signed in, nothing of theirs kept: a form filled in as a guest on this
+    // phone a moment ago is theirs (the sign-in ended before it moved).
+    final guest = _scopeFor(_guestScope);
+    if (kept == null && scope != guest) {
+      kept = await _draftStore.load(guest);
+      if (kept != null) {
+        await _draftStore.save(scope, kept);
+        await _draftStore.clear(guest);
+      }
+    }
+    final draft = kept;
     if (!mounted || draft == null) return;
     final countries = _options?.countries ?? const [];
     if (!countries.any((c) => c.id == draft.countryId)) {
