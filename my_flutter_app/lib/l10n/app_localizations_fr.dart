@@ -29507,4 +29507,109 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get rqfUndo => 'Annuler';
+
+  @override
+  String get brsSendYourPrice => 'Envoyez votre prix';
+
+  @override
+  String brsBy(String when) {
+    return 'Avant $when';
+  }
+
+  @override
+  String brsCompanies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entreprises',
+      one: '1 entreprise',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get brsNameAfterChoose => 'Nom après leur choix';
+
+  @override
+  String get brsWhatTheySend => 'Ce qu’ils envoient';
+
+  @override
+  String get brsFromYourList => 'De votre liste de prix';
+
+  @override
+  String brsSumAll(int count, String total) {
+    return 'Les $count = $total';
+  }
+
+  @override
+  String get brsAskAboutIt => 'Poser une question';
+
+  @override
+  String get brsCantTake => 'On ne peut pas le prendre';
+
+  @override
+  String get brsPriceSeparately => 'Prix séparés';
+
+  @override
+  String brsPhotosOf(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '1 photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get brsMoreOptions => 'Plus d’options';
+
+  @override
+  String get brsItemFree => 'Un article est offert';
+
+  @override
+  String get brsShowNormal => 'Montrer mon prix normal';
+
+  @override
+  String get brsTotal => 'Total';
+
+  @override
+  String get brsStepSent => 'Prix envoyé';
+
+  @override
+  String get brsStepChoose => 'Ils choisissent';
+
+  @override
+  String get brsStepPay => 'Ils paient';
+
+  @override
+  String get brsYourPrice => 'Votre prix';
+
+  @override
+  String get brsClosed => 'Fermée';
+
+  @override
+  String get brsNoChoice => 'Le client n’a choisi personne';
+
+  @override
+  String get brsChoseOther => 'Le client a choisi une autre entreprise';
+
+  @override
+  String get brsYouDeclined => 'Vous avez dit : pas pour nous';
+
+  @override
+  String get brsResult => 'Résultat';
+
+  @override
+  String brsLowestOf(int total) {
+    return 'Le plus bas sur $total';
+  }
+
+  @override
+  String brsRankOf(int position, int total) {
+    return 'N° $position sur $total';
+  }
+
+  @override
+  String get brsNotTaken => 'Non pris';
 }

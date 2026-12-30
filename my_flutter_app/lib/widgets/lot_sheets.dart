@@ -273,6 +273,7 @@ class LotSheetButton extends StatelessWidget {
     this.busy = false,
     this.busyLabel,
     this.tone = LotTone.neutral,
+    this.icon,
   });
 
   final String label;
@@ -280,6 +281,9 @@ class LotSheetButton extends StatelessWidget {
   final bool busy;
   final String? busyLabel;
   final LotTone tone;
+
+  /// A picture before the label (most readers read the picture first).
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -312,6 +316,14 @@ class LotSheetButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 20,
+                  color: disabled ? AppColors.muted : Colors.white,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               // A long French label on a narrow phone shortens instead of
               // overflowing the button.
               Flexible(

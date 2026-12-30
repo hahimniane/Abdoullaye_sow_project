@@ -29084,4 +29084,109 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rqfUndo => 'Undo';
+
+  @override
+  String get brsSendYourPrice => 'Send your price';
+
+  @override
+  String brsBy(String when) {
+    return 'By $when';
+  }
+
+  @override
+  String brsCompanies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count companies',
+      one: '1 company',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get brsNameAfterChoose => 'Name after they choose';
+
+  @override
+  String get brsWhatTheySend => 'What they send';
+
+  @override
+  String get brsFromYourList => 'From your price list';
+
+  @override
+  String brsSumAll(int count, String total) {
+    return 'All $count = $total';
+  }
+
+  @override
+  String get brsAskAboutIt => 'Ask about it';
+
+  @override
+  String get brsCantTake => 'We can’t take it';
+
+  @override
+  String get brsPriceSeparately => 'Price separately';
+
+  @override
+  String brsPhotosOf(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '1 photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get brsMoreOptions => 'More options';
+
+  @override
+  String get brsItemFree => 'An item is free';
+
+  @override
+  String get brsShowNormal => 'Show my normal price';
+
+  @override
+  String get brsTotal => 'Total';
+
+  @override
+  String get brsStepSent => 'Price sent';
+
+  @override
+  String get brsStepChoose => 'They choose';
+
+  @override
+  String get brsStepPay => 'They pay';
+
+  @override
+  String get brsYourPrice => 'Your price';
+
+  @override
+  String get brsClosed => 'Closed';
+
+  @override
+  String get brsNoChoice => 'The customer did not choose anyone';
+
+  @override
+  String get brsChoseOther => 'The customer chose another company';
+
+  @override
+  String get brsYouDeclined => 'You said not for us';
+
+  @override
+  String get brsResult => 'Result';
+
+  @override
+  String brsLowestOf(int total) {
+    return 'Lowest of $total';
+  }
+
+  @override
+  String brsRankOf(int position, int total) {
+    return 'No. $position of $total';
+  }
+
+  @override
+  String get brsNotTaken => 'Not taken';
 }

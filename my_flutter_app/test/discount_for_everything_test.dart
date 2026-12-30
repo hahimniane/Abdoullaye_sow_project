@@ -13,6 +13,7 @@ import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/package_request_widgets.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/estimate_steps.dart';
 
 /// docs/DISCOUNT_FOR_EVERYTHING.md: a discount given because the customer
 /// sends a lot belongs to the whole list. The shared cases are the server's
@@ -73,6 +74,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await revealEstimatePart(tester, finder, key: key);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -252,6 +254,8 @@ void main() {
       final price = find.byKey(const Key('estimate-price:p1'));
       await tester.enterText(price, '85');
       await tester.pumpAndSettle();
+      // docs/BUSINESS_REQUEST_SIMPLE.md: the discount is under More options.
+      await openMoreOptions(tester);
       expect(find.byKey(const Key('estimate-for-all')), findsOneWidget);
       expect(find.text('Only if they send everything'), findsOneWidget);
       expect(
@@ -268,6 +272,7 @@ void main() {
       final fake = await open(tester, barrels(), locale: const Locale('fr'));
       await tester.enterText(find.byKey(const Key('estimate-price:p1')), '85');
       await tester.pumpAndSettle();
+      await openMoreOptions(tester);
       expect(find.text('Seulement s’il envoie tout'), findsOneWidget);
       await _tap(tester, 'estimate-for-all');
       await _tap(tester, 'estimate-send');

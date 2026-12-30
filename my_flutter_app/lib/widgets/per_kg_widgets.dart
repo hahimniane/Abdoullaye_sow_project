@@ -405,7 +405,15 @@ class PerKgEditor extends StatelessWidget {
     required this.onLowerOn,
     required this.onRemember,
     this.error,
+    this.showPreview = true,
+    this.showRemember = true,
   });
+
+  /// docs/BUSINESS_REQUEST_SIMPLE.md: the estimate screen shows "The
+  /// customer reads" and "Remember my price" under More options instead
+  /// ([PerKgReadsPreview], [PerKgRememberTick]).
+  final bool showPreview;
+  final bool showRemember;
 
   final PerKgScope scope;
   final TextEditingController price;
@@ -454,6 +462,11 @@ class PerKgEditor extends StatelessWidget {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  const Icon(
+                    Icons.scale_outlined,
+                    size: 20,
+                    color: AppColors.cobalt,
+                  ),
                   Text(
                     l10n.kgWeightGiven,
                     style: const TextStyle(
@@ -496,6 +509,40 @@ class PerKgEditor extends StatelessWidget {
                 suffix: l10n.kgPerKg,
                 big: true,
               ),
+              // "12 kg × $10.00 = $120.00" once the weight is known.
+              if (tenths != null)
+                ListenableBuilder(
+                  listenable: Listenable.merge([price, from, lowerPrice]),
+                  builder: (context, _) {
+                    final kilos = readPerKgDraft(
+                      draft(),
+                      PerKgScope(
+                        weighedIds: scope.weighedIds,
+                        deviceIds: const [],
+                        tenths: tenths,
+                      ),
+                    ).perKg;
+                    if (kilos == null) return const SizedBox.shrink();
+                    final cost = perKgCostOf(kilos, tenths);
+                    final rate = cost.rateCents;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      child: Text(
+                        rate == null
+                            ? '${kgText(tenths, lang)} = ${perKgMoney(cost.cents)}'
+                            : '${kgText(tenths, lang)} × ${perKgMoney(rate)} = '
+                                  '${perKgMoney(cost.cents)}',
+                        key: const Key('per-kg-weight-sum'),
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    );
+                  },
+                ),
               for (final row in scope.deviceRows) ...[
                 _KgField(
                   fieldKey: Key('per-kg-device-price:${row.key}'),
@@ -549,94 +596,22 @@ class PerKgEditor extends StatelessWidget {
                     ),
                   ],
                 ),
-              ListenableBuilder(
-                listenable: Listenable.merge([
-                  price,
-                  from,
-                  lowerPrice,
-                  ...devices.values,
-                  ...normals.values,
-                ]),
-                builder: (context, _) {
-                  final now = draft();
-                  // The sentence follows the price per kg alone: a device's box
-                  // may still be empty.
-                  final kilos = readPerKgDraft(
-                    now,
-                    PerKgScope(
-                      weighedIds: scope.weighedIds,
-                      deviceIds: scope.deviceIds,
-                      tenths: tenths,
-                    ),
-                  ).perKg;
-                  if (kilos == null) return const SizedBox.shrink();
-                  final full = readPerKgDraft(now, scope).perKg;
-                  String at(int t) =>
-                      '${kgText(t, lang)} = ${perKgMoney(perKgCostOf(kilos, t).cents)}';
-                  return Container(
-                    key: const Key('per-kg-reads'),
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: AppSpacing.sm),
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: AppColors.mist,
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          l10n.kgCustomerReads,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.muted,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          perKgSentence(l10n, kilos, lang),
-                          key: const Key('per-kg-sentence'),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.ink,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        if (tenths == null)
-                          Text(
-                            l10n.kgExample(
-                              at(perKgExampleTenths),
-                              at(perKgSecondExampleTenths),
-                            ),
-                            key: const Key('per-kg-example'),
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: AppColors.ink,
-                            ),
-                          )
-                        else
-                          _AmountLine(
-                            lineKey: const Key('per-kg-weight-line'),
-                            label: perKgWeightAtText(l10n, kilos, tenths, lang),
-                            amount: perKgMoney(
-                              perKgCostOf(kilos, tenths).cents,
-                            ),
-                          ),
-                        if (full != null) PerKgDeviceLines(price: full),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              CheckboxListTile(
-                key: const Key('per-kg-remember'),
-                value: remember,
-                onChanged: enabled ? (on) => onRemember(on ?? false) : null,
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(l10n.kgRemember),
-              ),
+              if (showPreview)
+                PerKgReadsPreview(
+                  scope: scope,
+                  price: price,
+                  from: from,
+                  lowerPrice: lowerPrice,
+                  devices: devices,
+                  normals: normals,
+                  draft: draft,
+                ),
+              if (showRemember)
+                PerKgRememberTick(
+                  remember: remember,
+                  enabled: enabled,
+                  onRemember: onRemember,
+                ),
               if (error != null)
                 Text(
                   error!,
@@ -651,6 +626,135 @@ class PerKgEditor extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "The customer reads": the sentence and the amounts the customer will see
+/// for the price per kg as typed.
+class PerKgReadsPreview extends StatelessWidget {
+  const PerKgReadsPreview({
+    super.key,
+    required this.scope,
+    required this.price,
+    required this.from,
+    required this.lowerPrice,
+    required this.devices,
+    required this.draft,
+    this.normals = const {},
+  });
+
+  final PerKgScope scope;
+  final TextEditingController price;
+  final TextEditingController from;
+  final TextEditingController lowerPrice;
+  final Map<String, TextEditingController> devices;
+  final Map<String, TextEditingController> normals;
+  final PerKgDraft Function() draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final lang = _lang(context);
+    final tenths = scope.tenths;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        price,
+        from,
+        lowerPrice,
+        ...devices.values,
+        ...normals.values,
+      ]),
+      builder: (context, _) {
+        final now = draft();
+        // The sentence follows the price per kg alone: a device's box
+        // may still be empty.
+        final kilos = readPerKgDraft(
+          now,
+          PerKgScope(
+            weighedIds: scope.weighedIds,
+            deviceIds: scope.deviceIds,
+            tenths: tenths,
+          ),
+        ).perKg;
+        if (kilos == null) return const SizedBox.shrink();
+        final full = readPerKgDraft(now, scope).perKg;
+        String at(int t) =>
+            '${kgText(t, lang)} = ${perKgMoney(perKgCostOf(kilos, t).cents)}';
+        return Container(
+          key: const Key('per-kg-reads'),
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: AppSpacing.sm),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.mist,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.kgCustomerReads,
+                style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                perKgSentence(l10n, kilos, lang),
+                key: const Key('per-kg-sentence'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              if (tenths == null)
+                Text(
+                  l10n.kgExample(
+                    at(perKgExampleTenths),
+                    at(perKgSecondExampleTenths),
+                  ),
+                  key: const Key('per-kg-example'),
+                  style: const TextStyle(fontSize: 14, color: AppColors.ink),
+                )
+              else
+                _AmountLine(
+                  lineKey: const Key('per-kg-weight-line'),
+                  label: perKgWeightAtText(l10n, kilos, tenths, lang),
+                  amount: perKgMoney(perKgCostOf(kilos, tenths).cents),
+                ),
+              if (full != null) PerKgDeviceLines(price: full),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "Remember my price for this route".
+class PerKgRememberTick extends StatelessWidget {
+  const PerKgRememberTick({
+    super.key,
+    required this.remember,
+    required this.enabled,
+    required this.onRemember,
+  });
+
+  final bool remember;
+  final bool enabled;
+  final ValueChanged<bool> onRemember;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return CheckboxListTile(
+      key: const Key('per-kg-remember'),
+      value: remember,
+      onChanged: enabled ? (on) => onRemember(on ?? false) : null,
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: Text(l10n.kgRemember),
     );
   }
 }

@@ -48827,6 +48827,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Undo'**
   String get rqfUndo;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): header title of an open request
+  ///
+  /// In en, this message translates to:
+  /// **'Send your price'**
+  String get brsSendYourPrice;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): deadline badge in the header
+  ///
+  /// In en, this message translates to:
+  /// **'By {when}'**
+  String brsBy(String when);
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): info chip: how many companies were asked
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 company} other{{count} companies}}'**
+  String brsCompanies(int count);
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): info chip: the customer's name shows once they choose you
+  ///
+  /// In en, this message translates to:
+  /// **'Name after they choose'**
+  String get brsNameAfterChoose;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): section title over the item rows
+  ///
+  /// In en, this message translates to:
+  /// **'What they send'**
+  String get brsWhatTheySend;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): green tag on a row priced from the business's list
+  ///
+  /// In en, this message translates to:
+  /// **'From your price list'**
+  String get brsFromYourList;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): sum line of a group priced all together
+  ///
+  /// In en, this message translates to:
+  /// **'All {count} = {total}'**
+  String brsSumAll(int count, String total);
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): pill on an item row
+  ///
+  /// In en, this message translates to:
+  /// **'Ask about it'**
+  String get brsAskAboutIt;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): pill on an item row: refuse the item (or the whole group)
+  ///
+  /// In en, this message translates to:
+  /// **'We can’t take it'**
+  String get brsCantTake;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): link on a group row: one row per item again
+  ///
+  /// In en, this message translates to:
+  /// **'Price separately'**
+  String get brsPriceSeparately;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): label of a row's photo thumbnail
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 photo} other{{count} photos}}'**
+  String brsPhotosOf(int count);
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): collapsed section with the rarely used choices
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get brsMoreOptions;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): More options switch: shows a Free tick on each row
+  ///
+  /// In en, this message translates to:
+  /// **'An item is free'**
+  String get brsItemFree;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): More options switch: shows a normal price box on each row
+  ///
+  /// In en, this message translates to:
+  /// **'Show my normal price'**
+  String get brsShowNormal;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): bottom bar label over the big amount
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get brsTotal;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): progress step 1
+  ///
+  /// In en, this message translates to:
+  /// **'Price sent'**
+  String get brsStepSent;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): progress step 2
+  ///
+  /// In en, this message translates to:
+  /// **'They choose'**
+  String get brsStepChoose;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): progress step 3
+  ///
+  /// In en, this message translates to:
+  /// **'They pay'**
+  String get brsStepPay;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): label over the price that was sent
+  ///
+  /// In en, this message translates to:
+  /// **'Your price'**
+  String get brsYourPrice;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): closed summary title
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get brsClosed;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): closed summary line
+  ///
+  /// In en, this message translates to:
+  /// **'The customer did not choose anyone'**
+  String get brsNoChoice;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): closed summary line
+  ///
+  /// In en, this message translates to:
+  /// **'The customer chose another company'**
+  String get brsChoseOther;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): closed summary line
+  ///
+  /// In en, this message translates to:
+  /// **'You said not for us'**
+  String get brsYouDeclined;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): closed summary: label of the result tile
+  ///
+  /// In en, this message translates to:
+  /// **'Result'**
+  String get brsResult;
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): closed summary: the business's price was the lowest
+  ///
+  /// In en, this message translates to:
+  /// **'Lowest of {total}'**
+  String brsLowestOf(int total);
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): closed summary: where the business's price ranked
+  ///
+  /// In en, this message translates to:
+  /// **'No. {position} of {total}'**
+  String brsRankOf(int position, int total);
+
+  /// Simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md): closed summary: an item the business refused
+  ///
+  /// In en, this message translates to:
+  /// **'Not taken'**
+  String get brsNotTaken;
 }
 
 class _AppLocalizationsDelegate

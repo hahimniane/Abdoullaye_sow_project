@@ -1360,6 +1360,7 @@ class RequestPrimaryButton extends StatelessWidget {
     this.busy = false,
     this.busyLabel,
     this.destructive = false,
+    this.icon,
   });
 
   final String label;
@@ -1367,6 +1368,7 @@ class RequestPrimaryButton extends StatelessWidget {
   final bool busy;
   final String? busyLabel;
   final bool destructive;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1376,6 +1378,7 @@ class RequestPrimaryButton extends StatelessWidget {
       busyLabel: busyLabel,
       tone: destructive ? LotTone.warn : LotTone.neutral,
       onTap: busy ? null : onTap,
+      icon: icon,
     );
   }
 }

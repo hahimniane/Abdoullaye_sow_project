@@ -21,6 +21,7 @@ import '../services/package_price_mode_source.dart';
 import '../services/package_request_service.dart';
 import '../services/estimate_row_price.dart';
 import '../services/package_requests.dart';
+import '../services/request_groups.dart';
 import '../services/to_us_business_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
@@ -190,6 +191,19 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
   /// '' / 'resend' / 'refund': a Pay now action running.
   String _payBusy = '';
 
+  /// docs/BUSINESS_REQUEST_SIMPLE.md: the rows of identical items, the
+  /// groups priced separately, each group's own boxes (written into every
+  /// item), More options, its two switches, and "Change my price".
+  List<RequestGroup> _groups = const [];
+  final Set<String> _split = {};
+  final Map<String, TextEditingController> _groupPrices = {};
+  final Map<String, TextEditingController> _groupNormals = {};
+  final Map<String, RowPriceMode> _groupModes = {};
+  bool _moreOpen = false;
+  bool _freeOn = false;
+  bool _normalOn = false;
+  bool _changing = false;
+
   // "Ask for a photo": a call running, when asking again opens, and what
   // the last ask answered.
   bool _photoAskBusy = false;
@@ -246,7 +260,11 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     // person sent a price or flipped it.
     _modeSub = widget.priceModes?.watch(widget.businessId).listen((mode) {
       if (!mounted || _oneTotalTouched) return;
-      setState(() => _oneTotal = mode == packagePriceModePackage);
+      setState(() {
+        _oneTotal = mode == packagePriceModePackage;
+        // One price is typed under More options.
+        if (_oneTotal && (_request?.pieces.length ?? 0) > 1) _moreOpen = true;
+      });
     }, onError: (Object _) {});
   }
 
@@ -273,6 +291,9 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     for (final c in _normals.values) {
       c.dispose();
     }
+    for (final c in [..._groupPrices.values, ..._groupNormals.values]) {
+      c.dispose();
+    }
     _total.dispose();
     _kgPrice.dispose();
     _kgFrom.dispose();
@@ -295,6 +316,9 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
       } else {
         final moved = request.version != _baseVersion;
         _request = request;
+        // Items added or taken away under the screen: the rows follow at
+        // once (what is typed stays in its item).
+        if (!_sameItems(request)) _regroup(request);
         if (_lock == _LockState.mine && moved) _stale = true;
         final lock = request.lock;
         if (_lock == _LockState.mine &&
@@ -391,6 +415,23 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     _zero = {};
     _normalBelow = {};
     _errors = {};
+    _regroup(request);
+    _freeOn = _free.isNotEmpty;
+    _normalOn = _normals.values.any((c) => c.text.trim().isNotEmpty);
+    final sentSchedule = estimate?.pickupSchedule;
+    _moreOpen =
+        _moreOpen ||
+        moreOptionsOpenAtStart(
+          oneTotal: _oneTotal && request.pieces.length > 1,
+          anyFree: _freeOn,
+          anyNormal: _normalOn,
+          pickupFee: _pickupFee.text,
+          note: _note.text,
+          scheduleChanged:
+              sentSchedule != null &&
+              (sentSchedule.date != (request.pickup?.date ?? '') ||
+                  sentSchedule.window != (request.pickup?.window ?? '')),
+        );
     if (_isClosed(request)) _lock = _LockState.closed;
   }
 
@@ -691,7 +732,10 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     }
     if (widget.arriveSource != null && _transit == null) {
       AppHaptics.refuse();
-      setState(() => _transitError = true);
+      setState(() {
+        _transitError = true;
+        _moreOpen = true;
+      });
       showErrorSnackBar(context, l10n.abArrivesRequired);
       return;
     }
@@ -704,6 +748,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         _zero = check.zero;
         _normalBelow = check.normalBelow;
         _errors = check.reasons.toSet();
+        _openMoreOnErrors();
       });
       final words = _clarityRefusalText(l10n, check.reasons);
       if (words != null) showErrorSnackBar(context, words);
@@ -829,6 +874,7 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         (code) => code.startsWith('per_kg_'),
         orElse: () => '',
       );
+      _openMoreOnErrors();
     });
     showErrorSnackBar(
       context,
@@ -1092,6 +1138,27 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     }
   }
 
+  /// Section 1 (the form) shows: open, and no price sent or "Change my
+  /// price" tapped.
+  bool _showsForm(PackageRequest request) =>
+      _lock != _LockState.closed &&
+      (_changing || priceProgressOf(request) == PriceProgress.none);
+
+  /// "By 6 PM": the time to answer by, while the business has not answered.
+  Widget? _deadlineBadge(AppLocalizations l10n, PackageRequest request) {
+    final answerBy = request.ask?.answerBy;
+    if (!askShowsAnswerBy(request) || answerBy == null) return null;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: RequestBadge(
+        key: const Key('ask-answer-by'),
+        icon: Icons.schedule,
+        label: l10n.brsBy(askMomentText(answerBy, dateLocaleOf(context))),
+        color: AppColors.warn,
+      ),
+    );
+  }
+
   Future<void> _call(String phone) async {
     final call = widget.onCall;
     if (call != null) return call(phone);
@@ -1104,19 +1171,28 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     final request = _request;
     return Scaffold(
       backgroundColor: AppColors.cream,
+      bottomNavigationBar: _barFor(l10n, request),
       body: Column(
         children: [
           RequestPageHeader(
-            title: request == null || request.code.isEmpty
+            title: request == null
+                ? l10n.prqEstimateTitle
+                : _showsForm(request)
+                ? l10n.brsSendYourPrice
+                : request.code.isEmpty
                 ? l10n.prqEstimateTitle
                 : l10n.prqDetailTitle(request.code),
-            subtitle: request != null && request.ask != null
+            subtitle: request == null
                 ? null
-                : request?.senderName,
+                : [
+                    if (_showsForm(request)) request.code,
+                    if (request.ask == null) request.senderName,
+                  ].where((s) => s.isNotEmpty).join(' · '),
             // How it travels, as big as the code beside it.
             trailing: request == null
                 ? null
                 : RequestModeLabel(air: request.travelsByAir, fontSize: 18),
+            bottom: request == null ? null : _deadlineBadge(l10n, request),
           ),
           Expanded(
             child: request == null
@@ -1148,14 +1224,113 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     );
   }
 
+  // -------------------------------------------------------------------------
+  // docs/BUSINESS_REQUEST_SIMPLE.md: identical items as one row.
+  // -------------------------------------------------------------------------
+
+  /// The rows of "What they send" from what the inputs hold: on open and
+  /// on Refresh, never while typing.
+  void _regroup(PackageRequest request) {
+    _groups = groupRequestPieces(
+      request.pieces,
+      priceText: {for (final e in _prices.entries) e.key: e.value.text},
+      normalText: {for (final e in _normals.entries) e.key: e.value.text},
+      listCents: {
+        for (final piece in request.pieces)
+          piece.id: requestListCents(request, piece),
+      },
+      several: {
+        for (final piece in request.pieces) piece.id: _several(request, piece),
+      },
+      declined: _declined,
+      free: _free,
+      split: _split,
+    );
+    for (final group in _groups) {
+      if (!group.grouped) continue;
+      (_groupPrices[group.id] ??= TextEditingController()).text =
+          _prices[group.id]?.text ?? '';
+      (_groupNormals[group.id] ??= TextEditingController()).text =
+          _normals[group.id]?.text ?? '';
+      _groupModes[group.id] = RowPriceMode.each;
+    }
+  }
+
+  /// The rows hold exactly the request's items.
+  bool _sameItems(PackageRequest request) {
+    final shown = [for (final g in _groups) ...g.pieceIds]..sort();
+    final now = [for (final piece in request.pieces) piece.id]..sort();
+    return shown.join('\u0001') == now.join('\u0001');
+  }
+
+  /// A group's box, written into every item of the group exactly as if
+  /// each had been typed (the check and the payload read the items).
+  void _writeGroup(RequestGroup group) {
+    final mode = _groupModes[group.id] ?? RowPriceMode.each;
+    groupPriceToItems(
+      _groupPrices[group.id]?.text ?? '',
+      mode,
+      group.pieceIds,
+    ).forEach((id, text) => _prices[id]?.text = text);
+    groupPriceToItems(
+      _groupNormals[group.id]?.text ?? '',
+      mode,
+      group.pieceIds,
+    ).forEach((id, text) => _normals[id]?.text = text);
+  }
+
+  /// "Price separately": the group's items get one row each again (what
+  /// each item holds does not change).
+  void _splitGroup(RequestGroup group) {
+    setState(() {
+      _split.add(group.id);
+      _groups = [
+        for (final g in _groups)
+          if (g.id == group.id)
+            for (final id in g.pieceIds) RequestGroup([id])
+          else
+            g,
+      ];
+    });
+  }
+
+  /// More options opens by itself on an error of its own.
+  void _openMoreOnErrors() {
+    if (moreOptionsOpenAtStart(
+      errors: _errors,
+      missing: _missing,
+      invalid: _invalid,
+      transitError: _transitError,
+    )) {
+      _moreOpen = true;
+    }
+  }
+
+  String _sentPriceText(AppLocalizations l10n, PackageRequest request) {
+    final last = storedPerKg(request);
+    if (last != null && last.tenths == null) {
+      return perKgShortText(
+        l10n,
+        last,
+        Localizations.localeOf(context).languageCode,
+      );
+    }
+    final cents = askPriceSent(request);
+    return cents == null ? '—' : formatRequestCents(cents);
+  }
+
   Widget _content(AppLocalizations l10n, PackageRequest request) {
-    final locale = dateLocaleOf(context);
-    final editing = _lock == _LockState.mine && !_stale;
-    final other = _otherLock;
-    final lapsed = other != null && !other.isLive(_now);
-    final kgScope = _kgScope(request);
-    final kgActive = _kgActive(request);
-    final oneTotal = _oneTotal && request.pieces.length > 1 && !kgActive;
+    final closed = _lock == _LockState.closed;
+    final progress = priceProgressOf(request);
+    final sentView = !closed && progress != PriceProgress.none && !_changing;
+    final List<Widget> children;
+    if (closed) {
+      children = _closedView(l10n, request);
+    } else if (sentView) {
+      children = _sentView(l10n, request, progress);
+    } else {
+      children = _formView(l10n, request);
+    }
     return ListView(
       key: const Key('estimate-screen'),
       padding: const EdgeInsets.fromLTRB(
@@ -1164,439 +1339,992 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         AppSpacing.lg,
         48,
       ),
-      children: [
-        if (_lock == _LockState.mine)
-          RequestBanner(
-            key: const Key('estimate-lock-mine'),
-            text: l10n.prqLockMine,
-            icon: Icons.edit_note,
-          ),
-        if (_lock == _LockState.other && other != null)
-          RequestBanner(
-            key: const Key('estimate-lock-other'),
-            text: lapsed
-                ? l10n.prqLockLapsed(other.name)
-                : [
-                    if (_lockLost) l10n.prqLockLost,
-                    l10n.prqLockOther(
-                      other.name,
-                      displayTime(
-                        DateTime.fromMillisecondsSinceEpoch(other.untilMs),
-                        locale,
-                      ),
-                    ),
-                  ].join(' '),
-            icon: Icons.lock_outline,
-            color: AppColors.warn,
-            action: lapsed
-                ? FilledButton(
-                    key: const Key('estimate-take-over'),
-                    onPressed: _busy.isEmpty ? _takeOver : null,
-                    child: Text(l10n.prqTakeOver),
-                  )
-                : null,
-          ),
-        if (_lock == _LockState.closed)
-          RequestBanner(
-            key: const Key('estimate-closed'),
-            text: request.isCardOrder && request.isOpen
-                ? l10n.prqErrCardOrder
-                : l10n.prqClosed,
-            icon: Icons.lock_outline,
-            color: AppColors.muted,
-          ),
-        if (_stale && _lock == _LockState.mine)
-          RequestBanner(
-            key: const Key('estimate-stale'),
-            text: l10n.prqStaleBanner,
-            icon: Icons.update,
-            color: AppColors.warn,
-            action: OutlinedButton(
-              key: const Key('estimate-refresh'),
-              onPressed: _refresh,
-              child: Text(l10n.prqRefresh),
-            ),
-          ),
-        if (request.ask != null && !isChosenAskChild(request)) ...[
-          _AskFacts(request: request, locale: locale),
-          if (isOpenAskChild(request) && _usual != null)
-            _UsualBox(usual: _usual!),
-          // Questions about one item show on that item's line.
-          if (isOpenAskChild(request) &&
-              request.ask!.questions.any((q) => q.pieceId.isEmpty))
-            AskQuestionsBlock(
-              questions: [
-                for (final q in request.ask!.questions)
-                  if (q.pieceId.isEmpty) q,
-              ],
-              languageCode: locale,
-            ),
-        ] else
-          _CustomerFacts(request: request, locale: locale, onCall: _call),
-        // Guinea -> USA: picked up or mailed on, and the drop-off address
-        // to share (docs/GUINEA_TO_USA.md section 9.3).
-        ToUsBizStaffCard(
-          businessId: widget.businessId,
-          request: request,
-          service: widget.toUsService,
-          openLink: widget.onOpenLink ?? openToUsWhatsApp,
-        ),
-        if (!isOpenAskChild(request))
-          StaffPhotoAskCard(
-            request: request,
-            locale: locale,
-            nowMs: _now,
-            busy: _photoAskBusy,
-            retryAtMs: _photoRetryAtMs,
-            answer: _photoAnswer,
-            onAsk: _askForPhoto,
-          ),
-        if (request.ask != null &&
-            !isOpenAskChild(request) &&
-            !isChosenAskChild(request))
-          AskOutcomeCard(request: request),
-        if (request.bargain.bargain != null && request.totalCents != null)
-          BargainBusinessCard(
-            bargain: request.bargain.bargain,
-            totalCents: request.totalCents!,
-            busy: _busy.isNotEmpty,
-            onAnswer: _answerBargain,
-          ),
-        // Voice and typed messages with the customer (docs/REQUEST_VOICE.md).
-        if (request.messages.showsTalk)
-          RequestTalkButton(
-            forBusiness: true,
-            unread: request.messages.unreadForBusiness,
-            onTap: () => openRequestMessages(
-              context,
-              requestId: request.id,
-              asCustomer: false,
-              businessId: widget.businessId,
-              customerLanguage: request.customerLanguage,
-              service: _service,
-            ),
-          ),
-        BusinessPayNowSection(
-          request: request,
-          canRefund: _canRefund,
-          busy: _payBusy,
-          onResend: _resendLink,
-          onRefund: _refund,
-        ),
-        RequestSectionTitle(l10n.prqPiecesFromCustomer),
-        // docs/PRICE_PER_KG.md: by air, a price per kg or one price.
-        if (kgScope.offered)
-          PerKgModeSwitch(
-            perKg: _kgOn,
-            enabled: editing && _busy.isEmpty,
-            onChanged: (on) => setState(() {
-              _kgOn = on;
-              _kgError = '';
-            }),
-          ),
-        if (request.pieces.length > 1 && !kgActive)
-          _OneTotalSwitch(
-            value: _oneTotal,
-            enabled: editing && _busy.isEmpty,
-            onChanged: (on) => setState(() {
-              _oneTotal = on;
-              _oneTotalTouched = true;
-              _errors = {..._errors}..remove('total_required');
-            }),
-          ),
-        for (final piece in request.pieces)
-          _PiecePriceRow(
-            piece: piece,
-            controller: _prices[piece.id] ??= TextEditingController(),
-            enabled: editing && _busy.isEmpty,
-            service: _service,
-            declined: _declined.contains(piece.id),
-            onDeclined:
-                editing && _busy.isEmpty && requestMayDeclineLines(request)
-                ? (on) => setState(() {
-                    _declined = {..._declined};
-                    on ? _declined.add(piece.id) : _declined.remove(piece.id);
-                    _missing = {..._missing}..remove(piece.id);
-                    _zero = {..._zero}..remove(piece.id);
-                    _invalid = {..._invalid}..remove(piece.id);
-                    _errors = {..._errors}..remove('estimate_all_declined');
-                  })
-                : null,
-            questions: requestQuestionsAbout(request, piece.id),
+      children: children,
+    );
+  }
+
+  /// The sticky bar under the page (in the Scaffold, so messages show
+  /// above it): none while loading or once closed.
+  Widget? _barFor(AppLocalizations l10n, PackageRequest? request) {
+    if (request == null || _lock == _LockState.closed) return null;
+    final sentView =
+        priceProgressOf(request) != PriceProgress.none && !_changing;
+    return _bottomBar(l10n, request, sentView: sentView);
+  }
+
+  /// The info box (contract §1.3), customer details, and the whole-request
+  /// questions under it.
+  List<Widget> _infoBox(AppLocalizations l10n, PackageRequest request) {
+    final locale = dateLocaleOf(context);
+    if (request.ask != null && !isChosenAskChild(request)) {
+      return [
+        _AskFacts(request: request, locale: locale),
+        // Questions about one item show on that item's row.
+        if (isOpenAskChild(request) &&
+            request.ask!.questions.any((q) => q.pieceId.isEmpty))
+          AskQuestionsBlock(
+            questions: [
+              for (final q in request.ask!.questions)
+                if (q.pieceId.isEmpty) q,
+            ],
             languageCode: locale,
-            onAsk:
-                _busy.isEmpty &&
-                    requestMayAskAbout(
-                      request,
-                      piece.id,
-                      limit: askQuestionsPerBusiness,
-                    )
-                ? () => _askAboutItem(piece)
-                : null,
-            listCents: requestListCents(request, piece),
-            oneTotal: oneTotal,
-            perKgTag: kgActive && kgScope.coveredIds.contains(piece.id)
-                ? (kgScope.weighedIds.contains(piece.id)
-                      ? l10n.kgPricedByWeight
-                      : l10n.kgPricedBelow)
-                : null,
-            several: _several(request, piece),
-            mode: _rowModes[piece.id] ?? RowPriceMode.each,
-            onMode: (mode) => setState(() => _rowModes[piece.id] = mode),
-            free: _free.contains(piece.id),
-            onFree: (on) => setState(() {
-              _free = {..._free};
-              on ? _free.add(piece.id) : _free.remove(piece.id);
-              _zero = {..._zero}..remove(piece.id);
-              _missing = {..._missing}..remove(piece.id);
-            }),
-            normalController: _normals[piece.id] ??= TextEditingController(),
-            normalError: _normalBelow.contains(piece.id)
-                ? l10n.pclErrNormalBelow
-                : _invalid.contains('normal:${piece.id}')
-                ? l10n.prqPriceInvalid
-                : null,
-            error: _missing.contains(piece.id) || _zero.contains(piece.id)
-                ? (_zero.contains(piece.id)
-                      ? l10n.pclErrPieceRequired
-                      : l10n.prqPriceRequired)
-                : _invalid.contains(piece.id)
-                ? l10n.prqPriceInvalid
-                : null,
           ),
-        if (_declined.isNotEmpty)
+        if (isOpenAskChild(request))
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text(
-              _declined.length >= request.pieces.length
-                  ? l10n.rfxNoneTaken
-                  : l10n.rfxTakenOf(
-                      request.pieces.length - _declined.length,
-                      request.pieces.length,
-                    ),
-              key: const Key('estimate-taken'),
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.3,
-                fontWeight: _declined.length >= request.pieces.length
-                    ? FontWeight.w600
-                    : FontWeight.w400,
-                color: _declined.length >= request.pieces.length
-                    ? AppColors.errorRed
-                    : AppColors.muted,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const Key('ask-ask-question'),
+                style: _pillStyle,
+                onPressed:
+                    _busy.isEmpty &&
+                        request.ask!.questions.length < askQuestionsPerBusiness
+                    ? _askQuestion
+                    : null,
+                icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                label: Text(l10n.askAskQuestion),
               ),
             ),
           ),
-        if (kgActive)
-          PerKgEditor(
-            scope: kgScope,
-            price: _kgPrice,
-            from: _kgFrom,
-            lowerPrice: _kgLower,
-            devices: {
-              for (final row in kgScope.deviceRows)
-                row.key: _kgDevices[row.key] ??= TextEditingController(),
-            },
-            normals: {
-              for (final row in kgScope.deviceRows)
-                row.key: _kgNormals[row.key] ??= TextEditingController(),
-            },
-            lowerOn: _kgLowerOn,
-            remember: _kgRemember,
-            enabled: editing && _busy.isEmpty,
-            draft: () => _kgDraft,
-            onLowerOn: (on) => setState(() {
-              _kgLowerOn = on;
-              _kgError = '';
-            }),
-            onRemember: (on) => setState(() => _kgRemember = on),
-            error: _kgError.isEmpty ? null : perKgErrorText(l10n, _kgError),
+      ];
+    }
+    return [_CustomerFacts(request: request, locale: locale, onCall: _call)];
+  }
+
+  /// Guinea -> USA: picked up or mailed on, and the drop-off address to
+  /// share (docs/GUINEA_TO_USA.md section 9.3).
+  Widget _toUsCard(PackageRequest request) => ToUsBizStaffCard(
+    businessId: widget.businessId,
+    request: request,
+    service: widget.toUsService,
+    openLink: widget.onOpenLink ?? openToUsWhatsApp,
+  );
+
+  Widget? _talkButton(PackageRequest request) {
+    if (!request.messages.showsTalk) return null;
+    // Voice and typed messages with the customer (docs/REQUEST_VOICE.md).
+    return RequestTalkButton(
+      forBusiness: true,
+      unread: request.messages.unreadForBusiness,
+      onTap: () => openRequestMessages(
+        context,
+        requestId: request.id,
+        asCustomer: false,
+        businessId: widget.businessId,
+        customerLanguage: request.customerLanguage,
+        service: _service,
+      ),
+    );
+  }
+
+  Widget _payNow(PackageRequest request) => BusinessPayNowSection(
+    request: request,
+    canRefund: _canRefund,
+    busy: _payBusy,
+    onResend: _resendLink,
+    onRefund: _refund,
+  );
+
+  Widget _photoAsk(PackageRequest request) => StaffPhotoAskCard(
+    request: request,
+    locale: dateLocaleOf(context),
+    nowMs: _now,
+    busy: _photoAskBusy,
+    retryAtMs: _photoRetryAtMs,
+    answer: _photoAnswer,
+    onAsk: _askForPhoto,
+  );
+
+  Widget? _bargain(PackageRequest request) =>
+      request.bargain.bargain != null && request.totalCents != null
+      ? BargainBusinessCard(
+          bargain: request.bargain.bargain,
+          totalCents: request.totalCents!,
+          busy: _busy.isNotEmpty,
+          onAnswer: _answerBargain,
+        )
+      : null;
+
+  List<Widget> _history(AppLocalizations l10n, PackageRequest request) => [
+    RequestSectionTitle(l10n.lotHistory),
+    _History(request: request, locale: dateLocaleOf(context)),
+  ];
+
+  /// Section 1: an open request (and "Change my price").
+  List<Widget> _formView(AppLocalizations l10n, PackageRequest request) {
+    final locale = dateLocaleOf(context);
+    final editing = _lock == _LockState.mine && !_stale;
+    final other = _otherLock;
+    final lapsed = other != null && !other.isLive(_now);
+    final kgScope = _kgScope(request);
+    final kgActive = _kgActive(request);
+    final oneTotal = _oneTotal && request.pieces.length > 1 && !kgActive;
+    final byId = {for (final piece in request.pieces) piece.id: piece};
+    final talk = _talkButton(request);
+    final bargain = _bargain(request);
+    return [
+      if (_lock == _LockState.mine)
+        RequestBanner(
+          key: const Key('estimate-lock-mine'),
+          text: l10n.prqLockMine,
+          icon: Icons.edit_note,
+        ),
+      if (_lock == _LockState.other && other != null)
+        RequestBanner(
+          key: const Key('estimate-lock-other'),
+          text: lapsed
+              ? l10n.prqLockLapsed(other.name)
+              : [
+                  if (_lockLost) l10n.prqLockLost,
+                  l10n.prqLockOther(
+                    other.name,
+                    displayTime(
+                      DateTime.fromMillisecondsSinceEpoch(other.untilMs),
+                      locale,
+                    ),
+                  ),
+                ].join(' '),
+          icon: Icons.lock_outline,
+          color: AppColors.warn,
+          action: lapsed
+              ? FilledButton(
+                  key: const Key('estimate-take-over'),
+                  onPressed: _busy.isEmpty ? _takeOver : null,
+                  child: Text(l10n.prqTakeOver),
+                )
+              : null,
+        ),
+      if (_stale && _lock == _LockState.mine)
+        RequestBanner(
+          key: const Key('estimate-stale'),
+          text: l10n.prqStaleBanner,
+          icon: Icons.update,
+          color: AppColors.warn,
+          action: OutlinedButton(
+            key: const Key('estimate-refresh'),
+            onPressed: _refresh,
+            child: Text(l10n.prqRefresh),
           ),
-        if (kgActive)
-          ListenableBuilder(
-            listenable: Listenable.merge([
-              _kgPrice,
-              _kgFrom,
-              _kgLower,
-              ..._kgDevices.values,
-              ..._prices.values,
-              _pickupFee,
-            ]),
-            builder: (context, _) {
-              final check = _check(request);
-              final unknown = kgScope.tenths == null;
-              // While nobody knows the weight and nothing else is priced,
-              // the example above already says it.
-              if (unknown && check.ok && check.totalCents == 0) {
-                return const SizedBox.shrink();
+        ),
+      ..._infoBox(l10n, request),
+      _toUsCard(request),
+      if (!isOpenAskChild(request)) _photoAsk(request),
+      ?bargain,
+      ?talk,
+      _payNow(request),
+      RequestSectionTitle(
+        l10n.brsWhatTheySend,
+        leading: const Icon(
+          Icons.inventory_2_outlined,
+          size: 20,
+          color: AppColors.cobalt,
+        ),
+      ),
+      // docs/PRICE_PER_KG.md: by air, a price per kg or one price.
+      if (kgScope.offered)
+        PerKgModeSwitch(
+          perKg: _kgOn,
+          enabled: editing && _busy.isEmpty,
+          onChanged: (on) => setState(() {
+            _kgOn = on;
+            _kgError = '';
+          }),
+        ),
+      for (final group in _groups)
+        if (byId[group.pieceIds.first] != null)
+          _groupRow(
+            l10n,
+            request,
+            group,
+            [for (final id in group.pieceIds) ?byId[id]],
+            editing: editing,
+            oneTotal: oneTotal,
+            kgScope: kgScope,
+            kgActive: kgActive,
+          ),
+      if (_errors.contains('estimate_piece_missing'))
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Text(
+            l10n.prqErrPieceMissing,
+            style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
+          ),
+        ),
+      if (kgActive)
+        PerKgEditor(
+          scope: kgScope,
+          price: _kgPrice,
+          from: _kgFrom,
+          lowerPrice: _kgLower,
+          devices: _kgDeviceFields(kgScope),
+          normals: _kgNormalFields(kgScope),
+          lowerOn: _kgLowerOn,
+          remember: _kgRemember,
+          enabled: editing && _busy.isEmpty,
+          draft: () => _kgDraft,
+          onLowerOn: (on) => setState(() {
+            _kgLowerOn = on;
+            _kgError = '';
+          }),
+          onRemember: (on) => setState(() => _kgRemember = on),
+          error: _kgError.isEmpty ? null : perKgErrorText(l10n, _kgError),
+          showPreview: false,
+          showRemember: false,
+        ),
+      if (kgActive) _kgTotalLine(l10n, request, kgScope),
+      if (editing) _raiseBox(l10n, request),
+      const SizedBox(height: AppSpacing.md),
+      _MoreOptionsHeader(
+        open: _moreOpen,
+        onTap: () => setState(() => _moreOpen = !_moreOpen),
+      ),
+      if (_moreOpen)
+        ..._moreOptions(
+          l10n,
+          request,
+          editing: editing,
+          oneTotal: oneTotal,
+          kgScope: kgScope,
+          kgActive: kgActive,
+        ),
+    ];
+  }
+
+  Map<String, TextEditingController> _kgDeviceFields(PerKgScope scope) => {
+    for (final row in scope.deviceRows)
+      row.key: _kgDevices[row.key] ??= TextEditingController(),
+  };
+
+  Map<String, TextEditingController> _kgNormalFields(PerKgScope scope) => {
+    for (final row in scope.deviceRows)
+      row.key: _kgNormals[row.key] ??= TextEditingController(),
+  };
+
+  /// By air: what the price per kg comes to with the rest.
+  Widget _kgTotalLine(
+    AppLocalizations l10n,
+    PackageRequest request,
+    PerKgScope kgScope,
+  ) => ListenableBuilder(
+    listenable: Listenable.merge([
+      _kgPrice,
+      _kgFrom,
+      _kgLower,
+      ..._kgDevices.values,
+      ..._prices.values,
+      _pickupFee,
+    ]),
+    builder: (context, _) {
+      final check = _check(request);
+      final unknown = kgScope.tenths == null;
+      // While nobody knows the weight and nothing else is priced, the
+      // example under More options already says it.
+      if (unknown && check.ok && check.totalCents == 0) {
+        return const SizedBox.shrink();
+      }
+      final total = _formTotal(request, check);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                unknown
+                    ? l10n.kgTotalIf(
+                        kgText(
+                          perKgExampleTenths,
+                          Localizations.localeOf(context).languageCode,
+                        ),
+                      )
+                    : l10n.kgEstimatedTotal,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            Text(
+              total == null ? '—' : formatRequestCents(total),
+              key: const Key('per-kg-form-total'),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppColors.cobaltDeep,
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  /// A higher price than the last one says why (docs/REQUEST_FIXES.md §2).
+  Widget _raiseBox(AppLocalizations l10n, PackageRequest request) =>
+      ListenableBuilder(
+        listenable: Listenable.merge([
+          _total,
+          _pickupFee,
+          ..._prices.values,
+          _kgPrice,
+          _kgFrom,
+          _kgLower,
+          ..._kgDevices.values,
+        ]),
+        builder: (context, _) {
+          final check = _check(request);
+          if (!_raising(request, check)) return const SizedBox.shrink();
+          final last = storedPerKg(request);
+          return _RaiseBox(
+            // Per kg, the last price is its price per kg, not a total for
+            // an example weight.
+            lastTotal: last != null && last.tenths == null
+                ? perKgShortText(
+                    l10n,
+                    last,
+                    Localizations.localeOf(context).languageCode,
+                  )
+                : formatRequestCents(request.estimate!.totalCents),
+            reason: _raiseReason,
+            text: _raiseText,
+            enabled: _busy.isEmpty,
+            error: _errors.contains('raise_reason_required')
+                ? l10n.rfxRaiseErrRequired
+                : _errors.contains('raise_reason_invalid')
+                ? l10n.rfxRaiseErrInvalid
+                : null,
+            onReason: (value) => setState(() {
+              _raiseReason = value;
+              _errors = {..._errors}
+                ..remove('raise_reason_required')
+                ..remove('raise_reason_invalid');
+            }),
+          );
+        },
+      );
+
+  /// One row of "What they send" (contract §1.4).
+  Widget _groupRow(
+    AppLocalizations l10n,
+    PackageRequest request,
+    RequestGroup group,
+    List<RequestPiece> pieces, {
+    required bool editing,
+    required bool oneTotal,
+    required PerKgScope kgScope,
+    required bool kgActive,
+  }) {
+    final piece = pieces.first;
+    final ids = [for (final p in pieces) p.id];
+    final grouped = pieces.length > 1;
+    final enabled = editing && _busy.isEmpty;
+    bool any(Set<String> set) => ids.any(set.contains);
+    final missing = any(_missing);
+    final zero = any(_zero);
+    final invalid = any(_invalid);
+    final normalBelow = any(_normalBelow);
+    final normalInvalid = ids.any((id) => _invalid.contains('normal:$id'));
+    final several = _several(request, piece);
+    return _PiecePriceRow(
+      key: Key('estimate-row:${group.id}'),
+      piece: piece,
+      pieces: pieces,
+      controller: grouped
+          ? _groupPrices[group.id] ??= TextEditingController()
+          : _prices[piece.id] ??= TextEditingController(),
+      onTyped: grouped ? (_) => _writeGroup(group) : null,
+      enabled: enabled,
+      service: _service,
+      declined: ids.every(_declined.contains),
+      onDeclined: enabled && requestMayDeclineLines(request)
+          ? (on) => setState(() {
+              _declined = {..._declined};
+              on ? _declined.addAll(ids) : _declined.removeAll(ids);
+              _missing = {..._missing}..removeAll(ids);
+              _zero = {..._zero}..removeAll(ids);
+              _invalid = {..._invalid}..removeAll(ids);
+              _errors = {..._errors}..remove('estimate_all_declined');
+            })
+          : null,
+      questions: [
+        for (final p in pieces) ...requestQuestionsAbout(request, p.id),
+      ],
+      languageCode: dateLocaleOf(context),
+      onAsk:
+          _busy.isEmpty &&
+              requestMayAskAbout(
+                request,
+                piece.id,
+                limit: askQuestionsPerBusiness,
+              )
+          ? () => _askAboutItem(piece)
+          : null,
+      listCents: requestListCents(request, piece),
+      oneTotal: oneTotal,
+      perKgTag: kgActive && kgScope.coveredIds.contains(piece.id)
+          ? (kgScope.weighedIds.contains(piece.id)
+                ? l10n.kgPricedByWeight
+                : l10n.kgPricedBelow)
+          : null,
+      several: grouped ? pieces.length : several,
+      mode: grouped
+          ? _groupModes[group.id] ?? RowPriceMode.each
+          : _rowModes[piece.id] ?? RowPriceMode.each,
+      onMode: (mode) => setState(() {
+        if (grouped) {
+          _groupModes[group.id] = mode;
+          _writeGroup(group);
+        } else {
+          _rowModes[piece.id] = mode;
+        }
+      }),
+      showFree: _freeOn,
+      showNormal: _normalOn,
+      free: ids.every(_free.contains),
+      onFree: (on) => setState(() {
+        _free = {..._free};
+        on ? _free.addAll(ids) : _free.removeAll(ids);
+        _zero = {..._zero}..removeAll(ids);
+        _missing = {..._missing}..removeAll(ids);
+      }),
+      normalController: grouped
+          ? _groupNormals[group.id] ??= TextEditingController()
+          : _normals[piece.id] ??= TextEditingController(),
+      normalError: normalBelow
+          ? l10n.pclErrNormalBelow
+          : normalInvalid
+          ? l10n.prqPriceInvalid
+          : null,
+      error: missing || zero
+          ? (zero ? l10n.pclErrPieceRequired : l10n.prqPriceRequired)
+          : invalid
+          ? l10n.prqPriceInvalid
+          : null,
+      onSplit: grouped && enabled ? () => _splitGroup(group) : null,
+    );
+  }
+
+  /// "More options" opened (contract §1.6).
+  List<Widget> _moreOptions(
+    AppLocalizations l10n,
+    PackageRequest request, {
+    required bool editing,
+    required bool oneTotal,
+    required PerKgScope kgScope,
+    required bool kgActive,
+  }) {
+    final locale = dateLocaleOf(context);
+    final enabled = editing && _busy.isEmpty;
+    final pieceRows = [
+      for (final piece in request.pieces)
+        if (!(kgActive && kgScope.coveredIds.contains(piece.id))) piece,
+    ];
+    final anyQuoted = pieceRows.any(
+      (piece) => requestListCents(request, piece) == null,
+    );
+    return [
+      const SizedBox(height: AppSpacing.sm),
+      if (request.pieces.length > 1 && !kgActive)
+        _OneTotalSwitch(
+          value: _oneTotal,
+          enabled: enabled,
+          onChanged: (on) => setState(() {
+            _oneTotal = on;
+            _oneTotalTouched = true;
+            _errors = {..._errors}..remove('total_required');
+          }),
+        ),
+      if (oneTotal && _declined.length < request.pieces.length)
+        _TotalRow(
+          controller: _total,
+          enabled: enabled,
+          error:
+              _errors.contains('total_required') || _missing.contains('total')
+              ? l10n.pclErrTotalRequired
+              : _invalid.contains('total')
+              ? l10n.prqPriceInvalid
+              : null,
+        ),
+      if (!oneTotal && pieceRows.isNotEmpty)
+        _OptionSwitch(
+          switchKey: const Key('estimate-free-on'),
+          icon: Icons.card_giftcard_outlined,
+          label: l10n.brsItemFree,
+          value: _freeOn,
+          enabled: enabled,
+          onChanged: (on) => setState(() {
+            _freeOn = on;
+            if (!on) _free = {};
+          }),
+        ),
+      if (anyQuoted)
+        _OptionSwitch(
+          switchKey: const Key('estimate-normal-on'),
+          icon: Icons.local_offer_outlined,
+          label: l10n.brsShowNormal,
+          value: _normalOn,
+          enabled: enabled,
+          onChanged: (on) => setState(() {
+            _normalOn = on;
+            if (!on) {
+              for (final c in [..._normals.values, ..._groupNormals.values]) {
+                c.text = '';
               }
-              final total = _formTotal(request, check);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            }
+          }),
+        ),
+      // "Discount if they send everything": only when there is a discount
+      // (docs/DISCOUNT_FOR_EVERYTHING.md).
+      ListenableBuilder(
+        listenable: Listenable.merge([
+          _total,
+          ..._prices.values,
+          ..._normals.values,
+        ]),
+        builder: (context, _) {
+          final preview = estimateDiscountPreview(request, _check(request));
+          if (preview == null) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.pclPreviewDiscount(
+                    formatRequestCents(preview.normalCents),
+                    formatRequestCents(preview.itemsCents),
+                    formatRequestCents(preview.savedCents),
+                  ),
+                  key: const Key('estimate-discount-preview'),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.sage,
+                  ),
+                ),
+                CheckboxListTile(
+                  key: const Key('estimate-for-all'),
+                  value: _forAll,
+                  onChanged: enabled
+                      ? (on) => setState(() => _forAll = on ?? false)
+                      : null,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    l10n.dfeOnlyIfAll,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  subtitle: Text(
+                    l10n.dfeOnlyIfAllHint,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      height: 1.3,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+      if (request.isCollect) ...[
+        const SizedBox(height: AppSpacing.sm),
+        TextField(
+          key: const Key('estimate-pickup-fee'),
+          controller: _pickupFee,
+          enabled: enabled,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+          ],
+          decoration: InputDecoration(
+            labelText: l10n.prqPickupFeeField,
+            prefixText: r'$ ',
+            errorText: _errors.contains('pickup_fee_invalid')
+                ? l10n.prqErrPickupFee
+                : null,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        OutlinedButton.icon(
+          key: const Key('estimate-schedule-day'),
+          onPressed: editing ? _pickScheduleDay : null,
+          icon: const Icon(Icons.event_outlined, size: 18),
+          label: Text(
+            _scheduleDate.isEmpty
+                ? l10n.prqPickupScheduleDay
+                : _scheduleWindow.isEmpty
+                ? requestDayText(_scheduleDate, locale)
+                : l10n.prqDayWindow(
+                    requestDayText(_scheduleDate, locale),
+                    requestWindowLabel(l10n, _scheduleWindow),
+                  ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final w in requestPickupWindows)
+              ChoiceChip(
+                key: Key('estimate-window:$w'),
+                label: Text(requestWindowLabel(l10n, w)),
+                selected: _scheduleWindow == w,
+                onSelected: editing
+                    ? (_) => setState(() => _scheduleWindow = w)
+                    : null,
+              ),
+          ],
+        ),
+        if (_errors.contains('pickup_schedule_invalid'))
+          Padding(
+            key: const Key('estimate-schedule-error'),
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              l10n.prqErrPickupSchedule,
+              style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
+            ),
+          ),
+      ],
+      const SizedBox(height: AppSpacing.md),
+      if (request.isOpen && !request.isCardOrder)
+        ArriveInAboutField(
+          mode: _arriveMode(request),
+          transit: _transit,
+          today: _today,
+          neededBy: request.neededBy,
+          canMeetValue: _canMeet,
+          enabled: enabled,
+          showError: _transitError,
+          onTransit: (t) => setState(() {
+            _transit = t;
+            _transitError = false;
+            _guessCanMeet();
+          }),
+          onCanMeet: (c) => setState(() {
+            _canMeet = c;
+            _canMeetTouched = true;
+          }),
+        ),
+      const SizedBox(height: AppSpacing.md),
+      TextField(
+        key: const Key('estimate-note'),
+        controller: _note,
+        enabled: enabled,
+        maxLength: requestMaxNote,
+        minLines: 1,
+        maxLines: 3,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(
+          labelText: l10n.prqNoteToCustomer,
+          counterText: '',
+          errorText: _errors.contains('text_too_long')
+              ? l10n.prqErrTextTooLong
+              : null,
+        ),
+      ),
+      if (kgActive) ...[
+        PerKgReadsPreview(
+          scope: kgScope,
+          price: _kgPrice,
+          from: _kgFrom,
+          lowerPrice: _kgLower,
+          devices: _kgDeviceFields(kgScope),
+          normals: _kgNormalFields(kgScope),
+          draft: () => _kgDraft,
+        ),
+        PerKgRememberTick(
+          remember: _kgRemember,
+          enabled: enabled,
+          onRemember: (on) => setState(() => _kgRemember = on),
+        ),
+      ],
+      if (isOpenAskChild(request) && _usual != null) ...[
+        const SizedBox(height: AppSpacing.md),
+        _UsualBox(usual: _usual!),
+      ],
+      if (isOpenAskChild(request))
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          child: Text(
+            '${l10n.askNeverSee} ${l10n.askHeld48} ${l10n.rfxCorrectNote}',
+            key: const Key('ask-private-note'),
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.3,
+              color: AppColors.muted,
+            ),
+          ),
+        ),
+      ..._history(l10n, request),
+    ];
+  }
+
+  /// Section 2: a price was sent (contract §2).
+  List<Widget> _sentView(
+    AppLocalizations l10n,
+    PackageRequest request,
+    PriceProgress progress,
+  ) {
+    final talk = _talkButton(request);
+    final bargain = _bargain(request);
+    return [
+      _PriceProgressSteps(progress: progress),
+      RequestCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.brsYourPrice,
+              style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            ),
+            Text(
+              _sentPriceText(l10n, request),
+              key: const Key('estimate-sent-price'),
+              style: const TextStyle(
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: AppColors.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+      ?bargain,
+      if (!isOpenAskChild(request)) _photoAsk(request),
+      ?talk,
+      _payNow(request),
+      if (request.status == requestStatusEstimateSent &&
+          request.estimate != null &&
+          !isOpenAskChild(request) &&
+          !request.contactSealed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: OutlinedButton.icon(
+            key: const Key('estimate-agreed-by-phone'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+            onPressed: _busy.isEmpty ? _agreedByPhone : null,
+            icon: _busy == 'phone'
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.phone_in_talk_outlined, size: 18),
+            label: Text(l10n.prqAgreedByPhone),
+          ),
+        ),
+      RequestSectionTitle(
+        l10n.brsWhatTheySend,
+        leading: const Icon(
+          Icons.inventory_2_outlined,
+          size: 20,
+          color: AppColors.cobalt,
+        ),
+      ),
+      RequestCard(
+        key: const Key('estimate-sent-items'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _itemLines(l10n, request, boxes: true),
+        ),
+      ),
+      ..._infoBox(l10n, request),
+      _toUsCard(request),
+      ..._history(l10n, request),
+    ];
+  }
+
+  /// What they send, read only: a line per row with the price sent (and a
+  /// sized box's picture, size and inches when [boxes]).
+  List<Widget> _itemLines(
+    AppLocalizations l10n,
+    PackageRequest request, {
+    bool boxes = false,
+  }) {
+    final byId = {for (final piece in request.pieces) piece.id: piece};
+    return [
+      for (final group in _groups)
+        if (byId[group.pieceIds.first] case final piece?) ...[
+          _ClosedItemLine(
+            key: Key('estimate-closed-item:${group.id}'),
+            title: requestPieceTitle(l10n, piece),
+            icon: requestPieceKindIcon(piece.kind),
+            count: group.count,
+            price: _closedPriceText(l10n, request, group),
+          ),
+          if (boxes && piece.isSizedBox)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: BoxPieceDetail(piece: piece),
+            ),
+        ],
+    ];
+  }
+
+  /// Section 3: closed or declined - a summary, no inputs (contract §3).
+  List<Widget> _closedView(AppLocalizations l10n, PackageRequest request) {
+    final locale = dateLocaleOf(context);
+    final rank = request.ask?.rank;
+    final last = request.history.isEmpty ? null : request.history.last.at;
+    final talk = _talkButton(request);
+    final line = switch (closedReasonOf(request)) {
+      ClosedReason.noChoice => l10n.brsNoChoice,
+      ClosedReason.choseOther => l10n.brsChoseOther,
+      ClosedReason.youDeclined => l10n.brsYouDeclined,
+      ClosedReason.noAnswer => l10n.askOutcomeNoAnswer,
+      ClosedReason.customerSaidNo => l10n.prqStatusCustomerDeclined,
+      ClosedReason.other =>
+        request.isCardOrder && request.isOpen
+            ? l10n.prqErrCardOrder
+            : requestStatusLabel(l10n, request.status),
+    };
+    final lowest = closedWasLowest(request);
+    return [
+      RequestCard(
+        key: const Key('estimate-closed'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.lock_outline,
+                  size: 20,
+                  color: AppColors.muted,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  l10n.brsClosed,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              line,
+              key: const Key('estimate-closed-line'),
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.3,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _SummaryTile(
+                    tileKey: const Key('estimate-closed-price'),
+                    label: l10n.brsYourPrice,
+                    value: _sentPriceText(l10n, request),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _SummaryTile(
+                    tileKey: const Key('estimate-closed-result'),
+                    label: l10n.brsResult,
+                    value: rank == null
+                        ? requestStatusLabel(l10n, request.status)
+                        : lowest
+                        ? l10n.brsLowestOf(rank.of)
+                        : l10n.brsRankOf(rank.position, rank.of),
+                    color: lowest ? AppColors.sage : AppColors.ink,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            ..._itemLines(l10n, request),
+            if (last != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        unknown
-                            ? l10n.kgTotalIf(
-                                kgText(
-                                  perKgExampleTenths,
-                                  Localizations.localeOf(context).languageCode,
-                                ),
-                              )
-                            : l10n.kgEstimatedTotal,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.ink,
-                        ),
-                      ),
+                    const Icon(
+                      Icons.event_outlined,
+                      size: 16,
+                      color: AppColors.muted,
                     ),
+                    const SizedBox(width: 6),
                     Text(
-                      total == null ? '—' : formatRequestCents(total),
-                      key: const Key('per-kg-form-total'),
+                      displayDateTime(last, locale),
+                      key: const Key('estimate-closed-date'),
                       style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.cobaltDeep,
+                        fontSize: 13,
+                        color: AppColors.muted,
                       ),
                     ),
                   ],
                 ),
-              );
-            },
-          ),
-        if (oneTotal && _declined.length < request.pieces.length)
-          _TotalRow(
-            controller: _total,
-            enabled: editing && _busy.isEmpty,
-            error:
-                _errors.contains('total_required') || _missing.contains('total')
-                ? l10n.pclErrTotalRequired
-                : _invalid.contains('total')
-                ? l10n.prqPriceInvalid
-                : null,
-          ),
-        ListenableBuilder(
-          listenable: Listenable.merge([
-            _total,
-            ..._prices.values,
-            ..._normals.values,
-          ]),
-          builder: (context, _) {
-            final preview = estimateDiscountPreview(request, _check(request));
-            if (preview == null) return const SizedBox.shrink();
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.pclPreviewDiscount(
-                      formatRequestCents(preview.normalCents),
-                      formatRequestCents(preview.itemsCents),
-                      formatRequestCents(preview.savedCents),
-                    ),
-                    key: const Key('estimate-discount-preview'),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.sage,
-                    ),
-                  ),
-                  // Only when there is a discount: a tick that sends
-                  // `forAll`, on by default (docs/DISCOUNT_FOR_EVERYTHING.md).
-                  CheckboxListTile(
-                    key: const Key('estimate-for-all'),
-                    value: _forAll,
-                    onChanged: editing && _busy.isEmpty
-                        ? (on) => setState(() => _forAll = on ?? false)
-                        : null,
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(
-                      l10n.dfeOnlyIfAll,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    subtitle: Text(
-                      l10n.dfeOnlyIfAllHint,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        height: 1.3,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                  ),
-                ],
               ),
-            );
-          },
+          ],
         ),
-        if (request.isCollect) ...[
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            key: const Key('estimate-pickup-fee'),
-            controller: _pickupFee,
-            enabled: editing && _busy.isEmpty,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-            ],
-            decoration: InputDecoration(
-              labelText: l10n.prqPickupFeeField,
-              prefixText: r'$ ',
-              errorText: _errors.contains('pickup_fee_invalid')
-                  ? l10n.prqErrPickupFee
-                  : null,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
-            key: const Key('estimate-schedule-day'),
-            onPressed: editing ? _pickScheduleDay : null,
-            icon: const Icon(Icons.event_outlined, size: 18),
-            label: Text(
-              _scheduleDate.isEmpty
-                  ? l10n.prqPickupScheduleDay
-                  : _scheduleWindow.isEmpty
-                  ? requestDayText(_scheduleDate, locale)
-                  : l10n.prqDayWindow(
-                      requestDayText(_scheduleDate, locale),
-                      requestWindowLabel(l10n, _scheduleWindow),
-                    ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final w in requestPickupWindows)
-                ChoiceChip(
-                  key: Key('estimate-window:$w'),
-                  label: Text(requestWindowLabel(l10n, w)),
-                  selected: _scheduleWindow == w,
-                  onSelected: editing
-                      ? (_) => setState(() => _scheduleWindow = w)
-                      : null,
-                ),
-            ],
-          ),
-          if (_errors.contains('pickup_schedule_invalid'))
-            Padding(
-              key: const Key('estimate-schedule-error'),
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                l10n.prqErrPickupSchedule,
-                style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
-              ),
-            ),
-        ],
-        if (editing)
-          ListenableBuilder(
+      ),
+      ..._infoBox(l10n, request),
+      _toUsCard(request),
+      ?talk,
+      _payNow(request),
+      ..._history(l10n, request),
+    ];
+  }
+
+  /// What the business sent for one row of the closed summary.
+  String _closedPriceText(
+    AppLocalizations l10n,
+    PackageRequest request,
+    RequestGroup group,
+  ) {
+    final estimate = request.estimate;
+    if (group.pieceIds.every(_declined.contains)) return l10n.brsNotTaken;
+    if (estimate == null) return '—';
+    if (group.pieceIds.every(estimate.freeIds.contains)) return l10n.pclFree;
+    final cents = [for (final id in group.pieceIds) estimate.pieceCents[id]];
+    if (cents.any((c) => c == null)) return '—';
+    final total = cents.fold<int>(0, (sum, c) => sum + c!);
+    if (group.count > 1 && cents.every((c) => c == cents.first)) {
+      return '${group.count} × ${formatRequestCents(cents.first!)} = '
+          '${formatRequestCents(total)}';
+    }
+    return formatRequestCents(total);
+  }
+
+  /// The sticky bottom bar (contract §1.7): Total, the main button, and a
+  /// quiet "Not for us" under it.
+  Widget _bottomBar(
+    AppLocalizations l10n,
+    PackageRequest request, {
+    required bool sentView,
+  }) {
+    final editing = _lock == _LockState.mine && !_stale;
+    final mayDecline =
+        (request.status == requestStatusNew ||
+            request.status == requestStatusEstimateSent) &&
+        !request.isCardOrder;
+    final mainShown = request.isOpen && !request.isCardOrder;
+    final allDeclined = _declined.length >= request.pieces.length;
+    final total = sentView
+        ? Text(
+            _sentPriceText(l10n, request),
+            key: const Key('estimate-bar-total'),
+            style: _barTotalStyle,
+          )
+        : ListenableBuilder(
             listenable: Listenable.merge([
               _total,
               _pickupFee,
@@ -1608,166 +2336,416 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             ]),
             builder: (context, _) {
               final check = _check(request);
-              if (!_raising(request, check)) return const SizedBox.shrink();
-              final last = storedPerKg(request);
-              return _RaiseBox(
-                // Per kg, the last price is its price per kg, not a total
-                // for an example weight.
-                lastTotal: last != null && last.tenths == null
-                    ? perKgShortText(
-                        l10n,
-                        last,
-                        Localizations.localeOf(context).languageCode,
-                      )
-                    : formatRequestCents(request.estimate!.totalCents),
-                reason: _raiseReason,
-                text: _raiseText,
-                enabled: _busy.isEmpty,
-                error: _errors.contains('raise_reason_required')
-                    ? l10n.rfxRaiseErrRequired
-                    : _errors.contains('raise_reason_invalid')
-                    ? l10n.rfxRaiseErrInvalid
-                    : null,
-                onReason: (value) => setState(() {
-                  _raiseReason = value;
-                  _errors = {..._errors}
-                    ..remove('raise_reason_required')
-                    ..remove('raise_reason_invalid');
-                }),
+              final int? cents;
+              if (_kgActive(request)) {
+                cents = _formTotal(request, check);
+              } else if (check.ok) {
+                cents = check.totalCents;
+              } else {
+                cents = typedTotalCents(
+                  lineTotals: _lineTotals(request, _prices),
+                  excluded: {..._declined, ..._free},
+                  pickupFee: _pickupFee.text,
+                  oneTotal: _oneTotal && request.pieces.length > 1,
+                  total: _total.text,
+                );
+              }
+              return Text(
+                cents == null ? '—' : formatRequestCents(cents),
+                key: const Key('estimate-bar-total'),
+                style: _barTotalStyle,
               );
             },
+          );
+    return Container(
+      key: const Key('estimate-bar'),
+      decoration: const BoxDecoration(
+        color: AppColors.paper,
+        border: Border(top: BorderSide(color: AppColors.rule)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xs,
           ),
-        const SizedBox(height: AppSpacing.md),
-        if (request.isOpen && !request.isCardOrder)
-          ArriveInAboutField(
-            mode: _arriveMode(request),
-            transit: _transit,
-            today: _today,
-            neededBy: request.neededBy,
-            canMeetValue: _canMeet,
-            enabled: editing && _busy.isEmpty,
-            showError: _transitError,
-            onTransit: (t) => setState(() {
-              _transit = t;
-              _transitError = false;
-              _guessCanMeet();
-            }),
-            onCanMeet: (c) => setState(() {
-              _canMeet = c;
-              _canMeetTouched = true;
-            }),
-          ),
-        const SizedBox(height: AppSpacing.md),
-        TextField(
-          key: const Key('estimate-note'),
-          controller: _note,
-          enabled: editing && _busy.isEmpty,
-          maxLength: requestMaxNote,
-          minLines: 1,
-          maxLines: 3,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(
-            labelText: l10n.prqNoteToCustomer,
-            counterText: '',
-            errorText: _errors.contains('text_too_long')
-                ? l10n.prqErrTextTooLong
-                : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!sentView && _declined.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Text(
+                    allDeclined
+                        ? l10n.rfxNoneTaken
+                        : l10n.rfxTakenOf(
+                            request.pieces.length - _declined.length,
+                            request.pieces.length,
+                          ),
+                    key: const Key('estimate-taken'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.3,
+                      fontWeight: allDeclined
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: allDeclined ? AppColors.errorRed : AppColors.muted,
+                    ),
+                  ),
+                ),
+              Row(
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.brsTotal,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                      total,
+                    ],
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  if (mainShown)
+                    Expanded(
+                      child: sentView
+                          ? RequestPrimaryButton(
+                              key: const Key('estimate-change-price'),
+                              label: l10n.askChangeMyPrice,
+                              icon: Icons.edit_outlined,
+                              onTap: () => setState(() => _changing = true),
+                            )
+                          : RequestPrimaryButton(
+                              key: const Key('estimate-send'),
+                              label: isOpenAskChild(request)
+                                  ? (askListPriceSent(request) ||
+                                            request.estimate != null
+                                        ? l10n.askChangeMyPrice
+                                        : l10n.askSendPrice)
+                                  : l10n.prqSendEstimate,
+                              icon: Icons.send_outlined,
+                              busyLabel: l10n.prqSending,
+                              busy: _busy == 'send',
+                              onTap: editing && _busy.isEmpty ? _send : null,
+                            ),
+                    ),
+                ],
+              ),
+              if (mayDecline)
+                Center(
+                  child: TextButton(
+                    key: const Key('estimate-decline'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.muted,
+                      minimumSize: const Size(88, 44),
+                    ),
+                    onPressed: _busy.isEmpty ? _decline : null,
+                    child: _busy == 'decline'
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(
+                            isOpenAskChild(request)
+                                ? l10n.askNotForUs
+                                : l10n.prqDecline,
+                          ),
+                  ),
+                ),
+            ],
           ),
         ),
-        if (_errors.contains('estimate_piece_missing'))
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              l10n.prqErrPieceMissing,
-              style: const TextStyle(fontSize: 12, color: AppColors.errorRed),
-            ),
-          ),
-        const SizedBox(height: AppSpacing.lg),
-        if (request.isOpen && !request.isCardOrder)
-          RequestPrimaryButton(
-            key: const Key('estimate-send'),
-            label: isOpenAskChild(request)
-                ? (askListPriceSent(request) || request.estimate != null
-                      ? l10n.askChangeMyPrice
-                      : l10n.askSendPrice)
-                : l10n.prqSendEstimate,
-            busyLabel: l10n.prqSending,
-            busy: _busy == 'send',
-            onTap: editing && _busy.isEmpty ? _send : null,
-          ),
-        if (isOpenAskChild(request)) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: Text(
-              '${l10n.askNeverSee} ${l10n.askHeld48} ${l10n.rfxCorrectNote}',
-              key: const Key('ask-private-note'),
-              style: const TextStyle(
-                fontSize: 12.5,
-                height: 1.3,
-                color: AppColors.muted,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: OutlinedButton.icon(
-              key: const Key('ask-ask-question'),
-              onPressed:
-                  _busy.isEmpty &&
-                      request.ask!.questions.length < askQuestionsPerBusiness
-                  ? _askQuestion
-                  : null,
-              icon: const Icon(Icons.chat_bubble_outline, size: 18),
-              label: Text(l10n.askAskQuestion),
-            ),
-          ),
-        ],
-        if (request.status == requestStatusEstimateSent &&
-            request.estimate != null &&
-            !isOpenAskChild(request) &&
-            !request.contactSealed)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: OutlinedButton.icon(
-              key: const Key('estimate-agreed-by-phone'),
-              onPressed: _busy.isEmpty ? _agreedByPhone : null,
-              icon: _busy == 'phone'
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.phone_in_talk_outlined, size: 18),
-              label: Text(l10n.prqAgreedByPhone),
-            ),
-          ),
-        if ((request.status == requestStatusNew ||
-                request.status == requestStatusEstimateSent) &&
-            !request.isCardOrder)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: TextButton(
-              key: const Key('estimate-decline'),
-              style: TextButton.styleFrom(foregroundColor: AppColors.errorRed),
-              onPressed: _busy.isEmpty ? _decline : null,
-              child: _busy == 'decline'
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(
-                      isOpenAskChild(request)
-                          ? l10n.askNotForUs
-                          : l10n.prqDecline,
-                    ),
-            ),
-          ),
-        RequestSectionTitle(l10n.lotHistory),
-        _History(request: request, locale: locale),
-      ],
+      ),
     );
   }
+}
+
+const _barTotalStyle = TextStyle(
+  fontSize: 22,
+  fontWeight: FontWeight.w800,
+  letterSpacing: -0.3,
+  color: AppColors.ink,
+);
+
+/// Small rounded buttons on a row: 44 px high at least.
+final ButtonStyle _pillStyle = OutlinedButton.styleFrom(
+  minimumSize: const Size(0, 44),
+  padding: const EdgeInsets.symmetric(horizontal: 14),
+  shape: const StadiumBorder(),
+  visualDensity: VisualDensity.compact,
+);
+
+/// "More options": one tappable row with a sliders icon.
+class _MoreOptionsHeader extends StatelessWidget {
+  const _MoreOptionsHeader({required this.open, required this.onTap});
+
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Material(
+      color: AppColors.paper,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        side: const BorderSide(color: AppColors.rule),
+      ),
+      child: InkWell(
+        key: const Key('estimate-more'),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Row(
+              children: [
+                const Icon(Icons.tune, size: 20, color: AppColors.cobalt),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    l10n.brsMoreOptions,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+                Icon(
+                  open ? Icons.expand_less : Icons.expand_more,
+                  color: AppColors.muted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One On/Off choice under More options.
+class _OptionSwitch extends StatelessWidget {
+  const _OptionSwitch({
+    required this.switchKey,
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final Key switchKey;
+  final IconData icon;
+  final String label;
+  final bool value;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => RequestCard(
+    child: SwitchListTile.adaptive(
+      key: switchKey,
+      contentPadding: EdgeInsets.zero,
+      secondary: Icon(icon, color: AppColors.cobalt),
+      value: value,
+      onChanged: enabled ? onChanged : null,
+      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+    ),
+  );
+}
+
+/// Price sent -> They choose -> They pay (contract §2.1).
+class _PriceProgressSteps extends StatelessWidget {
+  const _PriceProgressSteps({required this.progress});
+
+  final PriceProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final current = priceProgressStep(progress);
+    final labels = [l10n.brsStepSent, l10n.brsStepChoose, l10n.brsStepPay];
+    return RequestCard(
+      key: const Key('estimate-progress'),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: Column(
+                key: Key(
+                  'estimate-step:$i:${i < current
+                      ? 'done'
+                      : i == current
+                      ? 'current'
+                      : 'todo'}',
+                ),
+                children: [
+                  _StepDot(index: i, done: i < current, current: i == current),
+                  const SizedBox(height: 6),
+                  Text(
+                    labels[i],
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: i == current
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: i <= current ? AppColors.ink : AppColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepDot extends StatelessWidget {
+  const _StepDot({
+    required this.index,
+    required this.done,
+    required this.current,
+  });
+
+  final int index;
+  final bool done;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) {
+    if (done) {
+      return const CircleAvatar(
+        radius: 16,
+        backgroundColor: AppColors.sage,
+        child: Icon(Icons.check, size: 18, color: Colors.white),
+      );
+    }
+    return Container(
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.paper,
+        border: Border.all(
+          color: current ? AppColors.cobalt : AppColors.rule,
+          width: current ? 3 : 1.5,
+        ),
+      ),
+      child: Text(
+        '${index + 1}',
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: current ? AppColors.cobalt : AppColors.muted,
+        ),
+      ),
+    );
+  }
+}
+
+/// A tile of the closed summary: "Your price $620", "Lowest of 2".
+class _SummaryTile extends StatelessWidget {
+  const _SummaryTile({
+    required this.tileKey,
+    required this.label,
+    required this.value,
+    this.color = AppColors.ink,
+  });
+
+  final Key tileKey;
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(AppSpacing.md),
+    decoration: BoxDecoration(
+      color: AppColors.cream,
+      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+      border: Border.all(color: AppColors.hairline),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          key: tileKey,
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// One row of the closed summary: what it was and the price sent.
+class _ClosedItemLine extends StatelessWidget {
+  const _ClosedItemLine({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.count,
+    required this.price,
+  });
+
+  final String title;
+  final IconData icon;
+  final int count;
+  final String price;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: AppColors.cobalt),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            count > 1 ? '$title × $count' : title,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink,
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        // "3 × $60.00 = $180.00" wraps on a narrow phone.
+        Flexible(
+          child: Text(
+            price,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontSize: 14, color: AppColors.ink),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// An ask child: the area, who it is open to, never a name or a number.
@@ -1793,6 +2771,7 @@ class _AskFacts extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _TripChip(request: request),
           Row(
             children: [
               Expanded(
@@ -1825,7 +2804,7 @@ class _AskFacts extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 6),
-          AskOpenBlock(request: request),
+          AskOpenBlock(request: request, simple: true),
         ],
       ),
     );
@@ -1881,6 +2860,33 @@ class _UsualBox extends StatelessWidget {
   }
 }
 
+/// Where it goes and how: "Guinea" with a ship or a plane.
+class _TripChip extends StatelessWidget {
+  const _TripChip({required this.request});
+
+  final PackageRequest request;
+
+  @override
+  Widget build(BuildContext context) {
+    final country = localizedCountryNameById(
+      request.destinationCountryId,
+      request.destinationCountryName,
+      Localizations.localeOf(context),
+    );
+    if (country.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: RequestBadge(
+        key: const Key('estimate-trip'),
+        icon: request.travelsByAir
+            ? Icons.flight_outlined
+            : Icons.directions_boat_outlined,
+        label: country,
+      ),
+    );
+  }
+}
+
 class _CustomerFacts extends StatelessWidget {
   const _CustomerFacts({
     required this.request,
@@ -1917,6 +2923,7 @@ class _CustomerFacts extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _TripChip(request: request),
           NeedsByLine(
             neededBy: request.neededBy,
             today: dayOnly(shopToday(DateTime.now())),
@@ -1973,7 +2980,8 @@ class _CustomerFacts extends StatelessWidget {
             ),
           if (request.receiverName.isNotEmpty)
             Text(
-              '→ ${[request.receiverName, if (!request.contactSealed) request.receiverPhone, localizedCountryNameById(request.destinationCountryId, request.destinationCountryName, Localizations.localeOf(context))].where((s) => s.isNotEmpty).join(' · ')}',
+              // The country is the trip chip's, above.
+              '→ ${[request.receiverName, if (!request.contactSealed) request.receiverPhone].where((s) => s.isNotEmpty).join(' · ')}',
               style: muted(),
             ),
           CustomerLanguageTag(
@@ -2104,6 +3112,8 @@ class _MoneyField extends StatelessWidget {
     required this.enabled,
     required this.label,
     this.error,
+    this.onChanged,
+    this.warn = false,
   });
 
   final Key fieldKey;
@@ -2111,36 +3121,66 @@ class _MoneyField extends StatelessWidget {
   final bool enabled;
   final String label;
   final String? error;
+  final ValueChanged<String>? onChanged;
 
-  @override
-  Widget build(BuildContext context) => TextField(
+  /// An amber border while the box is empty ("Needs your price").
+  final bool warn;
+
+  Widget _field(bool amber) => TextField(
     key: fieldKey,
     controller: controller,
     enabled: enabled,
+    onChanged: onChanged,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
     decoration: InputDecoration(
       // Long labels ("Normal price ($, optional)") wrap on a small phone,
       // never cut to "..." (owner 12/22).
       label: Text(label, maxLines: 3, softWrap: true),
+      prefixText: r'$ ',
       isDense: true,
       errorText: error,
       errorMaxLines: 4,
+      enabledBorder: amber
+          ? OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.warn, width: 1.5),
+            )
+          : null,
     ),
   );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!warn) return _field(false);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => _field(controller.text.trim().isEmpty),
+    );
+  }
 }
 
+/// One row of "What they send" (docs/BUSINESS_REQUEST_SIMPLE.md §1.4): a
+/// thumbnail, "Suitcase × 5", the customer's words, where the price comes
+/// from, ONE price box, the Each / All N choice, the sum line and small
+/// pill buttons. [pieces] are the identical items of the row (one most of
+/// the time); [piece] is the first.
 class _PiecePriceRow extends StatelessWidget {
   const _PiecePriceRow({
+    super.key,
     required this.piece,
+    required this.pieces,
     required this.controller,
     required this.enabled,
     required this.service,
     required this.normalController,
     required this.onFree,
+    this.onTyped,
     this.listCents,
     this.oneTotal = false,
     this.free = false,
+    this.showFree = false,
+    this.showNormal = false,
     this.error,
     this.normalError,
     this.several = 1,
@@ -2152,29 +3192,35 @@ class _PiecePriceRow extends StatelessWidget {
     this.languageCode = 'en',
     this.onAsk,
     this.perKgTag,
+    this.onSplit,
   });
 
   /// docs/PRICE_PER_KG.md: "Priced by weight" / "Priced below" when the
   /// price per kg prices this piece; then it has no price box here.
   final String? perKgTag;
 
-  /// docs/REQUEST_FIXES.md: "We cannot take this" (null = not offered),
-  /// the questions asked about this item, and "Ask about this item"
-  /// (null = not offered now).
+  /// docs/REQUEST_FIXES.md: "We can't take it" (null = not offered), the
+  /// questions asked about these items, and "Ask about it" (null = not
+  /// offered now).
   final bool declined;
   final ValueChanged<bool>? onDeclined;
   final List<RequestAskQuestion> questions;
   final String languageCode;
   final VoidCallback? onAsk;
 
-  /// How many boxes this quoted line holds; above one it is priced "Each"
-  /// or "All N together" ([mode]).
+  /// How many things the price box prices: the items of a group, or the
+  /// boxes of a quoted line ("3 × Large box"); above one it is priced
+  /// "Each" or "All N together" ([mode]).
   final int several;
   final RowPriceMode mode;
   final ValueChanged<RowPriceMode>? onMode;
 
   final RequestPiece piece;
+  final List<RequestPiece> pieces;
   final TextEditingController controller;
+
+  /// A group's box: writes what was typed into every item.
+  final ValueChanged<String>? onTyped;
   final bool enabled;
   final PackageRequestService service;
   final String? error;
@@ -2183,9 +3229,24 @@ class _PiecePriceRow extends StatelessWidget {
   final int? listCents;
   final bool oneTotal;
   final bool free;
+
+  /// More options: "An item is free" / "Show my normal price" are on.
+  final bool showFree;
+  final bool showNormal;
   final ValueChanged<bool> onFree;
   final TextEditingController normalController;
   final String? normalError;
+
+  /// "Price separately" (a group only).
+  final VoidCallback? onSplit;
+
+  String _title(AppLocalizations l10n) {
+    final inside = InsideView.from(piece.inside) != null;
+    final words = inside
+        ? requestPieceKindLabel(l10n, piece.kind)
+        : requestPieceTitle(l10n, piece);
+    return pieces.length > 1 ? '$words × ${pieces.length}' : words;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2193,17 +3254,17 @@ class _PiecePriceRow extends StatelessWidget {
     final byKg = perKgTag != null;
     final many = several > 1 && !byKg;
     final each = mode == RowPriceMode.each;
+    final grouped = pieces.length > 1;
+    final quoted = listCents == null;
     if (declined) {
-      // A refused line: its name, and the way back.
+      // A refused row: its name, and the way back.
       return RequestCard(
         key: Key('estimate-declined:${piece.id}'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              piece.description.isNotEmpty
-                  ? piece.description
-                  : requestPieceKindLabel(l10n, piece.kind),
+              _title(l10n),
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
@@ -2223,16 +3284,34 @@ class _PiecePriceRow extends StatelessWidget {
             if (onDeclined != null)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: OutlinedButton(
+                child: OutlinedButton.icon(
                   key: Key('estimate-undo-decline:${piece.id}'),
+                  style: _pillStyle,
                   onPressed: () => onDeclined!(false),
-                  child: Text(l10n.rfxUndo),
+                  icon: const Icon(Icons.undo, size: 18),
+                  label: Text(l10n.rfxUndo),
                 ),
               ),
           ],
         ),
       );
     }
+    final photos = [for (final p in pieces) ...p.photoPaths];
+    final priceBox = !byKg && !oneTotal && !free;
+    final field = _MoneyField(
+      fieldKey: Key('estimate-price:${piece.id}'),
+      controller: controller,
+      enabled: enabled,
+      onChanged: onTyped,
+      // Quoted and still empty: an amber box (contract §1.4).
+      warn: quoted,
+      label: !many
+          ? l10n.prqPriceField
+          : each
+          ? l10n.pclPriceForOne
+          : l10n.pclPriceForAll(several),
+      error: error,
+    );
     return RequestCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2240,39 +3319,37 @@ class _PiecePriceRow extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                requestPieceKindIcon(piece.kind),
-                size: 18,
-                color: AppColors.cobaltDeep,
-              ),
-              const SizedBox(width: AppSpacing.sm),
+              _RowThumb(piece: piece, photos: photos, service: service),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      requestPieceKindLabel(l10n, piece.kind),
+                      _title(l10n),
+                      key: Key('estimate-row-title:${piece.id}'),
                       style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.muted,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
                       ),
                     ),
+                    if (piece.description.isNotEmpty &&
+                        InsideView.from(piece.inside) == null)
+                      Text(
+                        requestPieceKindLabel(l10n, piece.kind),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.muted,
+                        ),
+                      ),
                     // Air: what is inside, a line each, in the reader's own
                     // language (the description is in the customer's).
                     if (InsideView.from(piece.inside) case final inside?)
                       InsideStaffDetail(
                         key: Key('estimate-inside:${piece.id}'),
                         inside: inside,
-                      )
-                    else if (piece.description.isNotEmpty)
-                      Text(
-                        piece.description,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.ink,
-                        ),
                       ),
                     if (piece.car case final car?)
                       Text(
@@ -2303,44 +3380,43 @@ class _PiecePriceRow extends StatelessWidget {
                         ),
                       )
                     else
-                      _PriceTag(listCents: listCents, pieceId: piece.id),
+                      ListenableBuilder(
+                        listenable: controller,
+                        builder: (context, _) => _PriceTag(
+                          listCents: listCents,
+                          pieceId: piece.id,
+                          // "Needs your price" only while the box is empty.
+                          typed: oneTotal || controller.text.trim().isNotEmpty,
+                        ),
+                      ),
                   ],
                 ),
               ),
-              // A line of several has its price under the choice below.
-              if (!byKg && !oneTotal && !(many && !free)) ...[
+              if (free && !byKg && !oneTotal) ...[
                 const SizedBox(width: AppSpacing.sm),
-                SizedBox(
-                  width: 112,
-                  child: free
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: Text(
-                            l10n.pclFree,
-                            key: Key('estimate-free-label:${piece.id}'),
-                            textAlign: TextAlign.end,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.sage,
-                            ),
-                          ),
-                        )
-                      : _MoneyField(
-                          fieldKey: Key('estimate-price:${piece.id}'),
-                          controller: controller,
-                          enabled: enabled,
-                          label: l10n.prqPriceField,
-                          error: error,
-                        ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    l10n.pclFree,
+                    key: Key('estimate-free-label:${piece.id}'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.sage,
+                    ),
+                  ),
                 ),
               ],
             ],
           ),
+          if (priceBox) ...[const SizedBox(height: AppSpacing.md), field],
           if (many) ...[
             const SizedBox(height: AppSpacing.sm),
             SegmentedButton<RowPriceMode>(
               key: Key('estimate-row-mode:${piece.id}'),
               showSelectedIcon: false,
+              style: const ButtonStyle(
+                minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+              ),
               segments: [
                 ButtonSegment(
                   value: RowPriceMode.each,
@@ -2356,86 +3432,74 @@ class _PiecePriceRow extends StatelessWidget {
                   ? (picked) => onMode!(picked.first)
                   : null,
             ),
-            if (!oneTotal && !free) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _MoneyField(
-                fieldKey: Key('estimate-price:${piece.id}'),
-                controller: controller,
-                enabled: enabled,
-                label: each
-                    ? l10n.pclPriceForOne
-                    : l10n.pclPriceForAll(several),
-                error: error,
-              ),
-              ListenableBuilder(
-                listenable: controller,
-                builder: (context, _) {
-                  final sum = rowSum(controller.text, mode, several);
-                  if (sum == null) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      '$several × ${formatRequestCents(sum.eachCents)} = '
-                      '${formatRequestCents(sum.totalCents)}',
-                      key: Key('estimate-row-sum:${piece.id}'),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
           ],
-          if (!byKg && (!oneTotal || listCents == null))
+          if (many && priceBox)
+            ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) {
+                final sum = groupSum(controller.text, mode, several);
+                if (sum == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    sum.all
+                        ? l10n.brsSumAll(
+                            several,
+                            formatRequestCents(sum.totalCents),
+                          )
+                        : '$several × ${formatRequestCents(sum.eachCents)} = '
+                              '${formatRequestCents(sum.totalCents)}',
+                    key: Key('estimate-row-sum:${piece.id}'),
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                );
+              },
+            ),
+          if (showFree && !byKg && !oneTotal)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                key: Key('estimate-free:${piece.id}'),
+                onTap: enabled ? () => onFree(!free) : null,
+                borderRadius: BorderRadius.circular(8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Checkbox(
+                        value: free,
+                        onChanged: enabled ? (on) => onFree(on ?? false) : null,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      Text(l10n.pclFree),
+                      const SizedBox(width: 6),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (showNormal && quoted && !byKg)
+            // Full width: at 190 px "Normal price ($, optional)" was cut to
+            // "Normal price ($, ..." (owner 12/19).
             Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  if (!oneTotal)
-                    InkWell(
-                      key: Key('estimate-free:${piece.id}'),
-                      onTap: enabled ? () => onFree(!free) : null,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Checkbox(
-                            value: free,
-                            onChanged: enabled
-                                ? (on) => onFree(on ?? false)
-                                : null,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          Text(l10n.pclFree),
-                          const SizedBox(width: 6),
-                        ],
-                      ),
-                    ),
-                  if (listCents == null)
-                    // Full width: at 190 px "Normal price ($, optional)"
-                    // was cut to "Normal price ($, ..." (owner 12/19).
-                    SizedBox(
-                      width: double.infinity,
-                      child: _MoneyField(
-                        fieldKey: Key('estimate-normal:${piece.id}'),
-                        controller: normalController,
-                        enabled: enabled,
-                        label: !many
-                            ? l10n.pclNormalPrice
-                            : each
-                            ? l10n.pclNormalForOne
-                            : l10n.pclNormalForAll(several),
-                        error: normalError,
-                      ),
-                    ),
-                ],
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: _MoneyField(
+                fieldKey: Key('estimate-normal:${piece.id}'),
+                controller: normalController,
+                enabled: enabled,
+                onChanged: onTyped,
+                label: !many
+                    ? l10n.pclNormalPrice
+                    : each
+                    ? l10n.pclNormalForOne
+                    : l10n.pclNormalForAll(several),
+                error: normalError,
               ),
             ),
           if (free && error != null)
@@ -2449,27 +3513,6 @@ class _PiecePriceRow extends StatelessWidget {
           if (piece.isSizedBox) ...[
             const SizedBox(height: AppSpacing.sm),
             BoxPieceDetail(piece: piece),
-          ],
-          if (piece.photoPaths.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                for (var i = 0; i < piece.photoPaths.length; i++)
-                  RequestPhotoThumb(
-                    key: Key('estimate-photo:${piece.id}:$i'),
-                    path: piece.photoPaths[i],
-                    service: service,
-                    onTap: () => showRequestPhotos(
-                      context,
-                      paths: piece.photoPaths,
-                      service: service,
-                      initial: i,
-                    ),
-                  ),
-              ],
-            ),
           ],
           if (piece.said.isNotEmpty)
             Padding(
@@ -2487,27 +3530,119 @@ class _PiecePriceRow extends StatelessWidget {
             ),
           if (questions.isNotEmpty)
             ItemQuestionLines(questions: questions, languageCode: languageCode),
-          if (onAsk != null || onDeclined != null)
+          if (onAsk != null || onDeclined != null || onSplit != null)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Wrap(
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (onAsk != null)
                     OutlinedButton.icon(
                       key: Key('estimate-ask-item:${piece.id}'),
+                      style: _pillStyle,
                       onPressed: onAsk,
                       icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                      label: Text(l10n.rfxAskAboutItem),
+                      label: Text(l10n.brsAskAboutIt),
                     ),
                   if (onDeclined != null)
-                    OutlinedButton(
+                    OutlinedButton.icon(
                       key: Key('estimate-decline-item:${piece.id}'),
+                      style: _pillStyle,
                       onPressed: () => onDeclined!(true),
-                      child: Text(l10n.rfxCannotTake),
+                      icon: const Icon(Icons.block, size: 18),
+                      label: Text(l10n.brsCantTake),
+                    ),
+                  if (onSplit != null && grouped)
+                    TextButton.icon(
+                      key: Key('estimate-split:${piece.id}'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: onSplit,
+                      icon: const Icon(Icons.call_split, size: 18),
+                      label: Text(l10n.brsPriceSeparately),
                     ),
                 ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The row's first photo, 64 px, with how many there are (tap = all of
+/// them); no photo = the kind's picture.
+class _RowThumb extends StatelessWidget {
+  const _RowThumb({
+    required this.piece,
+    required this.photos,
+    required this.service,
+  });
+
+  final RequestPiece piece;
+  final List<String> photos;
+  final PackageRequestService service;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    if (photos.isEmpty) {
+      return Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          color: AppColors.mist,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        ),
+        child: Icon(
+          requestPieceKindIcon(piece.kind),
+          size: 28,
+          color: AppColors.cobalt,
+        ),
+      );
+    }
+    return Semantics(
+      button: true,
+      label: l10n.brsPhotosOf(photos.length),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          RequestPhotoThumb(
+            key: Key('estimate-photo:${piece.id}:0'),
+            path: photos.first,
+            service: service,
+            size: 64,
+            onTap: () =>
+                showRequestPhotos(context, paths: photos, service: service),
+          ),
+          if (photos.length > 1)
+            Positioned(
+              right: -4,
+              bottom: -4,
+              child: IgnorePointer(
+                child: Container(
+                  key: Key('estimate-photo-count:${piece.id}'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.cobalt,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.paper, width: 1.5),
+                  ),
+                  child: Text(
+                    '${photos.length}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
               ),
             ),
         ],
@@ -2610,36 +3745,55 @@ class _RaiseBox extends StatelessWidget {
   }
 }
 
-/// "From your price list · $50" or the highlighted "Needs your price".
+/// "From your price list" (green) or, only while the box is empty, the
+/// amber "Needs your price".
 class _PriceTag extends StatelessWidget {
-  const _PriceTag({required this.listCents, required this.pieceId});
+  const _PriceTag({
+    required this.listCents,
+    required this.pieceId,
+    this.typed = false,
+  });
 
   final int? listCents;
   final String pieceId;
+  final bool typed;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final cents = listCents;
-    final quoted = cents == null;
+    final quoted = listCents == null;
+    if (quoted && typed) return const SizedBox.shrink();
     return Container(
       key: Key(
         quoted ? 'estimate-needs-price:$pieceId' : 'estimate-list:$pieceId',
       ),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: quoted ? const Color(0xFFFFF4E0) : AppColors.mist,
+        color: quoted
+            ? const Color(0xFFFFF4E0)
+            : AppColors.sage.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        quoted
-            ? l10n.pclNeedsPrice
-            : l10n.pclFromList(formatRequestCents(cents)),
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: quoted ? AppColors.warn : AppColors.cobalt,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            quoted ? Icons.edit_outlined : Icons.check_circle_outline,
+            size: 13,
+            color: quoted ? AppColors.warn : AppColors.sage,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              quoted ? l10n.pclNeedsPrice : l10n.brsFromYourList,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: quoted ? AppColors.warn : AppColors.sage,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

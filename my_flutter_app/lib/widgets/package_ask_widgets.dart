@@ -105,12 +105,22 @@ String askOutcomeLabel(AppLocalizations l10n, AskOutcome outcome) =>
 /// has not decided: how many were asked, the deadline, the area (never the
 /// street) and why there is no name or number.
 class AskOpenBlock extends StatelessWidget {
-  const AskOpenBlock({super.key, required this.request, this.showArea = true});
+  const AskOpenBlock({
+    super.key,
+    required this.request,
+    this.showArea = true,
+    this.simple = false,
+  });
 
   final PackageRequest request;
 
   /// The estimate screen shows the area in its own line.
   final bool showArea;
+
+  /// docs/BUSINESS_REQUEST_SIMPLE.md: the estimate screen's info box. Icon
+  /// chips only ("3 companies", "Name after they choose"); the answer-by
+  /// time is the header's badge.
+  final bool simple;
 
   @override
   Widget build(BuildContext context) {
@@ -133,6 +143,8 @@ class AskOpenBlock extends StatelessWidget {
               // not told that it is alone (docs/HIDE_BUSINESS_NAMES.md).
               label: ask.count == 1
                   ? l10n.hbnPriceRequest
+                  : simple
+                  ? l10n.brsCompanies(ask.count)
                   : l10n.askOpenTo(ask.count),
             ),
             if (askListPriceSent(request))
@@ -144,6 +156,13 @@ class AskOpenBlock extends StatelessWidget {
               ),
             if (request.customerLanguage.isNotEmpty)
               CustomerLanguageTag(language: request.customerLanguage),
+            if (simple)
+              RequestBadge(
+                key: const Key('ask-lock-line'),
+                icon: Icons.lock_outline,
+                label: l10n.brsNameAfterChoose,
+                color: AppColors.muted,
+              ),
           ],
         ),
         if (showArea && ask.areaLabel.isNotEmpty)
@@ -159,7 +178,7 @@ class AskOpenBlock extends StatelessWidget {
               ),
             ),
           ),
-        if (askShowsAnswerBy(request) && answerBy != null)
+        if (!simple && askShowsAnswerBy(request) && answerBy != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
@@ -172,34 +191,35 @@ class AskOpenBlock extends StatelessWidget {
               ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(
-                  Icons.lock_outline,
-                  size: 13,
-                  color: AppColors.muted,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  l10n.askLockLine,
-                  key: const Key('ask-lock-line'),
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    height: 1.3,
+        if (!simple)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.lock_outline,
+                    size: 13,
                     color: AppColors.muted,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    l10n.askLockLine,
+                    key: const Key('ask-lock-line'),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      height: 1.3,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
       ],
     );
   }

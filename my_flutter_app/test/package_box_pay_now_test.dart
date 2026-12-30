@@ -13,6 +13,7 @@ import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
 import 'fixtures/request_steps.dart';
+import 'fixtures/estimate_steps.dart';
 
 /// Box sizes and Pay now in the app (docs/PACKAGE_BOX_SIZES_PAY_NOW.md): the
 /// customer's box line, the card link on a request, what staff see of a box
@@ -47,6 +48,7 @@ Future<void> _pump(
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
   await reachRequestPart(tester, finder);
+  await revealEstimatePart(tester, finder, key: key);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -55,6 +57,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
   await reachRequestPart(tester, find.byKey(Key(key)));
+  await revealEstimatePart(tester, find.byKey(Key(key)), key: key);
   final field = find.descendant(
     of: find.byKey(Key(key)),
     matching: find.byType(TextField),

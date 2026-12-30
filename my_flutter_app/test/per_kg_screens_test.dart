@@ -11,6 +11,7 @@ import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/package_request_widgets.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/estimate_steps.dart';
 
 /// docs/PRICE_PER_KG.md in the app: the business prices R-3DXQF per kg
 /// with a price for the phone and one for the tablet, and the customer
@@ -83,12 +84,14 @@ Future<void> _pump(
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
   final finder = find.byKey(Key(key));
+  await revealEstimatePart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.enterText(finder, text);
   await tester.pumpAndSettle();
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await revealEstimatePart(tester, finder);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -140,6 +143,8 @@ void main() {
       await _type(tester, 'per-kg-device-price:p1|tablet', '50');
       expect(find.text('Normal price (\$, optional)'), findsNWidgets(2));
       await _type(tester, 'per-kg-device-normal:p1|phone', '90');
+      // "The customer reads" is under More options.
+      await openMoreOptions(tester);
       expect(find.text(r'$15 per kg.'), findsOneWidget);
       expect(find.text(r'$90'), findsOneWidget);
       expect(find.text(r'2.2 kg at $15'), findsOneWidget);
@@ -266,6 +271,7 @@ void main() {
       );
       expect(find.text('Prix pour : Tablette (Samsung)'), findsOneWidget);
       await _type(tester, 'per-kg-price', '15');
+      await openMoreOptions(tester);
       expect(find.textContaining('par kg.'), findsWidgets);
       expect(find.textContaining('2,2 kg à'), findsOneWidget);
       expect(tester.takeException(), isNull);

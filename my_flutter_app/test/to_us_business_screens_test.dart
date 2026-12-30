@@ -14,6 +14,7 @@ import 'package:my_flutter_app/services/to_us_business_service.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/estimate_steps.dart';
 
 /// Guinea -> USA by air as the business meets it (docs/GUINEA_TO_USA.md
 /// sections 9.3 and 9.4): the request card, the hand-over, the drop-off
@@ -171,6 +172,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await revealEstimatePart(tester, finder, key: key);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -412,7 +414,8 @@ void main() {
       await open(tester, _req(), lang: 'fr');
       expect(find.textContaining('United States'), findsNothing);
       expect(find.textContaining('États-Unis'), findsOneWidget);
-      expect(find.text('Ce que le client envoie'), findsOneWidget);
+      // docs/BUSINESS_REQUEST_SIMPLE.md: "What they send".
+      expect(find.text('Ce qu’ils envoient'), findsOneWidget);
       expect(find.text('Qu’envoyez-vous ?'), findsNothing);
     });
 

@@ -13,6 +13,7 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/estimate_steps.dart';
 
 /// The business side of package requests as staff meet it: Requests with
 /// its two piles, the estimate editor and its lock, Expected in the Waiting
@@ -83,6 +84,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await revealEstimatePart(tester, finder, key: key);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -91,6 +93,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
   final finder = find.byKey(Key(key));
+  await revealEstimatePart(tester, finder, key: key);
   await tester.ensureVisible(finder);
   await tester.enterText(finder, text);
   await tester.pumpAndSettle();
@@ -341,7 +344,11 @@ void main() {
       await tester.tap(find.text('All 3 together'));
       await tester.pumpAndSettle();
       expect(find.text('Price for all 3 (\$)'), findsOneWidget);
-      expect(find.byKey(const Key('estimate-row-sum:p2')), findsNothing);
+      // docs/BUSINESS_REQUEST_SIMPLE.md: the sum line says "All 3 = ...".
+      expect(
+        tester.widget<Text>(find.byKey(const Key('estimate-row-sum:p2'))).data,
+        'All 3 = \$40.00',
+      );
       await tester.tap(find.text('Each'));
       await tester.pumpAndSettle();
       await _tap(tester, 'estimate-send');
@@ -369,6 +376,7 @@ void main() {
         'version': 1,
       });
       await open(tester, boxes);
+      await openChangePrice(tester);
       expect(
         tester
             .widget<TextField>(find.byKey(const Key('estimate-price:p2')))
@@ -590,6 +598,7 @@ void main() {
           .doc('c')
           .add(_req('c', 'estimate_sent', {'estimate': _estimate(2, 17000)}));
       await tester.pumpAndSettle();
+      await openChangePrice(tester);
       expect(find.byKey(const Key('estimate-stale')), findsOneWidget);
       await _tap(tester, 'estimate-send');
       expect(fake.of('sendPackageEstimate'), isEmpty);
@@ -657,6 +666,7 @@ void main() {
         width: 320,
       );
       expect(find.text('Envoyer l’estimation sur WhatsApp'), findsOneWidget);
+      await openMoreOptions(tester);
       expect(find.text('Frais de collecte (\$, facultatif)'), findsOneWidget);
       await _tap(tester, 'estimate-send');
       expect(find.text('Indiquez un prix.'), findsOneWidget);
@@ -672,6 +682,7 @@ void main() {
           for (final locale in const [Locale('en'), Locale('fr')]) {
             await open(tester, _req('a', 'new'), locale: locale, width: 375);
             final field = find.byKey(const Key('estimate-normal:p2'));
+            await turnOnOption(tester, 'estimate-normal-on');
             expect(field, findsOneWidget);
             expect(tester.getSize(field).width, greaterThan(280));
             expect(tester.takeException(), isNull);
@@ -688,6 +699,7 @@ void main() {
           (Locale('fr'), r'Prix normal ($, facultatif)'),
         ]) {
           await open(tester, _req('a', 'new'), locale: locale, width: 320);
+          await turnOnOption(tester, 'estimate-normal-on');
           final text = find.descendant(
             of: find.byKey(const Key('estimate-normal:p2')),
             matching: find.text(label),
@@ -713,6 +725,7 @@ void main() {
         );
         expect(find.text('Needs your price'), findsOneWidget);
         // Only a quoted line asks for its normal price.
+        await turnOnOption(tester, 'estimate-normal-on');
         expect(find.byKey(const Key('estimate-normal:p1')), findsNothing);
         await _type(tester, 'estimate-price:p2', '45');
         await _type(tester, 'estimate-normal:p2', '60');
@@ -799,7 +812,9 @@ void main() {
           locale: const Locale('fr'),
           width: 320,
         );
+        await openMoreOptions(tester);
         expect(find.text('Un seul prix pour le tout'), findsOneWidget);
+        await turnOnOption(tester, 'estimate-free-on');
         expect(find.text('Offert'), findsNWidgets(2));
         await _tap(tester, 'estimate-one-total');
         await _tap(tester, 'estimate-send');

@@ -17,6 +17,7 @@ import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/package_request_widgets.dart';
 
 import 'fixtures/fake_package_requests.dart';
+import 'fixtures/estimate_steps.dart';
 
 /// Ask several businesses: the customer's page of prices, the staff cards of
 /// an open ask (no name, no number), the Closed pile and My requests. In
@@ -113,6 +114,7 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
+  await revealEstimatePart(tester, finder, key: key);
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -828,6 +830,11 @@ void main() {
       expect(find.textContaining('917'), findsNothing);
       expect(find.byKey(const Key('estimate-call-customer')), findsNothing);
       expect(find.byKey(const Key('estimate-agreed-by-phone')), findsNothing);
+      // docs/BUSINESS_REQUEST_SIMPLE.md: a sent price opens the form with
+      // "Change my price"; the usual range and privacy notes sit under More
+      // options.
+      await openChangePrice(tester);
+      await openMoreOptions(tester);
       expect(find.byKey(const Key('ask-usual-range')), findsOneWidget);
       expect(find.byKey(const Key('ask-private-note')), findsOneWidget);
       // docs/REQUEST_FIXES.md §2: no reason box at or under the last price.
@@ -993,7 +1000,10 @@ void main() {
       );
       fake.doc('c6').add(request);
       await tester.pumpAndSettle();
-      expect(find.text('Customer chose another business'), findsOneWidget);
+      // docs/BUSINESS_REQUEST_SIMPLE.md §3: the closed summary's one line.
+      expect(find.text('The customer chose another company'), findsOneWidget);
+      expect(find.byKey(const Key('estimate-closed')), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
       // The status pill would add "Customer said no" beside it.
       final facts = find.byKey(const Key('ask-facts'));
       expect(
