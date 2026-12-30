@@ -345,8 +345,9 @@ describe("wiring", () => {
   });
   it("both customer payloads carry callsEnabled", () => {
     assert.match(source, /callsEnabled: await laawolCalls\.callsEnabledFor/);
-    assert.match(source,
-        /const callsEnabled = await laawolCalls\.callsEnabledFor\(signedIn,\s*request\.auth\?\.uid\)/);
+    assert.match(source, new RegExp(
+        "const callsEnabled = await laawolCalls\\.callsEnabledFor\\(" +
+        "signedIn,\\s*request\\.auth\\?\\.uid\\)"));
     assert.match(source, /page\.ask\?\.phonesForAccount === true/);
   });
 });
