@@ -369,7 +369,7 @@ export function readReadyAnswer(raw: unknown, input: ReadyInput, context: ReadyC
     if (!item && !fixes.every((c) => itemless(c.action))) continue;
     const key = itemId ?? (fixes.some((c) => c.action.type === "focus_field" && c.action.field === "mode") ? "#mode" : "#receiver");
     if (asked.has(key)) continue;
-    const question: ReadyQuestion = { id: `rq-${out.length + 1}`, itemId, text, choices, blocking: q.blocking === true && input.round <= 1, ...(photoIndex !== undefined ? { photoIndex } : {}) };
+    const question: ReadyQuestion = { id: `rq-${out.length + 1}`, itemId, text, choices, blocking: q.blocking === true && (input.round <= 1 || photoIndex !== undefined), ...(photoIndex !== undefined ? { photoIndex } : {}) };
     // "Send as it is" is allowed in a blocking question only about a photo (the model can be wrong about one).
     if (question.blocking && choices.some((c) => c.action.type === "keep") && !isPhotoQuestion(question)) continue;
     asked.add(key);

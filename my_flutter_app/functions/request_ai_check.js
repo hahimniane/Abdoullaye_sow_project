@@ -738,7 +738,11 @@ function validateQuestions(raw, input, {exclude = [], max = MAX_QUESTIONS,
     // "keep" only when it is about a photo (the model can be wrong there).
     const photoIndex = ready ? photoIndexOf(q.photoIndex, ready, itemId) :
       null;
-    const blocking = Boolean(ready) && ready.round < 2 && q.blocking === true;
+    // A photo question always offers "This photo is right", so it may block
+    // in every round (12/30: re-adding a photo made it round 2 and the block
+    // disappeared); other model questions block only in round 1.
+    const blocking = Boolean(ready) && q.blocking === true &&
+      (ready.round < 2 || photoIndex !== null);
     const choices = [];
     const labels = new Set();
     for (const c of Array.isArray(q.choices) ? q.choices.slice(0, 6) : []) {
@@ -755,6 +759,11 @@ function validateQuestions(raw, input, {exclude = [], max = MAX_QUESTIONS,
       }
       labels.add(label.toLowerCase());
       choices.push({label, action});
+    }
+    if (blocking && photoIndex !== null &&
+      !choices.some((c) => c.action.type === "keep") &&
+      choices.length < LIMIT.CHOICES) {
+      choices.push({label: PHOTO_RIGHT[input.lang], action: {type: "keep"}});
     }
     const fixes = choices.filter((c) => c.action.type !== "keep");
     if (fixes.length === 0) continue;

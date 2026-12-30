@@ -161,14 +161,17 @@ describe("the server's answer is checked again", () => {
     { label: "Change the photo", action: { type: "focus_field", field: "photo" } },
     { label: "This photo is right", action: { type: "keep" } },
   ], ...extra });
-  it("blocking in round 1, never a model question from round 2", () => {
+  it("blocking in round 1; from round 2 only a photo question still blocks", () => {
     const input = readyInput(lines, "sea", { photos: [{ itemId: "s1", data: "x" }] });
     const one = ready.readReadyAnswer({ questions: [q({ blocking: true, photoIndex: 0 })], checked: true }, input, CONTEXT);
     assert.deepEqual(one?.questions.map((x) => [x.blocking, x.photoIndex]), [[true, 0]]);
     assert.equal(one?.checked, true);
+    // Regression 12/30 (live): a photo added again after a language switch came in round 2 and stopped blocking.
     const two = ready.readReadyAnswer({ questions: [q({ blocking: true, photoIndex: 0 })] }, { ...input, round: 2 }, CONTEXT);
-    assert.deepEqual(two?.questions.map((x) => x.blocking), [false]);
+    assert.deepEqual(two?.questions.map((x) => x.blocking), [true]);
     assert.equal(two?.checked, false);
+    const notPhoto = { itemId: "s1", text: "What is inside?", blocking: true, choices: [{ label: "Add what is inside", action: { type: "focus_field", field: "contents" } }] };
+    assert.deepEqual(ready.readReadyAnswer({ questions: [notPhoto] }, { ...input, round: 2 }, CONTEXT)?.questions.map((x) => x.blocking), [false]);
   });
   it("a blocking question keeps 'This photo is right' only about a photo", () => {
     const input = readyInput(lines, "sea");

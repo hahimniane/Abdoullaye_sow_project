@@ -660,7 +660,7 @@ describe("ready: can a company price this? (§10, owner 12/30)", () => {
         assert.doesNotMatch(text, /shoes|base64|aifone/);
       });
 
-  it("from round 2 a model question never blocks", async () => {
+  it("from round 2 only a photo question still blocks", async () => {
     const {deps: d} = deps(() => reply([{...photoQ}, {itemId: "l2",
       text: "Which phone is it?", blocking: true, photoIndex: -1,
       choices: [{label: "Write it", action: {type: "focus_field", kind: "",
@@ -668,11 +668,24 @@ describe("ready: can a company price this? (§10, owner 12/30)", () => {
     const out = await check.runCheck(raw({round: 2, items: [shoesPhone,
       {id: "l2", kind: "package", inside: {picks: ["phone"],
         electronics: [{id: "phone", quantity: 1, paidCents: 30000}]}}]}), d);
+    // Regression 12/30 (live test): a photo added again after a language
+    // switch was checked in round 2 and its question stopped blocking. A photo
+    // question always offers "This photo is right", so it can block safely.
     assert.deepEqual(out.questions.map((q) => [q.itemId, q.blocking]),
-        [["l1", false], ["l2", false]]);
-    // Not blocking: the model's own "keep" label stays.
-    assert.equal(out.questions[0].choices[1].label, "Keep");
+        [["l1", true], ["l2", false]]);
+    assert.equal(out.questions[0].choices[1].label, "This photo is right");
   });
+
+  it("a blocking photo question always offers This photo is right",
+      async () => {
+        const onlyFix = {...photoQ, choices: [photoQ.choices[0]]};
+        const {deps: d} = deps(() => reply([onlyFix]));
+        const out = await check.runCheck(raw({round: 3}), d);
+        assert.equal(out.questions[0].blocking, true);
+        assert.deepEqual(out.questions[0].choices.map((c) =>
+          [c.label, c.action.type]), [["Add it", "focus_field"],
+          ["This photo is right", "keep"]]);
+      });
 
   it("keep stays in a blocking question only when it is about a photo",
       async () => {

@@ -318,7 +318,10 @@ stays exactly as it is today.
 - **Nobody is trapped.** Round 1 = the first check of a form. When the
   customer changes something because of a question, the client checks again
   (round 2, then round 3 at most). From round 2 only **rule** questions
-  (10.4) may block; model questions come back with `blocking: false`.
+  (10.4) and **photo** questions may block (a photo question always offers
+  "This photo is right", so it cannot trap anyone - owner-side fix 12/30
+  after a live test: a photo added again after a language switch came in
+  round 2); other model questions come back with `blocking: false`.
   After round 3 the client sends without checking.
 - AI down, over a limit, or no answer in time = the **rule** questions only
   (they still block), never an error the customer sees.
