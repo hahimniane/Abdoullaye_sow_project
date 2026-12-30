@@ -91,32 +91,48 @@ describe("TwiML", () => {
     assert.equal(calls.xmlEscape("a'b&"), "a&apos;b&amp;");
   });
 
-  it("the whisper plays the owner's clip for the country, else the plain one",
-      () => {
-        assert.equal(calls.buildWhisperTwiml("Guinea"),
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>" +
-            "<Play>https://laawoldigital.com/call-voice/guinea.mp3</Play>" +
-            "</Response>");
-        assert.match(calls.whisperClipUrl("Côte d’Ivoire"),
-            /ivory-coast\.mp3$/);
-        assert.match(calls.whisperClipUrl(" United States "),
-            /united-states\.mp3$/);
-        assert.match(calls.whisperClipUrl(""), /generic\.mp3$/);
-        assert.match(calls.whisperClipUrl("Atlantis <x>"), /generic\.mp3$/);
-        // Every clip named exists in public_site/call-voice/.
-        const fs = require("node:fs");
-        const path = require("node:path");
-        const dir = path.join(__dirname, "../../../public_site/call-voice");
-        for (const name of ["Guinea", "Senegal", "Sierra Leone",
-          "Ivory Coast", "Mali", "Gambia", "Liberia", "Ghana", "Nigeria",
-          "Cameroon", "Burkina Faso", "United States", "Canada", "France",
-          ""]) {
-          const file = calls.whisperClipUrl(name).split("/").pop();
-          assert.ok(fs.existsSync(path.join(dir, file)), file);
-        }
-        assert.match(calls.rejectTwiml(), /<Response><Reject\/><\/Response>$/);
-        assert.match(calls.hangupTwiml(), /<Response><Hangup\/><\/Response>$/);
-      });
+  it("the whisper greets the company, then names the country", () => {
+    assert.equal(calls.buildWhisperTwiml({businessName: "Nensona Auto Sales",
+      customerCountry: "Guinea"}),
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>" +
+        "<Play>https://laawoldigital.com/call-voice/biz-nensona.mp3</Play>" +
+        "<Play>https://laawoldigital.com/call-voice/from-guinea.mp3</Play>" +
+        "</Response>");
+    // No country clip: only the greeting.
+    assert.equal((calls.buildWhisperTwiml({businessName: "Keren",
+      customerCountry: "Atlantis <x>"}).match(/<Play>/g) || []).length, 1);
+    assert.match(calls.buildWhisperTwiml(), /biz-generic\.mp3/);
+    assert.match(calls.whisperBusinessClipUrl("", "landa_shipping"),
+        /biz-landa\.mp3$/);
+    assert.match(calls.whisperBusinessClipUrl("L&A Shipping"),
+        /biz-landa\.mp3$/);
+    assert.match(calls.whisperBusinessClipUrl("Keetah Wayz Logistics"),
+        /biz-keetah\.mp3$/);
+    assert.match(calls.whisperBusinessClipUrl("SANGOUYA LLC"),
+        /biz-sangouya\.mp3$/);
+    assert.match(calls.whisperBusinessClipUrl("Other Co"),
+        /biz-generic\.mp3$/);
+    assert.match(calls.whisperCountryClipUrl("Côte d’Ivoire"),
+        /from-ivory-coast\.mp3$/);
+    assert.match(calls.whisperCountryClipUrl(" United States "),
+        /from-united-states\.mp3$/);
+    assert.equal(calls.whisperCountryClipUrl(""), "");
+    // Every clip named exists in public_site/call-voice/.
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const dir = path.join(__dirname, "../../../public_site/call-voice");
+    const urls = ["Guinea", "Senegal", "Sierra Leone", "Ivory Coast", "Mali",
+      "Gambia", "Liberia", "Ghana", "Nigeria", "Cameroon", "Burkina Faso",
+      "United States", "Canada", "France"].map(calls.whisperCountryClipUrl)
+        .concat(["Nensona", "Keren", "Keetah", "Landa", "Sangouya", ""]
+            .map((name) => calls.whisperBusinessClipUrl(name)));
+    for (const url of urls) {
+      const file = url.split("/").pop();
+      assert.ok(file && fs.existsSync(path.join(dir, file)), url);
+    }
+    assert.match(calls.rejectTwiml(), /<Response><Reject\/><\/Response>$/);
+    assert.match(calls.hangupTwiml(), /<Response><Hangup\/><\/Response>$/);
+  });
 });
 
 describe("twilioSignatureValid", () => {

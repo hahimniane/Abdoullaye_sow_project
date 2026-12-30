@@ -320,13 +320,13 @@ describe("the Twilio webhooks", () => {
             voiceFields("no-such-call"))).body, /<Reject\/>/);
       });
 
-  it("whispers the customer's country", async () => {
+  it("whispers the company's name and the customer's country", async () => {
     const {callId} = await start();
     const res = await twilio("laawolCallWhisper", {CallSid: "CA2"},
         {query: `?callId=${callId}`});
     assert.equal(res.statusCode, 200);
-    assert.match(res.body,
-        /<Play>https:\/\/laawoldigital\.com\/call-voice\/guinea\.mp3</);
+    assert.match(res.body, /call-voice\/biz-[a-z]+\.mp3<\/Play>/);
+    assert.match(res.body, /call-voice\/from-guinea\.mp3<\/Play>/);
   });
 
   it("an answered call: the seconds, the minutes used, the staff told",
