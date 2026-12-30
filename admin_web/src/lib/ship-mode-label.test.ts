@@ -61,7 +61,8 @@ describe("where the label shows", () => {
     assert.match(panel, /function RequestTitle\([\s\S]{0,400}<span className="smode-row">\s*<ShipModeLabel row=\{row\} \/>\s*<span className="pkq-title">/);
   });
   it("tops the estimate, request and receive windows", () => {
-    assert.match(panel, /<ShipModeLabel row=\{row\} \/>\s*<h3>\{isAsk \? "Send your price" : "Estimate"\}<\/h3>/);
+    // docs/BUSINESS_REQUEST_SIMPLE.md: the price window says what it is now (send / sent / closed).
+    assert.match(panel, /<ShipModeLabel row=\{row\} \/>\s*<h3>\{closedView \? "Closed" : sentView \? "Your price" : "Send your price"\}<\/h3>/);
     assert.match(panel, /<ShipModeLabel row=\{row\} \/>\s*<h3>Request<\/h3>/);
     assert.match(panel, /<ShipModeLabel mode=\{shipMode\} \/>\s*<h3>\{kgCame/);
   });
