@@ -290,3 +290,139 @@ if that is ticked too, do not ask.
 - The check before Send (§8) never asks about a device again for the same
   line and words once the customer answered, or once `checked: true` said it
   is not electronic.
+
+## 10. "Can a company price this?" - every request, photos too (owner 2026-12-30)
+
+Owner, 12/30, after a review of the latest 30 requests (14 with photos, 7 of
+them wrong: a selfie, a shopping-app screenshot with only "1 box" typed, a
+dealer ad of a Corolla typed "Toyota Carina", a phone on a store display with
+no model, an iPhone "bought for $1", shoes in the photo but only phones
+typed; and Haja R-K7Z5J picked Guinea with a Sierra Leone receiver number):
+*"before they send every time the AI looks at what their request is, if they
+need to change let them change. We can't have people sending things that
+businesses can't price."*
+
+This section **overrides §1 "Never blocks"** and the §1 "never photos" rule
+when `platformConfig/requestAiCheck.ready === true` (`listPackageRequestOptions`
+answers `aiReady: true`). With `ready` missing or false everything above
+stays exactly as it is today.
+
+### 10.1 What changes
+
+- **Every request is checked**, with its photos. The question the model
+  answers: *could a shipping company give a price from this, and does the
+  photo show what was typed?*
+- **Up to 3 questions** (`MAX_QUESTIONS_READY = 3`).
+- A question can be **`blocking: true`**: no "Send anyway" while it is
+  unanswered. Every blocking question has at least one choice that fixes it.
+- **Nobody is trapped.** Round 1 = the first check of a form. When the
+  customer changes something because of a question, the client checks again
+  (round 2, then round 3 at most). From round 2 only **rule** questions
+  (10.4) may block; model questions come back with `blocking: false`.
+  After round 3 the client sends without checking.
+- AI down, over a limit, or no answer in time = the **rule** questions only
+  (they still block), never an error the customer sees.
+
+### 10.2 Input additions (`checkPackageRequestDraft`)
+
+```jsonc
+{
+  "round": 1,                        // 1..3
+  "photos": [                        // 0..4, only when aiReady
+    {"itemId": "line-1" | null,      // the line the photo belongs to
+     "data": "<base64 JPEG>"}        // the client shrinks first: longest side <= 768 px, JPEG quality ~0.7, <= 250 KB decoded; larger = dropped
+  ],
+  "receiver": {"dial": "232", "digits": 8}   // calling code + count of national digits of the receiver's number. NEVER the number itself.
+}
+```
+
+Still never names, numbers, addresses, emails or VINs. Photos go to the
+model (DeepSeek `deepseek-v4-flash`, which reads images; Claude if a real key
+is saved) and are **not stored** by the check (`aiCheckLog` keeps only
+`photoCount`).
+
+### 10.3 Output additions
+
+```jsonc
+{"questions": [{
+   "id": "...", "itemId": "...", "text": "...", "choices": [...],
+   "blocking": true,                 // default false
+   "photoIndex": 0                   // optional: index into input.photos - the client shows that photo small next to the question
+ }],
+ "source": "rules" | "ai" | "none",
+ "checked": true                     // false = the model was not asked (down / limit / timeout)
+}
+```
+
+New `focus_field` fields: `"photo"` (open that line's photo to change it),
+`"contents"` (what is inside / what it is), `"size"` (box size or weight),
+`"receiverPhone"`, plus the existing `description`, `model`, `paid`, `car`,
+`mode`. New action `{"type": "set_country", "country": "<destination id the
+form offers>"}`; the client moves the request to that country (and back to
+the country step if that country changes sea/air choices).
+
+`keep` in a blocking question is allowed **only** for a photo question (the
+model can be wrong about a photo): label "This photo is right" / "La photo
+est bonne". It sends the request as is, with `photoChecked: "customer_kept"`
+on the request so the business can see the customer confirmed it.
+
+### 10.4 Rule questions (no AI, both rounds, always blocking)
+
+1. **Receiver number vs country.** `receiver.dial` is a calling code that is
+   another destination the form offers (e.g. 232 while the country is
+   Guinea): "The receiver's number is from Sierra Leone. Is it going to
+   Sierra Leone?" choices `[Yes, Sierra Leone -> set_country]`
+   `[No, Guinea -> focus_field receiverPhone]`. A calling code that is not a
+   destination we serve (e.g. +1 for a US receiver of a to-Africa request) is
+   not asked.
+2. **Device price too low.** An electronics line with `paidCents < 2000`:
+   "Did you really pay $1 for this phone?" `[Change the price -> focus_field paid]`.
+3. **Nothing a company can price.** Air package with no inside picture and no
+   words; a sea "other" line with fewer than 3 letters; a box with no size.
+   `[Add it -> focus_field contents | size]`.
+
+Each client has its own copy of these three rules (same fixtures) so they
+still work when the call fails.
+
+### 10.5 Model questions (round 1 blocking)
+
+The model may ask about, and only about:
+- a photo that does not show the items (a person, a selfie, a screen, a
+  shopping-app or web screenshot, an ad, a blank or dark photo) ->
+  `[Change the photo -> focus_field photo] [This photo is right -> keep]`;
+- a photo that shows something that is **not** on the list (shoes when only
+  phones are typed) -> `[Add it -> focus_field contents] [This photo is right -> keep]`;
+- a car whose photo or details do not agree (photo is a Corolla, typed
+  "Carina"; a year that model never had) -> `[Fix the car -> focus_field car] [This photo is right -> keep]`;
+- a line a company could not price (only "1 box", "stuff", "pick up") ->
+  `[Add what is inside -> focus_field contents]` - blocking, no keep;
+- a phone/laptop/tablet with no model -> `focus_field model` (as today);
+- sea vs air clearly wrong (as today, `focus_field mode`).
+
+Questions are short (<= 140 chars), plain words for people who do not read
+well, in the request language, with no prices and no departure days (the
+existing `BANNED` filter). The server drops anything else.
+
+### 10.6 Client behaviour
+
+- The check starts when the last look opens (photos shrunk in the background)
+  and Send waits for it with a picture + "Checking your request..." /
+  "Nous vérifions votre demande..." for at most **12 s** from the tap.
+  Longer or a failure = only that client's rule questions (10.4); none = send.
+- Questions show above Send as today, with the photo thumbnail when
+  `photoIndex` is set. Blocking questions are marked with a small red bar and
+  the title "Fix this to send" / "Corrigez ceci pour envoyer"; while any
+  blocking question is unanswered, "Send anyway" is hidden and Send is
+  disabled. Non-blocking ones keep "Send anyway".
+- A `focus_field` answer takes the customer to that step and field; when they
+  come back to the last look the client runs the next round.
+- Everything in English and French.
+
+### 10.7 Limits, cost, log
+
+- Limits stay §7 (draft limit counts rounds). About 0.1 US cent per check
+  with photos on DeepSeek.
+- `aiCheckLog` adds `round`, `photoCount`, `blocking` (count),
+  `ready: true`.
+- Switch: `node tools-owner/ai-check.mjs ready|on|words|off` (`ready` =
+  `{enabled: true, ai: true, ready: true}`).
