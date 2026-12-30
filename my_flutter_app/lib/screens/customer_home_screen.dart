@@ -561,6 +561,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       uid: inviteUid,
       eligible: inviteEligible,
       hold: phoneOnly,
+      // A flow open in a tab (Send a package, a sign-in) is never swapped
+      // away by an account found mid-way (owner report 12/30).
+      busy: () => _navKeys.any((key) => key.currentState?.canPop() ?? false),
       child: PendingInvitationsHost(
         uid: inviteUid,
         eligible: inviteEligible,

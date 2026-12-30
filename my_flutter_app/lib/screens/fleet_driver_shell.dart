@@ -271,6 +271,7 @@ class FleetDriverHost extends StatefulWidget {
     required this.eligible,
     required this.child,
     this.hold = false,
+    this.busy,
     this.controller,
     this.openLink = _launchOutside,
     this.settings,
@@ -284,9 +285,17 @@ class FleetDriverHost extends StatefulWidget {
   /// Signed in for real, profile loaded, and no business or platform access.
   final bool eligible;
 
-  /// Wait for the first answer before showing anything.
+  /// Wait for the first answer before showing anything. Only before the
+  /// regular home has shown for somebody else: a sign-in in the middle of
+  /// the app (a guest who filled in Send a package, owner report 12/30)
+  /// never has the screens under it taken away and built again.
   final bool hold;
   final Widget child;
+
+  /// Something is open over the regular home (a form, a sign-in): a driver
+  /// account found after a sign-in in the middle of the app waits for it to
+  /// close before the driver's own screens replace it. Null: never busy.
+  final bool Function()? busy;
 
   /// Tests hand in a ready controller (then it is theirs to dispose).
   final FleetDriverController? controller;
@@ -304,6 +313,15 @@ class _FleetDriverHostState extends State<FleetDriverHost>
   late final FleetDriverController _controller =
       widget.controller ?? FleetDriverController();
   DateTime _lastRefresh = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// The regular home is on screen (the last build returned [child]).
+  bool _childShowing = false;
+
+  /// The account changed while the regular home was on screen (a sign-in in
+  /// the middle of the app): whatever is open there is kept - no spinner in
+  /// its place, and no driver screens while something is open over it.
+  bool _keepOpen = false;
+  Timer? _recheck;
 
   @override
   void initState() {
@@ -323,6 +341,9 @@ class _FleetDriverHostState extends State<FleetDriverHost>
   @override
   void didUpdateWidget(FleetDriverHost oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // The same person whose profile was still loading is not a new one: a
+    // cold start still waits for the driver answer.
+    if (widget.uid != oldWidget.uid && _childShowing) _keepOpen = true;
     if (widget.uid != oldWidget.uid || widget.eligible != oldWidget.eligible) {
       _sync();
     }
@@ -345,6 +366,7 @@ class _FleetDriverHostState extends State<FleetDriverHost>
 
   @override
   void dispose() {
+    _recheck?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     fleetDriverNews.removeListener(_onNews);
     if (widget.controller == null) _controller.dispose();
@@ -356,7 +378,19 @@ class _FleetDriverHostState extends State<FleetDriverHost>
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
-        if (widget.eligible && _controller.home.lockedFleet != null) {
+        final driver = widget.eligible && _controller.home.lockedFleet != null;
+        final waitForClose =
+            driver && _keepOpen && (widget.busy?.call() ?? false);
+        // Looked at again shortly: the driver screens come once it closes.
+        if (waitForClose) {
+          _recheck ??= Timer(const Duration(seconds: 1), () {
+            _recheck = null;
+            if (mounted) setState(() {});
+          });
+        }
+        if (driver && !waitForClose) {
+          _childShowing = false;
+          _keepOpen = false;
           return FleetDriverShell(
             controller: _controller,
             openLink: widget.openLink,
@@ -365,7 +399,11 @@ class _FleetDriverHostState extends State<FleetDriverHost>
             proofPicker: widget.proofPicker,
           );
         }
-        if (widget.eligible && widget.hold && !_controller.settled) {
+        if (widget.eligible &&
+            widget.hold &&
+            !_keepOpen &&
+            !_controller.settled) {
+          _childShowing = false;
           return const Scaffold(
             backgroundColor: AppColors.cream,
             body: Center(
@@ -373,6 +411,7 @@ class _FleetDriverHostState extends State<FleetDriverHost>
             ),
           );
         }
+        _childShowing = true;
         return FleetDriverScope(controller: _controller, child: widget.child);
       },
     );

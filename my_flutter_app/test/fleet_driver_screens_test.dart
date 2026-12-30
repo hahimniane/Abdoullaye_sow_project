@@ -733,4 +733,91 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  group('a sign-in in the middle of the app (owner report 12/30)', () {
+    // The customer home's tab: its own navigator with Send a package open
+    // over the hub, where the guest has typed.
+    final tabKey = GlobalKey<NavigatorState>();
+
+    Widget host(_Rig rig, {required String? uid, required bool eligible}) =>
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: FleetDriverHost(
+            uid: uid,
+            eligible: eligible,
+            hold: true,
+            busy: () => tabKey.currentState?.canPop() ?? false,
+            controller: rig.controller,
+            settings: (_) => const Center(child: Text('SETTINGS TAB')),
+            child: Navigator(
+              key: tabKey,
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: Text('SHIP HUB')),
+              ),
+            ),
+          ),
+        );
+
+    Future<void> openForm(WidgetTester tester) async {
+      tabKey.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(
+            body: TextField(key: Key('typed-field')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('typed-field')), 'Fatou');
+      await tester.pump();
+    }
+
+    testWidgets('a guest who signs in with a phone keeps the open form and '
+        'what they typed: no spinner in its place', (tester) async {
+      final gate = Completer<Map<String, dynamic>>();
+      final rig = _rig(() => gate.future);
+      await tester.pumpWidget(host(rig, uid: 'guest1', eligible: false));
+      await openForm(tester);
+
+      await tester.pumpWidget(host(rig, uid: 'u1', eligible: true));
+      await tester.pump();
+      expect(find.byKey(const Key('fleet-driver-hold')), findsNothing);
+      expect(find.text('Fatou'), findsOneWidget);
+
+      gate.complete(notADriverAnswer());
+      await tester.pumpAndSettle();
+      expect(find.text('Fatou'), findsOneWidget);
+      expect(find.byKey(const Key('fleet-driver-shell')), findsNothing);
+    });
+
+    testWidgets('a driver found that way gets their screens only once the '
+        'open form is closed', (tester) async {
+      final rig = _rig(driverHomeAnswer());
+      await tester.pumpWidget(host(rig, uid: 'guest1', eligible: false));
+      await openForm(tester);
+
+      await tester.pumpWidget(host(rig, uid: 'u1', eligible: true));
+      await tester.pumpAndSettle();
+      expect(find.text('Fatou'), findsOneWidget);
+      expect(find.byKey(const Key('fleet-driver-shell')), findsNothing);
+
+      tabKey.currentState!.pop();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('fleet-driver-shell')), findsOneWidget);
+    });
+
+    testWidgets('a cold start whose profile is still loading still waits '
+        'behind the spinner', (tester) async {
+      final gate = Completer<Map<String, dynamic>>();
+      final rig = _rig(() => gate.future);
+      await tester.pumpWidget(host(rig, uid: 'u1', eligible: false));
+      await tester.pumpWidget(host(rig, uid: 'u1', eligible: true));
+      await tester.pump();
+      expect(find.byKey(const Key('fleet-driver-hold')), findsOneWidget);
+      gate.complete(driverHomeAnswer());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('fleet-driver-shell')), findsOneWidget);
+    });
+  });
 }

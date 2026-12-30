@@ -313,6 +313,82 @@ void main() {
       );
     });
 
+    testWidgets('a guest who signs in keeps what they typed: the form stays '
+        'and its draft becomes the account\'s (owner report 12/30)', (
+      tester,
+    ) async {
+      final storage = _Memory();
+      final now = DateTime.utc(2026, 10, 22, 16);
+      final store = RequestDraftStore(storage: storage, clock: () => now);
+      await store.save(
+        'guest.all',
+        const RequestFormDraft(
+          countryId: 'guinea',
+          mode: 'sea',
+          barrels: 2,
+          senderName: 'Kept Name',
+        ),
+      );
+      final fake = FakePackageRequests()
+        ..options = RequestOptions.fromResponse({
+          'options': [_option('b1', 'Dala Shipping')],
+        });
+      Widget form(RequestCustomer? customer) => MaterialApp(
+        theme: AppTheme.light,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: PackageRequestFormScreen(
+          service: fake,
+          customer: customer,
+          clock: () => now,
+          photoPicker: (_) async => null,
+          addressSuggestions: (_) async => const [],
+          draftStore: store,
+        ),
+      );
+      tester.view.physicalSize = const Size(430, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      // A guest's answers, on screen.
+      await tester.pumpWidget(form(null));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('request-draft-continue')));
+      await tester.pumpAndSettle();
+      Finder twoBarrels() => find.descendant(
+        of: find.byKey(const Key('request-barrels')),
+        matching: find.text('2'),
+      );
+      expect(twoBarrels(), findsOneWidget);
+
+      // Signed in with a phone: same form, same answers.
+      await tester.pumpWidget(form(_customer));
+      await tester.pumpAndSettle();
+      expect(twoBarrels(), findsOneWidget);
+      expect(find.text('Continue where you left off?'), findsNothing);
+      expect((await store.load('u1.all'))?.barrels, 2);
+      expect(await store.load('guest.all'), isNull);
+    });
+
+    testWidgets('a guest draft left behind is offered to the account that '
+        'signs in on this phone', (tester) async {
+      final storage = _Memory();
+      final now = DateTime.utc(2026, 10, 22, 16);
+      final store = RequestDraftStore(storage: storage, clock: () => now);
+      await store.save(
+        'guest.all',
+        const RequestFormDraft(countryId: 'guinea', mode: 'sea', barrels: 3),
+      );
+      final fake = FakePackageRequests()
+        ..options = RequestOptions.fromResponse({
+          'options': [_option('b1', 'Dala Shipping')],
+        });
+      await _form(tester, fake, store: store);
+      expect(find.text('Continue where you left off?'), findsOneWidget);
+      expect((await store.load('u1.all'))?.barrels, 3);
+      expect(await store.load('guest.all'), isNull);
+    });
+
     testWidgets('Start over forgets the draft', (tester) async {
       final storage = _Memory();
       final now = DateTime.utc(2026, 10, 22, 16);
