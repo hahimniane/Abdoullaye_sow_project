@@ -25,7 +25,8 @@
 
 const crypto = require("node:crypto");
 const {todayKey} = require("./arrive_by");
-const {businessPhoneE164, signedInAccount} = require("./business_phone");
+const {businessPhoneE164, phoneForCountry, requestCountryOf,
+  signedInAccount} = require("./business_phone");
 const {isAnonymousCaller} = require("./guest_contact");
 const {strictE164} = require("./phone_e164");
 const {ALL_COUNTRIES} = require("./country_catalog");
@@ -418,6 +419,38 @@ function customerCountryOf(ask, profile) {
 }
 
 /**
+ * The country whose company number a call rings (docs/LAAWOL_CALLS.md "One
+ * number per country"): the caller's own ask's country, else the
+ * `countryId` the screen sends (a call before any request), else none (the
+ * company's main phone).
+ *
+ * @param {?object} ask The caller's own ask (or null).
+ * @param {?object} data The callable data.
+ * @return {?object} {id, name}, or null.
+ */
+function callCountryOf(ask, data) {
+  if (ask) {
+    const country = requestCountryOf(ask);
+    if (country.id || country.name) return country;
+  }
+  const id = text(data?.countryId, 80);
+  return id ? {id, name: ""} : null;
+}
+
+/**
+ * The +E.164 number a call to a company rings for a customer of one
+ * country: phoneForCountry (business_phone.js), else "".
+ *
+ * @param {?object} business businesses/{id} (approved).
+ * @param {?object} country callCountryOf.
+ * @return {string} +E.164, or "".
+ */
+function businessRingTo(business, country) {
+  return business ? businessPhoneE164(phoneForCountry(business, country)) :
+    "";
+}
+
+/**
  * @param {?object} profile users/{uid}.
  * @param {?object} auth The callable's auth.
  * @return {string} The customer's name, or "".
@@ -632,7 +665,8 @@ function createLaawolCallsHandlers(deps) {
   };
 
   /**
-   * startLaawolCall({businessId, askToken?, source}).
+   * startLaawolCall({businessId, askToken?, countryId?, source}): countryId
+   * (optional) picks the number of that country when there is no ask.
    *
    * @param {object} request The callable request.
    * @return {Promise<object>} {callId, token, identity, maxSeconds}.
@@ -656,11 +690,11 @@ function createLaawolCallsHandlers(deps) {
     const businessSnap = businessId ?
       await db().collection("businesses").doc(businessId).get() : null;
     const business = businessSnap?.exists ? businessSnap.data() || {} : null;
-    const realE164 = business && String(business.status) === "approved" ?
-      businessPhoneE164(business.phone) : "";
-    const test = tester && Boolean(settings.testRingTo) && Boolean(realE164);
-    const businessE164 = test ? settings.testRingTo : realE164;
-    if (!businessE164) {
+    const approved = business && String(business.status) === "approved";
+    // A company with no number at all is refused before anything is read.
+    const numbers = approved ? [business.phone,
+      ...Object.values(business.countryPhones || {})] : [];
+    if (!numbers.some((number) => businessPhoneE164(number))) {
       throw refuse("not-found", "business_not_found",
           "This company cannot take calls.");
     }
@@ -672,6 +706,15 @@ function createLaawolCallsHandlers(deps) {
       deps.callerVerifiedPhone(request).catch(() => ""),
       data.askToken ? ownAskByToken(data.askToken, uid) : null,
     ]);
+    // The number for the customer's country (Keren: Guinea and Côte
+    // d'Ivoire each have their own), else the company's main phone.
+    const realE164 = businessRingTo(business, callCountryOf(ask, data));
+    const test = tester && Boolean(settings.testRingTo) && Boolean(realE164);
+    const businessE164 = test ? settings.testRingTo : realE164;
+    if (!businessE164) {
+      throw refuse("not-found", "business_not_found",
+          "This company cannot take calls.");
+    }
     const secondsLeft = secondsLeftToday(usageSnap.data()?.secondsUsed,
         settings.dailyMinutesPerCustomer);
     if (minutesLeftToday(usageSnap.data()?.secondsUsed,
@@ -1098,6 +1141,8 @@ module.exports = {
   callOutcome,
   callPushWords,
   callsSwitchOf,
+  businessRingTo,
+  callCountryOf,
   countryNameOfCode,
   customerCountryOf,
   customerNameOf,

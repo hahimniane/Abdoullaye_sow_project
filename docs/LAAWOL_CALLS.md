@@ -64,14 +64,18 @@ These are not created yet; the owner must say yes first. New functions that need
 
 ### Callables (v2 onCall, region as the rest)
 
-#### `startLaawolCall({businessId, askToken?, source})`
+#### `startLaawolCall({businessId, askToken?, countryId?, source})`
 
 `source` is one of `"compare" | "offer" | "chosen" | "company"`.
+`countryId` (optional, a destination id such as `"guinea"` or
+`"c-te-d-ivoire"`) picks the company's number for that country when the
+call has no ask; see "One number per country" below.
 
 Refused in these cases:
 - `unauthenticated` for no auth or an anonymous caller (`isAnonymousCaller`).
 - `failed-precondition` `calls_off` when the switch is off.
-- `not-found` when the business is not found or has no E.164 phone.
+- `not-found` when the business is not found or has no E.164 phone (neither
+  `phone` nor any `countryPhones` entry).
 - `resource-exhausted` `minutes_used` when the daily cap is reached.
 
 When it succeeds, it:
@@ -271,3 +275,27 @@ When it is true:
 - Staff check = `requireBusinessPermission(uid, businessId, "containers")`, the same as request actions. Push data: `{type:"laawol_call", event:"answered"|"missed"|"voice", businessId, callId}`.
 - Twilio (created 12/30 with the owner's yes): API key "Laawol calls (voice tokens)", TwiML App "Laawol calls" → `https://us-central1-laawol-a855a.cloudfunctions.net/laawolCallTwiml`, caller ID = the toll-free number in `TWILIO_FROM_NUMBER`.
 - **Test mode** (owner 12/30 "Lets test the call first"): `platformConfig/calls {enabled:false, testUids:[uid...], testRingTo:"+1..."}`. Only those accounts see Call free (`callsEnabled`); their calls ring `testRingTo` instead of the company, are saved with `test: true`, push no one and never show in the company's Calls list.
+
+## One number per country (owner 12/30/2026)
+
+Keren Auto Sales answers Guinea customers on Abdoulaye Sow's phone and Côte
+d'Ivoire customers on Yao's. A company may carry `countryPhones` (see
+docs/BUSINESS_NUMBERS.md "One number per country"); the number a call rings
+(`businessPhoneE164` on the call record, what `laawolCallTwiml` dials) is:
+
+1. the caller's own ask (`askToken`): its destination country
+   (`destinationCountryId`/`Name`; the origin on a Guinea -> USA ask);
+2. else the `countryId` the screen sends (a call before any request);
+3. else none: the company's main `phone`.
+
+`phoneForCountry` picks the entry for that country, else `phone`. Pure
+helpers `callCountryOf(ask, data)` and `businessRingTo(business, country)`
+in `laawol_calls.js`, unit-tested in `test/laawol-calls.test.js`. Test mode
+still rings `testRingTo`. The call screen shows no number, so nothing else
+changes there.
+
+Clients today send no `countryId`, so a call from the compare step or a
+company's own page (no ask yet) rings the main phone even when the row it
+came from shows the country's number; sending the row's `country.id` (the
+origin on Guinea -> USA rows) as `countryId` closes that, website and app
+together.

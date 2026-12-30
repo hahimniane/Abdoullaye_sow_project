@@ -10,6 +10,7 @@
 
 const {STATUS, strictE164, toE164} = require("./phone_e164");
 const {isAnonymousCaller} = require("./guest_contact");
+const {ALL_COUNTRIES} = require("./country_catalog");
 
 // What people type around a number: spaces, dashes, dots and brackets.
 const FORMATTING = /[\s().\-\u00a0]/g;
@@ -74,8 +75,106 @@ function optionRowsWithPhones(rows, signedIn) {
   });
 }
 
+/**
+ * A country id or name as one key: lower case, no accents, words joined by
+ * "-" ("Côte d'Ivoire" -> "cote-d-ivoire").
+ *
+ * @param {*} raw An id, a name or an ISO code.
+ * @return {string} The key, or "".
+ */
+function countryKey(raw) {
+  return String(raw ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+// Other ways the same countries are written (French names, the old slug).
+const COUNTRY_ALIASES = Object.freeze({
+  "ivory-coast": "CI", "cote-divoire": "CI", "guinee": "GN",
+  "guinee-conakry": "GN", "guinea-conakry": "GN",
+  "usa": "US", "etats-unis": "US",
+});
+
+// Every catalog country by its id and by its name (country_catalog.js), so
+// "guinea", "Guinea" and "gn" are one country, and "c-te-d-ivoire" (the
+// stored id), "Côte d'Ivoire" and "ci" another. Exact keys only: "Equatorial
+// Guinea" and "Guinea-Bissau" are not Guinea.
+const ISO_BY_KEY = (() => {
+  const map = new Map(Object.entries(COUNTRY_ALIASES));
+  ALL_COUNTRIES.forEach((country) => {
+    map.set(countryKey(country.id), country.code);
+    map.set(countryKey(country.name), country.code);
+  });
+  return map;
+})();
+const ISO_CODES = new Set(ALL_COUNTRIES.map((country) => country.code));
+
+/**
+ * @param {*} country A destination as stored ({id, name, code}) or one
+ *   id / name / ISO code.
+ * @return {string} Its ISO alpha-2 code, or "" when it is not a country.
+ */
+function countryIso(country) {
+  const value = country && typeof country === "object" ? country :
+    {id: country};
+  for (const raw of [value.code, value.id, value.name]) {
+    const key = countryKey(raw);
+    if (!key) continue;
+    if (/^[a-z]{2}$/.test(key) && ISO_CODES.has(key.toUpperCase())) {
+      return key.toUpperCase();
+    }
+    const iso = ISO_BY_KEY.get(key);
+    if (iso) return iso;
+  }
+  return "";
+}
+
+/**
+ * The number a customer of one country gets for a company
+ * (docs/BUSINESS_NUMBERS.md "One number per country"): the business's
+ * `countryPhones` entry for that country when it is a usable number, else
+ * the business's `phone`. Keys of `countryPhones` may be ids, names or ISO
+ * codes ("guinea", "gn", "c-te-d-ivoire", "ci").
+ *
+ * @param {object} business businesses/{id}.
+ * @param {*} country The customer's country (see countryIso), or nothing.
+ * @return {string} The number as saved, or "".
+ */
+function phoneForCountry(business, country) {
+  const fallback = String(business?.phone ?? "").trim();
+  const map = business?.countryPhones;
+  const iso = countryIso(country);
+  if (!iso || !map || typeof map !== "object" || Array.isArray(map)) {
+    return fallback;
+  }
+  for (const [key, value] of Object.entries(map)) {
+    if (countryIso(key) === iso && businessPhoneE164(value)) {
+      return String(value).trim();
+    }
+  }
+  return fallback;
+}
+
+/**
+ * The country whose number a request's customer gets: where it goes, or,
+ * on the Guinea -> USA route, where it comes from (the customer is there).
+ *
+ * @param {object} request A stored request or ask.
+ * @return {{id: string, name: string}} The country (may be empty).
+ */
+function requestCountryOf(request) {
+  const toUs = String(request?.direction || "") === "to_us";
+  return toUs ?
+    {id: String(request?.originCountryId || ""),
+      name: String(request?.originCountryName || "")} :
+    {id: String(request?.destinationCountryId || ""),
+      name: String(request?.destinationCountryName || "")};
+}
+
 module.exports = {
   businessPhoneE164,
+  countryIso,
+  phoneForCountry,
+  requestCountryOf,
   optionRowsWithPhones,
   ownsAsk,
   signedInAccount,

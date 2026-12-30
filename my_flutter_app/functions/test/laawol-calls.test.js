@@ -374,3 +374,37 @@ describe("wiring", () => {
     assert.match(source, /page\.ask\?\.phonesForAccount === true/);
   });
 });
+
+// One number per country (docs/LAAWOL_CALLS.md): a call rings the number
+// for the customer's country.
+describe("which number a call rings", () => {
+  const KEREN = {status: "approved", phone: "(914) 598-9154",
+    countryPhones: {"guinea": "+13475628973", "c-te-d-ivoire": "+19293711987"}};
+
+  it("the ask's country first, then the countryId sent, then none", () => {
+    assert.deepEqual(calls.callCountryOf({destinationCountryId: "guinea",
+      destinationCountryName: "Guinea"}, {countryId: "c-te-d-ivoire"}),
+    {id: "guinea", name: "Guinea"});
+    assert.deepEqual(calls.callCountryOf({direction: "to_us",
+      originCountryId: "guinea", destinationCountryId: "united-states"}, {}),
+    {id: "guinea", name: ""});
+    assert.deepEqual(calls.callCountryOf(null, {countryId: "c-te-d-ivoire"}),
+        {id: "c-te-d-ivoire", name: ""});
+    assert.deepEqual(calls.callCountryOf({}, {countryId: "gn"}),
+        {id: "gn", name: ""}, "an ask with no country");
+    assert.equal(calls.callCountryOf(null, {}), null);
+    assert.equal(calls.callCountryOf(null, null), null);
+  });
+
+  it("rings the country's number, else the main phone, as +E.164", () => {
+    const ring = (ask, data) => calls.businessRingTo(KEREN,
+        calls.callCountryOf(ask, data));
+    assert.equal(ring({destinationCountryName: "Guinea"}, {}), "+13475628973");
+    assert.equal(ring(null, {countryId: "c-te-d-ivoire"}), "+19293711987");
+    assert.equal(ring(null, {countryId: "ci"}), "+19293711987");
+    assert.equal(ring(null, {countryId: "senegal"}), "+19145989154");
+    assert.equal(ring(null, {}), "+19145989154");
+    assert.equal(calls.businessRingTo(null, null), "");
+    assert.equal(calls.businessRingTo({phone: ""}, null), "");
+  });
+});

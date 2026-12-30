@@ -81,3 +81,43 @@ Server: helper cases; prices page owner vs guest vs anonymous vs other account;
 options rows stripped for guests. Web: pure link/format helpers + French.
 App: widget tests for compare card, offer card (owner and guest) and chosen
 view, EN + FR.
+
+## One number per country (owner 12/30/2026)
+
+"The phone number for Guinea is going to be different for the phone number
+that goes to Ivory Coast": Keren Auto Sales customers sending to Guinea get
+Abdoulaye Sow's number, those sending to Côte d'Ivoire Yao's.
+
+Business field (optional, written by the owner tool
+`tools-owner/set-country-phones.mjs`; no console screen yet):
+
+```
+businesses/{id}.countryPhones: {"<destination id>": "+E164", ...}
+```
+
+Keys are matched as countries, not as text: the destination id as stored
+(`"guinea"`, `"c-te-d-ivoire"`), its name (`"Guinea"`, `"Côte d'Ivoire"`,
+`"Ivory Coast"`, `"Guinée"`) or ISO code (`"gn"`, `"ci"`) are one country
+(`countryIso` in `business_phone.js`, built on `country_catalog.js`; exact
+keys only, so Equatorial Guinea and Guinea-Bissau are not Guinea).
+
+`phoneForCountry(business, country)` (pure, `business_phone.js`) = the
+`countryPhones` entry for that country when it is a usable number, else
+`phone`. `requestCountryOf(request)` = the request's or ask's destination, or
+its origin on the Guinea -> USA route (the customer is there).
+
+Where a customer sees or calls the company, the number is the country's:
+- compare rows (`listPackageRequestOptions`, incl. Guinea -> USA rows by
+  origin) and the older `listActiveBarrelDestinationOptions` /
+  `listTransportBusinessOptions` rows: `businessPhone` by the row's
+  `country`;
+- prices page (`getPackageRequestByToken`): every price card's phone and the
+  chosen card's `businessPhone` by the ask's destination;
+- single-request page (`publicRequestView`): `business.phone` by the
+  request's country;
+- Call free: see docs/LAAWOL_CALLS.md "One number per country".
+
+Not changed: a company's own-link header `business.phone` (no country chosen
+yet), staff screens, receipts, labels, invoices, business cards and the
+`businessPhone` snapshots on destination and record documents. Who sees a
+number (signed-in rule above, hidden names) is unchanged.

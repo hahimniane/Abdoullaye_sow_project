@@ -30,6 +30,7 @@
 const packageRequests = require("./package_requests");
 const packageAsks = require("./package_asks");
 const priceList = require("./package_price_list");
+const {phoneForCountry} = require("./business_phone");
 
 const DIRECTION = Object.freeze({FROM_US: "from_us", TO_US: "to_us"});
 
@@ -337,7 +338,10 @@ function routeOption({businessId, business, originId, planned = [],
     direction: DIRECTION.TO_US,
     businessId,
     businessName: text(business.name, 120) || businessId,
-    businessPhone: text(business.phone, 40),
+    // The customer is in the origin country: its number
+    // (docs/BUSINESS_NUMBERS.md "One number per country").
+    businessPhone: text(phoneForCountry(business, {id: origin.id,
+      name: origin.en, code: origin.code}), 40),
     profileImageUrl: text(business.profileImageUrl, 1000),
     slug: text(business.requestSlug, 40),
     origin: {id: origin.id, name: origin.en, nameFr: origin.fr,

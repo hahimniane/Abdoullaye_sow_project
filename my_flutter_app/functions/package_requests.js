@@ -16,6 +16,7 @@
 
 const {isInternationalPhone} = require("./container_manifest");
 const {destinationIso, withMissingCode} = require("./phone_missing_code");
+const {phoneForCountry, requestCountryOf} = require("./business_phone");
 const priceList = require("./package_price_list");
 const packageInside = require("./package_inside");
 const priceMode = require("./package_price_mode");
@@ -738,7 +739,9 @@ function requestOption({businessId, business, destinationId, destination,
   const option = {
     businessId,
     businessName: text(business.name, 120) || businessId,
-    businessPhone: text(business.phone, 40),
+    // The number for this country (docs/BUSINESS_NUMBERS.md).
+    businessPhone: text(phoneForCountry(business, {id: destinationId,
+      name: destination?.name, code: destination?.code}), 40),
     profileImageUrl: text(business.profileImageUrl, 1000),
     slug: text(business.requestSlug, 40),
     country: {id: destinationId,
@@ -791,7 +794,9 @@ function carsOnlyOption({businessId, business, destinationId, destination,
   return {
     businessId,
     businessName: text(business.name, 120) || businessId,
-    businessPhone: text(business.phone, 40),
+    // The number for this country (docs/BUSINESS_NUMBERS.md).
+    businessPhone: text(phoneForCountry(business, {id: destinationId,
+      name: destination?.name, code: destination?.code}), 40),
     profileImageUrl: text(business.profileImageUrl, 1000),
     // The form link name, when the business has one; never made up here (a
     // read must not write): without one the request is reached by its token.
@@ -3507,7 +3512,9 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       anonymous: true} : {
         id: text(request.businessId, 128),
         name: text(business.name || request.businessName, 120),
-        phone: text(business.phone, 40),
+        // The number for the request's country (docs/BUSINESS_NUMBERS.md).
+        phone: text(phoneForCountry(business, requestCountryOf(request)),
+            40),
       },
     destination: {id: text(request.destinationCountryId, 60),
       name: text(request.destinationCountryName, 120)},

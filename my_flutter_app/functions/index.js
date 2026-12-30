@@ -4157,7 +4157,10 @@ exports.listActiveBarrelDestinationOptions = onCall(
             id: `${businessDoc.id}_${destinationDoc.id}`,
             businessId: businessDoc.id,
             businessName: business.name || businessDoc.id,
-            businessPhone: business.phone || "",
+            // The number for this country (docs/BUSINESS_NUMBERS.md).
+            businessPhone: businessPhones.phoneForCountry(business, {
+              id: destinationDoc.id, name: country.name, code: country.code,
+            }),
             businessEmail: business.email || "",
             businessWebsite: business.website || "",
             businessProfileImageUrl: business.profileImageUrl || "",
@@ -4290,7 +4293,10 @@ exports.listTransportBusinessOptions = onCall(
             id: `${businessDoc.id}_${destinationDoc.id}`,
             businessId: businessDoc.id,
             businessName: business.name || businessDoc.id,
-            businessPhone: business.phone || "",
+            // The number for this country (docs/BUSINESS_NUMBERS.md).
+            businessPhone: businessPhones.phoneForCountry(business, {
+              id: destinationDoc.id, name: country.name, code: country.code,
+            }),
             businessEmail: business.email || "",
             businessWebsite: business.website || "",
             businessProfileImageUrl: business.profileImageUrl || "",
@@ -54097,7 +54103,10 @@ async function packageAskPage(db, askDoc, nowMs, {partialAware = false,
     const businessDoc = await db.collection("businesses")
         .doc(String(child.businessId)).get();
     const business = businessDoc.data() || {};
-    phones[child.businessId] = String(business.phone || "");
+    // The number for the ask's country (docs/BUSINESS_NUMBERS.md "One
+    // number per country"): the price cards and the chosen card.
+    phones[child.businessId] = businessPhones.phoneForCountry(business,
+        businessPhones.requestCountryOf(ask));
     const option = await loadPackageRequestOption(db, child.businessId,
         business, ask.destinationCountryId);
     options[child.businessId] = {
