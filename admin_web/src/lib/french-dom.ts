@@ -1067,7 +1067,23 @@ const TO_US_TRANSLATIONS: Record<string, string> = {
   "Office hours": "Horaires du bureau",
 };
 
+// The simple business request screen (docs/BUSINESS_REQUEST_SIMPLE.md). Text and attributes.
+const SIMPLE_REQUEST_TRANSLATIONS: Record<string, string> = {
+  "What they send": "Ce qu’ils envoient",
+  "Ask about it": "Poser une question",
+  "We can't take it": "Impossible de le prendre",
+  "Price separately": "Prix séparés",
+  "More options": "Plus d’options",
+  "An item is free": "Un article est offert",
+  "Show my normal price": "Montrer mon prix normal",
+  "Customer weighed it": "Pesé par le client",
+  "See all photos": "Voir toutes les photos",
+  "Where this price stands": "Où en est ce prix",
+  "Priced by weight": "Prix selon le poids",
+};
+
 export const TEXT_TRANSLATIONS: Record<string, string> = {
+  ...SIMPLE_REQUEST_TRANSLATIONS,
   ...ADDRESS_ENTRY_TRANSLATIONS,
   ...TO_US_TRANSLATIONS,
   // Laawol points (customer/points-panel.tsx).
@@ -8181,6 +8197,7 @@ Object.assign(TEXT_TRANSLATIONS, {
 });
 
 export const ATTRIBUTE_TRANSLATIONS: Record<string, string> = {
+  ...SIMPLE_REQUEST_TRANSLATIONS,
   // The check before Send (docs/AI_REQUEST_CHECK.md §10): the photo shown next to a question.
   "The photo this question is about": "La photo dont parle la question",
   ...ADDRESS_ENTRY_TRANSLATIONS,

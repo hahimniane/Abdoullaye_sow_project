@@ -5,7 +5,10 @@ import { confirmedWaitingAction, confirmedWaitingText } from "@/lib/confirmed-wa
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { httpsCallable } from "firebase/functions";
 import {
+  Car,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   CreditCard,
   Download,
@@ -13,13 +16,18 @@ import {
   Lock,
   MapPin,
   MessageCircle,
+  Package,
+  Pencil,
   Phone,
   RefreshCw,
   Search,
+  Send,
   Settings,
+  SlidersHorizontal,
   Store,
   Tag,
   Truck,
+  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -78,7 +86,25 @@ import {
   windowText,
 } from "@/lib/business-price-list";
 import { unitOf } from "@/lib/package-price-list";
-import { PerKgEditor, PerKgScale, SCALE_PHOTO_KEY } from "@/components/business/per-kg-editor";
+import { PerKgCustomerReads, PerKgEditor, PerKgRemember, PerKgScale, SCALE_PHOTO_KEY } from "@/components/business/per-kg-editor";
+import {
+  OPTION_ERROR_CODES,
+  closedLineOf,
+  closedLineText,
+  closedResultTile,
+  groupPieces,
+  groupPriceToPieces,
+  groupSumText,
+  groupTitle,
+  groupTypedFromPieces,
+  initialSplit,
+  moreOptionsOpen,
+  progressOf,
+  progressWords,
+  type GroupInput,
+  type GroupMode,
+  type PieceGroup,
+} from "@/lib/request-groups";
 import {
   EXAMPLE_TENTHS,
   costOf,
@@ -177,6 +203,7 @@ import {
   askCounters,
   askState,
   closedAsks,
+  closedAtMs,
   isAutoPriced,
   isChosenAsk,
   isOpenAsk,
@@ -762,7 +789,10 @@ function AskRequestCard({ row, timeZone, enabled, focus, onPrice, onDecline, onA
           <p className="lst-hint">Nothing to do. If you want this customer, you can send a lower price.</p>
         </>
       ) : waiting ? (
-        <small data-no-translate>{sentHeldText(row, timeZone, l)}</small>
+        <>
+          <ProgressSteps row={row} />
+          <small data-no-translate>{sentHeldText(row, timeZone, l)}</small>
+        </>
       ) : (
         by && <small className="pkq-note" data-no-translate>{by}</small>
       )}
@@ -902,6 +932,9 @@ function ItemQuestionDialog({ businessId, requestId, pieceId, title, onClose, on
 /** The asks that ended for this business in the last 14 days (docs/ASK_BUSINESSES.md §8 "Closed"). */
 function ClosedAsksSection({ rows, focusId }: { rows: FirestoreRow[]; focusId: string }) {
   const l = lang();
+  // docs/BUSINESS_REQUEST_SIMPLE.md §3: a closed ask opens read only.
+  const [openId, setOpenId] = useState("");
+  const shown = rows.find((row) => str(row.id) === openId) ?? null;
   return (
     <section aria-label="Closed" className="pkq-closed">
       <h3><span>Closed</span> <b data-no-translate>· {rows.length}</b></h3>
@@ -916,10 +949,14 @@ function ClosedAsksSection({ rows, focusId }: { rows: FirestoreRow[]; focusId: s
               </span>
               {priceWasText(row, l) && <small data-no-translate>{priceWasText(row, l)}</small>}
               {rankText(row, l) && <small data-no-translate>{rankText(row, l)}</small>}
+              <span className="pkq-actions">
+                <button className="lst-btn ghost" onClick={() => setOpenId(str(row.id))} type="button">Details</button>
+              </span>
             </div>
           );
         })}
       </div>
+      {shown && <ClosedSummaryDialog onClose={() => setOpenId("")} row={shown} />}
     </section>
   );
 }
@@ -953,6 +990,176 @@ function HistoryList({ row }: { row: Row }) {
         ))}
       </ul>
     </details>
+  );
+}
+
+/** The refusals that mean the request is over for this business: the dialog shows the closed summary. */
+const CLOSED_REASONS = new Set(["ask_closed", "ask_answer_late", "request_closed"]);
+
+/** "Suitcase" or the customer's own words for one item. */
+function pieceTitleOf(piece: { kind: string; description: string }, l: "en" | "fr"): string {
+  return piece.description || pieceKindLabel(piece.kind as Parameters<typeof pieceKindLabel>[0], l);
+}
+
+/**
+ * A group's picture (docs/BUSINESS_REQUEST_SIMPLE.md §1.4): the first photo
+ * with a count badge; tap shows every photo of the group. No photo: the
+ * kind's icon.
+ */
+function GroupThumb({ paths, kind, count }: { paths: string[]; kind: string; count: number }) {
+  const [all, setAll] = useState(false);
+  if (paths.length === 0) {
+    return (
+      <span aria-hidden="true" className="pkq-gthumb icon">
+        {kind === "car" ? <Car size={28} /> : <Package size={28} />}
+        {count > 1 && <b className="pkq-gthumb-count" data-no-translate>{`×${count}`}</b>}
+      </span>
+    );
+  }
+  return (
+    <span className="pkq-gthumb-wrap">
+      <button aria-expanded={all} aria-label="See all photos" className="pkq-gthumb" onClick={() => setAll((open) => !open)} type="button">
+        <RequestPhotos linked={false} paths={paths.slice(0, 1)} />
+        {(count > 1 || paths.length > 1) && <b className="pkq-gthumb-count" data-no-translate>{`×${count > 1 ? count : paths.length}`}</b>}
+      </button>
+      {all && <RequestPhotos paths={paths} />}
+    </span>
+  );
+}
+
+/** Price sent -> They choose -> They pay (docs/BUSINESS_REQUEST_SIMPLE.md §2.1). */
+function ProgressSteps({ row }: { row: Row }) {
+  const step = progressOf(row);
+  if (step === 0) return null;
+  const words = progressWords(lang());
+  return (
+    <ol aria-label="Where this price stands" className="pkq-progress">
+      {words.map((word, index) => {
+        const done = index < step;
+        const current = index === step;
+        return (
+          <li aria-current={current ? "step" : undefined} className={done ? "done" : current ? "current" : ""} key={word}>
+            <span aria-hidden="true" className="pkq-progress-dot" data-no-translate>{done ? <Check size={14} strokeWidth={3} /> : index + 1}</span>
+            <span data-no-translate>{word}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The items with the price that was sent, one line per group of identical items. */
+function SentItems({ row }: { row: Row }) {
+  const l = lang();
+  const estimate = requestEstimate(row);
+  const pieces = requestPieces(row);
+  const raw: unknown[] = Array.isArray(row.pieces) ? row.pieces : [];
+  const lines = asRow(row.estimate).pieces;
+  const sentRows = new Map((Array.isArray(lines) ? lines : []).map((line) => [str(asRow(line).id, 10), asRow(line)]));
+  const prices: Record<string, string> = {};
+  for (const piece of pieces) prices[piece.id] = estimate?.pieces.has(piece.id) ? String(estimate.pieces.get(piece.id)) : "";
+  const inputs: GroupInput[] = pieces.map((piece, index) => ({
+    id: piece.id,
+    raw: raw[index],
+    listCents: null,
+    quantity: 1,
+    declined: estimate?.declined.has(piece.id) === true,
+    free: sentRows.get(piece.id)?.free === true,
+    normal: Number.isInteger(sentRows.get(piece.id)?.normalCents),
+    byKg: false,
+  }));
+  const grouped = groupPieces(inputs);
+  const groups = groupPieces(inputs, initialSplit(grouped, prices));
+  if (groups.length === 0) return null;
+  const oneTotal = asRow(row.estimate).oneTotal === true;
+  return (
+    <ul className="pkq-sent-items">
+      {groups.map((group) => {
+        const piece = pieces.find((p) => p.id === group.id);
+        if (!piece) return null;
+        const count = group.pieceIds.length;
+        const cents = estimate?.pieces.get(piece.id);
+        const out = estimate?.declined.has(piece.id) === true;
+        const free = sentRows.get(piece.id)?.free === true;
+        return (
+          <li key={group.id}>
+            <span data-no-translate>{groupTitle(pieceTitleOf(piece, l), count)}</span>
+            {out ? (
+              <span className="pkq-tag declined">Not taken</span>
+            ) : free ? (
+              <span>Free</span>
+            ) : oneTotal || cents === undefined ? null : (
+              <strong data-no-translate>{count > 1 ? `${count} × ${moneyText(cents, l)} = ${moneyText(cents * count, l)}` : moneyText(cents, l)}</strong>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * A closed request, read only (docs/BUSINESS_REQUEST_SIMPLE.md §3): lock +
+ * "Closed" + one line, "Your price" and the result, the items with the price
+ * sent, the date and the change history. No inputs.
+ */
+function ClosedSummary({ row }: { row: Row }) {
+  const l = lang();
+  const estimate = requestEstimate(row);
+  const result = closedResultTile(row, l);
+  const at = closedAtMs(row);
+  return (
+    <section aria-label="Closed" className="pkq-closed-summary">
+      <p className="pkq-closed-head">
+        <Lock aria-hidden="true" size={18} /> <strong>Closed</strong>
+      </p>
+      <p className="pkq-closed-line" data-no-translate>{closedLineText(closedLineOf(row), l)}</p>
+      {(estimate || result) && (
+        <div className="pkq-tiles">
+          {estimate && (
+            <div className="pkq-tile">
+              <small>Your price</small>
+              <strong data-no-translate>{storedPerKgText(row, l) || moneyText(estimate.totalCents, l)}</strong>
+            </div>
+          )}
+          {result && (
+            <div className={`pkq-tile${result.good ? " good" : ""}`}>
+              <small>Result</small>
+              <strong data-no-translate>{result.text}</strong>
+            </div>
+          )}
+        </div>
+      )}
+      {estimate && <SentItems row={row} />}
+      {at > 0 && (
+        <small className="pkq-muted" data-no-translate>
+          {new Intl.DateTimeFormat(l === "fr" ? "fr-FR" : "en-US", { month: "numeric", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at))}
+        </small>
+      )}
+      <HistoryList row={row} />
+    </section>
+  );
+}
+
+/** A closed ask, opened from the Closed list: the read-only summary in a dialog. */
+function ClosedSummaryDialog({ row, onClose }: { row: Row; onClose: () => void }) {
+  return (
+    <div className="lst-modal-overlay" role="dialog" aria-modal="true" {...overlayDismiss(onClose)}>
+      <div className="lst-modal pkq-modal" onClick={(event) => event.stopPropagation()}>
+        <header className="lst-modal-head">
+          <div>
+            <ShipModeLabel row={row} />
+            <h3>Closed</h3>
+            <p><span data-no-translate>{str(row.code)}</span></p>
+          </div>
+          <button aria-label="Close" className="lst-icon-btn" onClick={onClose} type="button"><X size={18} /></button>
+        </header>
+        <div className="lst-modal-body"><ClosedSummary row={row} /></div>
+        <footer className="lst-modal-foot">
+          <button className="lst-btn ghost" onClick={onClose} type="button">Close</button>
+        </footer>
+      </div>
+    </div>
   );
 }
 
@@ -1000,6 +1207,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   // docs/REQUEST_FIXES.md: the item a question is being written about, and
   // why a price went up.
   const [askingAbout, setAskingAbout] = useState("");
+  const [asking, setAsking] = useState(false);
   const [raise, setRaise] = useState<RaiseDraft>({ reason: "", text: "" });
   // An ask to several businesses (docs/ASK_BUSINESSES.md §8): a price, not an estimate.
   const isAsk = isOpenAsk(row);
@@ -1007,6 +1215,38 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   const held = useRef(false);
   // docs/PRICE_PER_KG.md: by air, what goes on the scale is priced per kg.
   const [kg, setKg] = useState<PerKgDraft>(() => openPerKgDraft(row, l));
+  // docs/BUSINESS_REQUEST_SIMPLE.md: a price already sent opens on its
+  // summary ("Change my price" opens the form); an ask's card already is that
+  // summary, so an ask opens on the form. The request ended: read only.
+  const [view, setView] = useState<"sent" | "form">(() => {
+    const status = requestStatus(row);
+    return !isOpenAsk(row) && requestEstimate(row) && (status === "estimate_sent" || status === "confirmed") ? "sent" : "form";
+  });
+  const [closedNow, setClosedNow] = useState(false);
+  // Identical items share a row; "Price separately" splits one back
+  // (request-groups.ts). The group's box text is kept per group, with the
+  // members it was typed for.
+  const [split, setSplit] = useState<Set<string>>(() => {
+    const raw: unknown[] = Array.isArray(row.pieces) ? row.pieces : [];
+    const lists = requestListPrices(row);
+    const inputs: GroupInput[] = requestPieces(row).map((piece, index) => ({
+      id: piece.id,
+      raw: raw[index],
+      listCents: lists.get(piece.id) ?? null,
+      quantity: quotedRowQuantity(raw[index], lists.get(piece.id) ?? null, l),
+      declined: opened.start.declined?.[piece.id] === true,
+      free: opened.start.free[piece.id] === true,
+      normal: (opened.start.normals[piece.id] ?? "").trim() !== "",
+      byKg: false,
+    }));
+    return initialSplit(groupPieces(inputs), opened.prices);
+  });
+  const [groupText, setGroupText] = useState<Record<string, { ids: string; text: string }>>({});
+  const [groupModes, setGroupModes] = useState<Record<string, GroupMode>>({});
+  // "More options" (§1.6): the business's own choice, else it opens by itself.
+  const [moreChoice, setMoreChoice] = useState<boolean | null>(null);
+  const [optionError, setOptionError] = useState(false);
+  const messagesRef = useRef<HTMLDivElement | null>(null);
   const pieces = requestPieces(row);
   const rawPieces: unknown[] = Array.isArray(row.pieces) ? row.pieces : [];
   const estimate = requestEstimate(row);
@@ -1036,6 +1276,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
   const raising = kgOn
     ? Boolean(estimate && lastKg && kgRead?.perKg && total !== null && !neverHigher({ perKg: lastKg, totalCents: estimate.totalCents }, { perKg: kgRead.perKg, totalCents: total }))
     : isPriceRaise(row, total, declined);
+  const oneTotal = draft.oneTotal && !kgOn;
 
   const transitRead = readTransitValue(transit);
   const meetStart = startKeyOf(str(row.plannedDate, 10), Date.now());
@@ -1043,6 +1284,34 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
     if (!neededBy || !transitRead || meetTouched.current) return;
     setCanMeet(canMeetFor(meetStart, transitRead, neededBy.date) ?? "");
   }, [neededBy, transitRead?.minDays, transitRead?.maxDays, meetStart]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The rows of "What they send" (§1.4), worked out once per render.
+  const pieceIndex = new Map(pieces.map((piece, index) => [piece.id, index]));
+  const groups = groupPieces(pieces.map((piece, index) => ({
+    id: piece.id,
+    raw: rawPieces[index],
+    listCents: listPrices.get(piece.id) ?? null,
+    quantity: quotedRowQuantity(rawPieces[index], listPrices.get(piece.id) ?? null, l),
+    declined: declined[piece.id] === true,
+    free: !oneTotal && draft.free[piece.id] === true,
+    normal: (draft.normals[piece.id] ?? "").trim() !== "",
+    byKg: inKg.has(piece.id),
+  })), split);
+  const editable = lockState === "mine";
+  // "Arrives in about" / "Can you make it by" are required, so they sit on the main form, not under More options.
+  const moreAuto = moreOptionsOpen({
+    oneTotal: pieces.length > 1 && oneTotal,
+    free: oneTotal ? {} : draft.free,
+    normals: draft.normals,
+    pickupFee: collect ? pickupFee : "",
+    note,
+    transitMissing: false,
+    canMeetMissing: false,
+    optionError,
+  });
+  // Once open (by itself or by hand) it stays open, so it never closes while someone types in it.
+  useEffect(() => { if (moreAuto && moreChoice === null) setMoreChoice(true); }, [moreAuto, moreChoice]);
+  const moreShown = moreChoice ?? moreAuto;
 
   const takeLock = useCallback(async () => {
     setBusy("lock");
@@ -1065,7 +1334,8 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
         setLockState("other");
       } else {
         setLockState("closed");
-        setError(failure.message);
+        if (CLOSED_REASONS.has(failure.reason)) setClosedNow(true);
+        else setError(failure.message);
       }
     } finally {
       setBusy("");
@@ -1088,29 +1358,38 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
     if (held.current) void callRequest("releasePackageEstimate", { businessId, requestId }).catch(() => undefined);
   }, [businessId, requestId]);
 
+  /** A refusal that belongs under More options opens it. */
+  function refuse(message: string, inOptions: boolean) {
+    setError(message);
+    setOptionError(inOptions);
+    if (inOptions) setMoreChoice(null);
+  }
+
   async function send() {
+    setOptionError(false);
     if (kgRead?.error) {
-      setError(REQUEST_ERROR_MESSAGES[kgRead.error]);
+      refuse(REQUEST_ERROR_MESSAGES[kgRead.error], false);
       return;
     }
     if (!transitRead) {
-      setError(priceFormWords(lang()).required);
+      refuse(priceFormWords(lang()).required, true);
       return;
     }
     if (neededBy && !canMeet) {
-      setError(priceFormWords(lang()).canMeetRequired);
+      refuse(priceFormWords(lang()).canMeetRequired, true);
       return;
     }
     const { payload, error: problem } = sendEstimatePayload(businessId, restRow, linePrices, { pickupFee, note, schedule, draft: restDraft, ...(raising ? { raise } : {}), transit: transitRead, canMeet: neededBy ? canMeet : "", ...(kgRead?.perKg ? { perKg: perKgPayload(kgRead.perKg, kg.remember) } : {}) });
     if (!payload) {
-      setError(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.amount_invalid);
+      refuse(REQUEST_ERROR_MESSAGES[problem] ?? REQUEST_ERROR_MESSAGES.amount_invalid, OPTION_ERROR_CODES.has(problem));
       return;
     }
     if (isAsk) {
       // No contact details in the note or the reason (the server refuses them too).
-      const contact = priceNoteProblem(note) || (raising ? priceNoteProblem(raise.text) : "");
+      const notePoint = priceNoteProblem(note);
+      const contact = notePoint || (raising ? priceNoteProblem(raise.text) : "");
       if (contact) {
-        setError(REQUEST_ERROR_MESSAGES[contact]);
+        refuse(REQUEST_ERROR_MESSAGES[contact], Boolean(notePoint));
         return;
       }
     }
@@ -1130,6 +1409,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
       } else if (failure.reason === "ask_closed" || failure.reason === "ask_answer_late") {
         // The ask ended or the 24 hours passed: nothing more can be sent here.
         setLockState("closed");
+        setClosedNow(true);
       }
     } finally {
       setBusy("");
@@ -1151,298 +1431,458 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
     }
   }
 
-  const editable = lockState === "mine";
-  const oneTotal = draft.oneTotal && !kgOn;
+  /** What a group's box shows: what was typed in it (for these same items), else the items' own price. */
+  function groupValue(group: PieceGroup): string {
+    const kept = groupText[group.id];
+    if (kept && kept.ids === group.pieceIds.join(",")) return kept.text;
+    return groupTypedFromPieces(group.pieceIds.map((id) => prices[id] ?? ""), groupModes[group.id] ?? "each", l);
+  }
+
+  /** Typing a group's price writes the per-item price into every item (the same payload as typing each). */
+  function typeGroup(group: PieceGroup, typed: string, mode: GroupMode) {
+    setGroupText((current) => ({ ...current, [group.id]: { ids: group.pieceIds.join(","), text: typed } }));
+    const each = groupPriceToPieces(typed, mode, group.pieceIds.length, l);
+    setPrices((current) => {
+      const next = { ...current };
+      group.pieceIds.forEach((id, index) => { next[id] = each[index] ?? ""; });
+      return next;
+    });
+  }
+
+  function renderGroup(group: PieceGroup) {
+    const index = pieceIndex.get(group.id) ?? 0;
+    const piece = pieces[index];
+    const raw = rawPieces[index];
+    const count = group.pieceIds.length;
+    const members = group.pieceIds.map((id) => pieces[pieceIndex.get(id) ?? 0]);
+    const listCents = listPrices.get(piece.id) ?? null;
+    const out = declined[piece.id] === true;
+    const byKg = inKg.has(piece.id);
+    const free = !oneTotal && draft.free[piece.id] === true;
+    const several = group.grouped ? 1 : quotedRowQuantity(raw, listCents, l);
+    const rowMode: RowMode = rowModes[piece.id] ?? "each";
+    const gMode: GroupMode = groupModes[group.id] ?? "each";
+    const value = group.grouped ? groupValue(group) : free ? "" : (prices[piece.id] ?? "");
+    const typed = readDollars(value);
+    const needs = !out && !byKg && listCents === null && !oneTotal && !free && !(typed !== null && typed > 0);
+    const choiceCount = group.grouped ? count : several;
+    const words = rowModeWords(choiceCount, l);
+    const mode = group.grouped ? gMode : rowMode;
+    const sum = group.grouped ? groupSumText(value, gMode, count, l) : several > 1 && !free ? rowSumText(value, rowMode, several, l) : null;
+    const photos = [...new Set(members.flatMap((member) => member.photoPaths))];
+    const askId = isAsk ? group.pieceIds.find((id) => mayAskAbout(row, id)) ?? "" : "";
+    const priceLabel = choiceCount > 1 ? <span data-no-translate>{mode === "each" ? words.priceEach : words.priceAll}</span> : <span>Price ($)</span>;
+    return (
+      <div className={`pkq-piece pkq-grow${needs ? " needs" : ""}${out ? " declined" : ""}`} key={group.id}>
+        <GroupThumb count={count} kind={piece.kind} paths={photos} />
+        <span className="pkq-grow-main">
+          <strong data-no-translate>{groupTitle(pieceKindLabel(piece.kind, l), count)}</strong>
+          {piece.description && !pieceInside(raw) && pieceDescriptionAddsToBox(raw, piece.description, l) && <small data-no-translate>{piece.description}</small>}
+          {out ? (
+            <small className="pkq-tag declined">You do not take this item</small>
+          ) : byKg ? (
+            <small className="pkq-tag list">{kgScope.weighedIds.includes(piece.id) ? "Priced by weight" : "Priced below"}</small>
+          ) : free ? (
+            <small className="pkq-tag list">Free</small>
+          ) : listCents !== null ? (
+            <small className="pkq-tag list"><span>From your price list</span><span data-no-translate>{` · ${moneyText(listCents, l)}`}</span></small>
+          ) : needs ? (
+            <small className="pkq-tag quote">Needs your price</small>
+          ) : null}
+          <RequestCarDetail lang={l} piece={raw} />
+          <RequestBoxDetail lang={l} piece={raw} />
+          <RequestInsideDetail lang={l} piece={raw} />
+          {piece.said && <small className="pkq-said"><span>The customer says:</span> <span data-no-translate>{piece.said}</span></small>}
+          {group.pieceIds.map((id) => <AskQuestions key={id} pieceId={id} row={row} />)}
+          {(mayDecline || askId) && (
+            <span className="pkq-line-actions">
+              {askId && !out && (
+                <button className="pkq-pill-btn" disabled={!editable} onClick={() => setAskingAbout(askId)} type="button"><MessageCircle aria-hidden="true" size={14} /> <span>Ask about it</span></button>
+              )}
+              {mayDecline && (
+                <button
+                  className="pkq-pill-btn"
+                  disabled={!editable}
+                  onClick={() => setDraft((d) => {
+                    const next = { ...(d.declined ?? {}) };
+                    for (const id of group.pieceIds) next[id] = !out;
+                    return { ...d, declined: next };
+                  })}
+                  type="button"
+                >
+                  {out ? <><RefreshCw aria-hidden="true" size={14} /> <span>Undo</span></> : <><XCircle aria-hidden="true" size={14} /> <span>We can&apos;t take it</span></>}
+                </button>
+              )}
+            </span>
+          )}
+          {group.grouped && (
+            <button className="pkq-link" disabled={!editable} onClick={() => setSplit((current) => new Set([...current, group.id]))} type="button">Price separately</button>
+          )}
+        </span>
+        {!out && !byKg && !oneTotal && (
+          <span className="pkq-price-col">
+            <label className={`lst-field pkq-price${needs ? " needs" : ""}`}>
+              {priceLabel}
+              <input
+                disabled={!editable || free}
+                inputMode="decimal"
+                onChange={(event) => (group.grouped ? typeGroup(group, event.target.value, gMode) : setPrices((p) => ({ ...p, [piece.id]: event.target.value })))}
+                placeholder={l === "fr" ? "0,00" : "0.00"}
+                value={value}
+              />
+            </label>
+            {choiceCount > 1 && (
+              <div aria-label="Price for one or for all" className="service-segments pkq-row-mode" role="radiogroup">
+                {(["each", "all"] as const).map((choice) => (
+                  <button
+                    aria-checked={mode === choice}
+                    className={`segment${mode === choice ? " active" : ""}`}
+                    data-no-translate
+                    disabled={!editable || free}
+                    key={choice}
+                    onClick={() => {
+                      if (group.grouped) {
+                        setGroupModes((current) => ({ ...current, [group.id]: choice }));
+                        typeGroup(group, value, choice);
+                      } else {
+                        setRowModes((current) => ({ ...current, [piece.id]: choice }));
+                      }
+                    }}
+                    role="radio"
+                    type="button"
+                  >
+                    {choice === "each" ? words.each : words.all}
+                  </button>
+                ))}
+              </div>
+            )}
+            {sum && <small className="pkq-row-sum" data-no-translate>{sum}</small>}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  const takeable = pieces.filter((piece) => !declined[piece.id] && !inKg.has(piece.id));
+  const quoted = takeable.filter((piece) => (listPrices.get(piece.id) ?? null) === null);
+  const by = answerByText(row, str(row.timeZone, 60) || DEFAULT_TIME_ZONE, l);
+  const destination = { id: str(row.destinationCountryId, 60), name: str(row.destinationCountryName, 120) };
+  const closedView = closedNow;
+  const sentView = !closedView && view === "sent" && Boolean(estimate);
+  const declineLabel = isAsk ? "Not for us" : status === "confirmed" ? "Cancel request" : "Decline request";
+  const totalLabel = kgOn && kgScope.tenths === null ? "Total if it is 10 kg" : isAsk ? "Total the customer sees" : "Estimated total";
+  const showTotal = !(kgOn && kgScope.tenths === null && restTotal === 0);
+  const confirmedHint = estimate && status === "confirmed" ? (
+    <p className="lst-hint">The customer confirmed <span data-no-translate>{storedPerKgText(row, l) || moneyText(Number(row.confirmedTotalCents) || 0, l)}</span>. A higher total asks them to confirm again; a lower one is only told.</p>
+  ) : null;
+  const messages = <div ref={messagesRef}><BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} /></div>;
   return (
     <div className="lst-modal-overlay" role="dialog" aria-modal="true" {...overlayDismiss(onClose)}>
-      <div className="lst-modal pkq-modal" onClick={(event) => event.stopPropagation()}>
+      <div className="lst-modal pkq-modal pkq-simple" onClick={(event) => event.stopPropagation()}>
         <header className="lst-modal-head">
           <div>
             <ShipModeLabel row={row} />
-            <h3>{isAsk ? "Send your price" : "Estimate"}</h3>
+            <h3>{closedView ? "Closed" : sentView ? "Your price" : "Send your price"}</h3>
             <p>
-              <span data-no-translate>{str(row.code)}</span> ·{" "}
-              {isAsk ? <span data-no-translate>{openToText(row, l)}</span> : <span>{REQUEST_STATUS_LABELS[status]}</span>}
+              <span data-no-translate>{str(row.code)}</span>
+              {!isAsk && <> · <span>{REQUEST_STATUS_LABELS[status]}</span></>}
+              {by && !closedView && <span className="pkq-deadline" data-no-translate><Clock aria-hidden="true" size={13} /> {by}</span>}
             </p>
           </div>
           <button aria-label="Close" className="lst-icon-btn" onClick={onClose} type="button"><X size={18} /></button>
         </header>
         <div className="lst-modal-body">
-          {lockState === "other" && (
+          {!closedView && lockState === "other" && (
             <div className="pkq-banner warn" role="status">
               <Lock aria-hidden="true" size={16} /> <span data-no-translate>{lockedBy}</span> <span>is writing the estimate</span>
               <button className="ghost-button" disabled={busy === "lock"} onClick={() => void takeLock()} type="button">Retry</button>
             </div>
           )}
           {lockState === "taking" && <div className="pkq-banner" role="status"><RefreshCw className="spin" size={14} aria-hidden="true" /> Opening…</div>}
-          <div className="pkq-detail">
-            {isAsk ? <><CustomerLanguageTag language={requestLanguage(row)} /><AskLockLine /></> : <PersonLines row={row} withMessage />}
-            <WhenLine row={row} />
-            <ToUsCardLines row={row} />
-            {!isAsk && <WhatsAppLine row={row} />}
-          </div>
-          <ToUsHandoverBlock businessId={businessId} enabled onFlash={onFlash} row={row} />
-          {!isAsk && <PhotoAskBox businessId={businessId} onFlash={onFlash} row={row} />}
-          {kgOffered && (
-            <div aria-label="How do you price it?" className="pkg-mode" role="radiogroup">
-              <button aria-checked={kg.on} className={kg.on ? "active" : ""} disabled={!editable} onClick={() => setKg((d) => ({ ...d, on: true }))} role="radio" type="button">Price per kg</button>
-              <button aria-checked={!kg.on} className={kg.on ? "" : "active"} disabled={!editable} onClick={() => setKg((d) => ({ ...d, on: false }))} role="radio" type="button">One price</button>
-            </div>
+          {closedView ? (
+            <ClosedSummary row={row} />
+          ) : (
+            <>
+              <div className="pkq-info">
+                <span className="pkq-info-chips">
+                  {destination.id && <span className="pkq-chip-info"><MapPin aria-hidden="true" size={14} /> <span data-no-translate>{countryName(destination, l)}</span></span>}
+                  {isAsk && <span className="pkq-chip-info"><Users aria-hidden="true" size={14} /> <span data-no-translate>{openToText(row, l)}</span></span>}
+                  {isAsk && <CustomerLanguageTag language={requestLanguage(row)} />}
+                </span>
+                {isAsk ? <AskLockLine /> : <PersonLines row={row} withMessage />}
+                <WhenLine row={row} />
+                <ToUsCardLines row={row} />
+                {!isAsk && <WhatsAppLine row={row} />}
+                <AskQuestions row={row} />
+              </div>
+              <ToUsHandoverBlock businessId={businessId} enabled onFlash={onFlash} row={row} />
+            </>
           )}
-          {pieces.length > 1 && !kgOn && (
-            <label className="pkq-one-total">
-              <input checked={draft.oneTotal} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, oneTotal: event.target.checked }))} type="checkbox" />
-              <span>
-                <strong>One price for everything</strong>
-                <small>The customer sees one total instead of a price per item.</small>
-              </span>
-            </label>
+          {sentView && estimate && (
+            <>
+              <ProgressSteps row={row} />
+              <div className="pkq-price-big">
+                <small>Your price</small>
+                <strong data-no-translate>{storedPerKgText(row, l) || moneyText(estimate.totalCents, l)}</strong>
+                <small data-no-translate>{`v${estimate.version}`}</small>
+              </div>
+              {waitingBargainOf(row) && <BargainCard businessId={businessId} enabled onFlash={onFlash} row={row} />}
+              <div className="pkq-big-actions">
+                <PhotoAskBox businessId={businessId} onFlash={onFlash} row={row} />
+                <button className="lst-btn ghost pkq-big-btn" onClick={() => messagesRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })} type="button"><MessageCircle aria-hidden="true" size={18} /> <span>Message</span></button>
+                {status === "estimate_sent" && estimate && !isAsk && !requestContactSealed(row) && (
+                  <button className="lst-btn ghost pkq-big-btn" data-loading={busy === "phone"} disabled={Boolean(busy)} onClick={() => void agreedByPhone()} type="button"><Phone size={18} aria-hidden="true" /> <span>Customer agreed by phone</span></button>
+                )}
+              </div>
+              <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
+              {confirmedHint}
+              <SentItems row={row} />
+              {messages}
+              <HistoryList row={row} />
+            </>
           )}
-          {typeof row.fixNote === "string" && row.fixNote.trim() !== "" && <p className="pkq-said"><strong>Laawol says:</strong> <span data-no-translate>{row.fixNote}</span></p>}
-          <div className="pkq-pieces">
-            {pieces.map((piece, index) => {
-              const listCents = listPrices.get(piece.id) ?? null;
-              const out = declined[piece.id] === true;
-              const byKg = inKg.has(piece.id);
-              const free = !oneTotal && draft.free[piece.id] === true;
-              const typed = readDollars(prices[piece.id] ?? "");
-              const needs = !out && !byKg && listCents === null && !oneTotal && !free && !(typed !== null && typed > 0);
-              const several = quotedRowQuantity(rawPieces[index], listCents, l);
-              const mode: RowMode = rowModes[piece.id] ?? "each";
-              const words = rowModeWords(several, l);
-              const sum = several > 1 && !free ? rowSumText(prices[piece.id] ?? "", mode, several, l) : null;
-              return (
-                <div className={`pkq-piece${needs ? " needs" : ""}${out ? " declined" : ""}`} key={piece.id}>
-                  <span>
-                    <strong><span data-no-translate>{`${index + 1}. `}</span><span data-no-translate>{pieceKindLabel(piece.kind, lang())}</span></strong>
-                    {out ? (
-                      <small className="pkq-tag declined">You do not take this item</small>
-                    ) : byKg ? (
-                      <small className="pkq-tag list">{kgScope.weighedIds.includes(piece.id) ? "Priced by weight" : "Priced below"}</small>
-                    ) : listCents !== null ? (
-                      <small className="pkq-tag list"><span>From your price list</span><span data-no-translate>{` · ${moneyText(listCents, l)}`}</span></small>
-                    ) : (
-                      <small className="pkq-tag quote">Needs your price</small>
+          {!closedView && !sentView && (
+            <>
+              {!isAsk && <PhotoAskBox businessId={businessId} onFlash={onFlash} row={row} />}
+              <section aria-label="What they send" className="pkq-send-list">
+                <h4 className="pkq-section-title">What they send</h4>
+                {kgOffered && (
+                  <div aria-label="How do you price it?" className="pkg-mode" role="radiogroup">
+                    <button aria-checked={kg.on} className={kg.on ? "active" : ""} disabled={!editable} onClick={() => setKg((d) => ({ ...d, on: true }))} role="radio" type="button">Price per kg</button>
+                    <button aria-checked={!kg.on} className={kg.on ? "" : "active"} disabled={!editable} onClick={() => setKg((d) => ({ ...d, on: false }))} role="radio" type="button">One price</button>
+                  </div>
+                )}
+                {typeof row.fixNote === "string" && row.fixNote.trim() !== "" && <p className="pkq-said"><strong>Laawol says:</strong> <span data-no-translate>{row.fixNote}</span></p>}
+                <div className="pkq-pieces">
+                  {groups.map((group) => renderGroup(group))}
+                </div>
+                {kgOn && <PerKgEditor disabled={!editable} draft={kg} lang={l} onChange={setKg} scope={kgScope} />}
+              </section>
+              {raising && estimate && (
+                <div className="pkq-raise">
+                  <strong><span>This price is higher than the one you sent</span> <span data-no-translate>{`(${storedPerKgText(row, l) || moneyText(estimate.totalCents, l)})`}</span></strong>
+                  <small>The customer sees the old price, the new price and your reason.</small>
+                  <label className="lst-field wide">
+                    <span>Why is it higher?</span>
+                    <select disabled={!editable} onChange={(event) => setRaise((r) => ({ ...r, reason: event.target.value as RaiseReason | "" }))} value={raise.reason}>
+                      <option value="">Choose a reason</option>
+                      {RAISE_REASONS.map((reason) => (
+                        <option key={reason} value={reason}>{RAISE_REASON_LABELS[reason]}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="lst-field wide">
+                    <span>{raise.reason === "other" ? "Say why" : "More details (optional)"}</span>
+                    <input disabled={!editable} maxLength={RAISE_TEXT_MAX} onChange={(event) => setRaise((r) => ({ ...r, text: event.target.value }))} value={raise.text} />
+                  </label>
+                </div>
+              )}
+              <section className="pkq-more">
+                <button aria-expanded={moreShown} className="pkq-more-toggle" onClick={() => setMoreChoice(!moreShown)} type="button">
+                  <SlidersHorizontal aria-hidden="true" size={18} /> <span>More options</span>
+                  <ChevronDown aria-hidden="true" className={moreShown ? "open" : ""} size={18} />
+                </button>
+                {moreShown && (
+                  <div className="pkq-more-body">
+                    {pieces.length > 1 && !kgOn && (
+                      <label className="pkq-one-total">
+                        <input checked={draft.oneTotal} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, oneTotal: event.target.checked }))} type="checkbox" />
+                        <span>
+                          <strong>One price for everything</strong>
+                          <small>The customer sees one total instead of a price per item.</small>
+                        </span>
+                      </label>
                     )}
-                    {piece.description && !pieceInside(rawPieces[index]) && pieceDescriptionAddsToBox(rawPieces[index], piece.description, l) && <small data-no-translate>{piece.description}</small>}
-                    <RequestCarDetail lang={l} piece={rawPieces[index]} />
-                    <RequestBoxDetail lang={l} piece={rawPieces[index]} />
-                    <RequestInsideDetail lang={l} piece={rawPieces[index]} />
-                    <RequestPhotos paths={piece.photoPaths} />
-                    {piece.said && <small className="pkq-said"><span>The customer says:</span> <span data-no-translate>{piece.said}</span></small>}
-                    <AskQuestions pieceId={piece.id} row={row} />
-                    {(mayDecline || (isAsk && mayAskAbout(row, piece.id))) && (
-                      <span className="pkq-line-actions">
-                        {isAsk && !out && mayAskAbout(row, piece.id) && (
-                          <button className="lst-btn ghost" disabled={!editable} onClick={() => setAskingAbout(piece.id)} type="button">Ask about this item</button>
-                        )}
-                        {mayDecline && (
-                          <button className="lst-btn ghost" disabled={!editable} onClick={() => setDraft((d) => ({ ...d, declined: { ...(d.declined ?? {}), [piece.id]: !out } }))} type="button">
-                            {out ? "Undo" : "We cannot take this"}
-                          </button>
-                        )}
-                      </span>
-                    )}
-                  </span>
-                  {!out && !byKg && (
-                  <span className="pkq-price-col">
-                    {several > 1 && (
-                      <div aria-label="Price for one or for all" className="service-segments pkq-row-mode" role="radiogroup">
-                        {(["each", "all"] as const).map((choice) => (
-                          <button
-                            aria-checked={mode === choice}
-                            className={`segment${mode === choice ? " active" : ""}`}
-                            data-no-translate
-                            disabled={!editable || (free && !oneTotal)}
-                            key={choice}
-                            onClick={() => setRowModes((current) => ({ ...current, [piece.id]: choice }))}
-                            role="radio"
-                            type="button"
-                          >
-                            {choice === "each" ? words.each : words.all}
-                          </button>
-                        ))}
+                    {oneTotal && (
+                      <div className="pkq-piece">
+                        <span><strong>{takenCount < pieces.length ? "Price for the items you take" : "Price for everything"}</strong><small>Shared equally between the items on the receipt.</small></span>
+                        <label className="lst-field pkq-price">
+                          <span>Price ($)</span>
+                          <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, totalText: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.totalText} />
+                        </label>
                       </div>
                     )}
-                    {!oneTotal && (
-                      <label className="lst-field pkq-price">
-                        {several > 1 ? <span data-no-translate>{mode === "each" ? words.priceEach : words.priceAll}</span> : <span>Price ($)</span>}
-                        <input disabled={!editable || free} inputMode="decimal" onChange={(event) => setPrices((p) => ({ ...p, [piece.id]: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={free ? "" : (prices[piece.id] ?? "")} />
+                    {!oneTotal && takeable.length > 0 && (
+                      <fieldset className="pkq-more-group">
+                        <legend>An item is free</legend>
+                        {takeable.map((piece) => (
+                          <label className="pkq-free" key={piece.id}>
+                            <input checked={draft.free[piece.id] === true} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, free: { ...d.free, [piece.id]: event.target.checked } }))} type="checkbox" />
+                            <span data-no-translate>{`${(pieceIndex.get(piece.id) ?? 0) + 1}. ${pieceTitleOf(piece, l)}`}</span>
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
+                    {quoted.length > 0 && (
+                      <fieldset className="pkq-more-group">
+                        <legend>Show my normal price</legend>
+                        {quoted.map((piece) => {
+                          const index = pieceIndex.get(piece.id) ?? 0;
+                          const several = quotedRowQuantity(rawPieces[index], null, l);
+                          const words = rowModeWords(several, l);
+                          const mode: RowMode = rowModes[piece.id] ?? "each";
+                          return (
+                            <label className="lst-field pkq-price" key={piece.id}>
+                              <span><span data-no-translate>{`${index + 1}. ${pieceTitleOf(piece, l)} · `}</span>{several > 1 ? <span data-no-translate>{mode === "each" ? words.normalEach : words.normalAll}</span> : <span>Normal price ($, optional)</span>}</span>
+                              <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, normals: { ...d.normals, [piece.id]: event.target.value } }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.normals[piece.id] ?? ""} />
+                            </label>
+                          );
+                        })}
+                      </fieldset>
+                    )}
+                    {savings && savings.savedCents > 0 && savings.normalItemsCents !== null && (
+                      <p className="pkq-saving">
+                        <span>The customer sees a discount:</span>{" "}
+                        <s data-no-translate>{moneyText(savings.normalItemsCents, l)}</s>{" "}
+                        <strong data-no-translate>{moneyText(savings.itemsCents, l)}</strong>{" "}
+                        <span data-no-translate>{l === "fr" ? `(économie ${moneyText(savings.savedCents, l)})` : `(saves ${moneyText(savings.savedCents, l)})`}</span>
+                      </p>
+                    )}
+                    {savings && savings.savedCents > 0 && (
+                      <label className="pkq-forall">
+                        <input checked={draft.forAll === true} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, forAll: event.target.checked }))} type="checkbox" />
+                        <span>
+                          <strong>Only if they send everything</strong>
+                          <small>If they bring less, the price goes back to normal. You can still keep the discount.</small>
+                        </span>
                       </label>
                     )}
-                    {!oneTotal && sum && <small className="pkq-row-sum" data-no-translate>{sum}</small>}
-                    {!oneTotal && (
-                      <label className="pkq-free">
-                        <input checked={free} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, free: { ...d.free, [piece.id]: event.target.checked } }))} type="checkbox" />
-                        <span>Free</span>
-                      </label>
+                    {collect && (
+                      <div className="pkq-piece">
+                        <span><strong>Pickup fee</strong></span>
+                        <label className="lst-field pkq-price">
+                          <span>Price ($)</span>
+                          <input disabled={!editable} inputMode="decimal" onChange={(event) => setPickupFee(event.target.value)} placeholder={l === "fr" ? "0,00" : "0.00"} value={pickupFee} />
+                        </label>
+                      </div>
                     )}
-                    {listCents === null && (
-                      <label className="lst-field pkq-price">
-                        {several > 1 ? <span data-no-translate>{mode === "each" ? words.normalEach : words.normalAll}</span> : <span>Normal price ($, optional)</span>}
-                        <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, normals: { ...d.normals, [piece.id]: event.target.value } }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.normals[piece.id] ?? ""} />
-                      </label>
+                    {collect && !isAsk && (
+                      <div className="pkq-schedule">
+                        <label className="lst-field">
+                          <span>Pickup day</span>
+                          <input
+                            disabled={!editable}
+                            max={pickableDays(str(row.timeZone, 60) || DEFAULT_TIME_ZONE).max}
+                            min={pickableDays(str(row.timeZone, 60) || DEFAULT_TIME_ZONE).min}
+                            onChange={(event) => setSchedule((current) => ({ ...current, date: event.target.value }))}
+                            type="date"
+                            value={schedule.date}
+                          />
+                        </label>
+                        <div aria-label="Pickup time" className="service-segments pkq-windows" role="radiogroup">
+                          {PICKUP_WINDOWS.map((window) => (
+                            <button
+                              aria-checked={schedule.window === window}
+                              className={`segment${schedule.window === window ? " active" : ""}`}
+                              disabled={!editable}
+                              key={window}
+                              onClick={() => setSchedule((current) => ({ ...current, window }))}
+                              role="radio"
+                              type="button"
+                            >
+                              {PICKUP_WINDOW_LABELS[window]}
+                            </button>
+                          ))}
+                        </div>
+                        <small className="lst-hint">The customer sees this day and time on their estimate.</small>
+                      </div>
                     )}
-                  </span>
+                    <label className="lst-field wide">
+                      <span>Note for the customer (optional)</span>
+                      <input disabled={!editable} maxLength={300} onChange={(event) => setNote(event.target.value)} value={note} />
+                    </label>
+                    {kgOn && <PerKgCustomerReads draft={kg} lang={l} scope={kgScope} />}
+                    {kgOn && <PerKgRemember disabled={!editable} draft={kg} onChange={setKg} />}
+                    {isAsk && usualRange && (
+                      <div className="pkq-usual">
+                        <strong>Usual price on Laawol</strong>
+                        <span data-no-translate>{usualRangeText(usualRange, countryName(destination, l), l)}</span>
+                        <small>From prices customers chose in the last 90 days. Not from this request.</small>
+                      </div>
+                    )}
+                    {isAsk && (
+                      <ul className="pkq-ask-notes">
+                        <li>The customer also sees your rating and your next container.</li>
+                        <li>Other businesses never see your price.</li>
+                        <li>Your price is held for 48 hours.</li>
+                        <li>You can correct your price until the customer chooses. A higher price needs a reason.</li>
+                      </ul>
+                    )}
+                    <HistoryList row={row} />
+                  </div>
+                )}
+              </section>
+                <div className="lst-field wide pkr-transit-form">
+                  <label className="lst-field wide">
+                    <span>Arrives in about</span>
+                    <select aria-label="Arrives in about" disabled={!editable} onChange={(event) => setTransit(event.target.value)} value={transit}>
+                      <option value="">{priceFormWords(l).choose}</option>
+                      {transitOptions(arriveMode, transit).map(([min, max]) => (
+                        <option key={`${min}-${max}`} value={`${min}-${max}`}>{transitLabel({ minDays: min, maxDays: max }, l)}</option>
+                      ))}
+                    </select>
+                    <small>Counting from drop-off</small>
+                  </label>
+                  {neededBy && (
+                    <div role="group" aria-label={canMeetWords(neededBy.date, l).question}>
+                      <span data-no-translate>{canMeetWords(neededBy.date, l).question}</span>
+                      <div className="pkr-transit-meet">
+                        {(["yes", "maybe", "no"] as const).map((answer) => (
+                          <button aria-pressed={canMeet === answer} data-no-translate disabled={!editable} key={answer} onClick={() => { meetTouched.current = true; setCanMeet(answer); }} type="button">{canMeetWords(neededBy.date, l).answers[answer]}</button>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
-              );
-            })}
-            {oneTotal && (
-              <div className="pkq-piece">
-                <span><strong>{takenCount < pieces.length ? "Price for the items you take" : "Price for everything"}</strong><small>Shared equally between the items on the receipt.</small></span>
-                <label className="lst-field pkq-price">
-                  <span>Price ($)</span>
-                  <input disabled={!editable} inputMode="decimal" onChange={(event) => setDraft((d) => ({ ...d, totalText: event.target.value }))} placeholder={l === "fr" ? "0,00" : "0.00"} value={draft.totalText} />
-                </label>
-              </div>
-            )}
-            {collect && (
-              <div className="pkq-piece">
-                <span><strong>Pickup fee</strong></span>
-                <label className="lst-field pkq-price">
-                  <span>Price ($)</span>
-                  <input disabled={!editable} inputMode="decimal" onChange={(event) => setPickupFee(event.target.value)} placeholder={l === "fr" ? "0,00" : "0.00"} value={pickupFee} />
-                </label>
-              </div>
-            )}
-          </div>
-          {kgOn && <PerKgEditor disabled={!editable} draft={kg} lang={l} onChange={setKg} scope={kgScope} />}
-          {collect && !isAsk && (
-            <div className="pkq-schedule">
-              <label className="lst-field">
-                <span>Pickup day</span>
-                <input
-                  disabled={!editable}
-                  max={pickableDays(str(row.timeZone, 60) || DEFAULT_TIME_ZONE).max}
-                  min={pickableDays(str(row.timeZone, 60) || DEFAULT_TIME_ZONE).min}
-                  onChange={(event) => setSchedule((current) => ({ ...current, date: event.target.value }))}
-                  type="date"
-                  value={schedule.date}
-                />
-              </label>
-              <div aria-label="Pickup time" className="service-segments pkq-windows" role="radiogroup">
-                {PICKUP_WINDOWS.map((window) => (
-                  <button
-                    aria-checked={schedule.window === window}
-                    className={`segment${schedule.window === window ? " active" : ""}`}
-                    disabled={!editable}
-                    key={window}
-                    onClick={() => setSchedule((current) => ({ ...current, window }))}
-                    role="radio"
-                    type="button"
-                  >
-                    {PICKUP_WINDOW_LABELS[window]}
-                  </button>
-                ))}
-              </div>
-              <small className="lst-hint">The customer sees this day and time on their estimate.</small>
-            </div>
+              {isAsk && mayAskQuestion(row) && (
+                <button className="lst-btn ghost pkq-big-btn" disabled={!editable} onClick={() => setAsking(true)} type="button"><MessageCircle aria-hidden="true" size={18} /> <span>Ask the customer a question</span></button>
+              )}
+              <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
+              {confirmedHint}
+              {messages}
+            </>
           )}
-          {!(kgOn && kgScope.tenths === null && restTotal === 0) && <p className="pkq-total"><span>{kgOn && kgScope.tenths === null ? "Total if it is 10 kg" : isAsk ? "Total the customer sees" : "Estimated total"}</span> <strong data-no-translate>{total === null || takenCount === 0 ? "—" : moneyText(total, l)}</strong></p>}
-          {takenCount === 0 && <p className="pkq-taken none" role="status">You cannot take any item. Use Not for us instead.</p>}
-          {takenCount > 0 && takenCount < pieces.length && (
-            <p className="pkq-taken" role="status">
-              <span data-no-translate>{l === "fr" ? `Pour ${takenCount} article${takenCount > 1 ? "s" : ""} sur ${pieces.length}.` : `For ${takenCount} of ${pieces.length} items.`}</span>{" "}
-              <span>The customer is told which items you do not take.</span>
-            </p>
-          )}
-          {raising && estimate && (
-            <div className="pkq-raise">
-              <strong><span>This price is higher than the one you sent</span> <span data-no-translate>{`(${storedPerKgText(row, l) || moneyText(estimate.totalCents, l)})`}</span></strong>
-              <small>The customer sees the old price, the new price and your reason.</small>
-              <label className="lst-field wide">
-                <span>Why is it higher?</span>
-                <select disabled={!editable} onChange={(event) => setRaise((r) => ({ ...r, reason: event.target.value as RaiseReason | "" }))} value={raise.reason}>
-                  <option value="">Choose a reason</option>
-                  {RAISE_REASONS.map((reason) => (
-                    <option key={reason} value={reason}>{RAISE_REASON_LABELS[reason]}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="lst-field wide">
-                <span>{raise.reason === "other" ? "Say why" : "More details (optional)"}</span>
-                <input disabled={!editable} maxLength={RAISE_TEXT_MAX} onChange={(event) => setRaise((r) => ({ ...r, text: event.target.value }))} value={raise.text} />
-              </label>
-            </div>
-          )}
-          {savings && savings.savedCents > 0 && savings.normalItemsCents !== null && (
-            <p className="pkq-saving">
-              <span>The customer sees a discount:</span>{" "}
-              <s data-no-translate>{moneyText(savings.normalItemsCents, l)}</s>{" "}
-              <strong data-no-translate>{moneyText(savings.itemsCents, l)}</strong>{" "}
-              <span data-no-translate>{l === "fr" ? `(économie ${moneyText(savings.savedCents, l)})` : `(saves ${moneyText(savings.savedCents, l)})`}</span>
-            </p>
-          )}
-          {savings && savings.savedCents > 0 && (
-            <label className="pkq-forall">
-              <input checked={draft.forAll === true} disabled={!editable} onChange={(event) => setDraft((d) => ({ ...d, forAll: event.target.checked }))} type="checkbox" />
-              <span>
-                <strong>Only if they send everything</strong>
-                <small>If they bring less, the price goes back to normal. You can still keep the discount.</small>
-              </span>
-            </label>
-          )}
-          {isAsk && usualRange && (
-            <div className="pkq-usual">
-              <strong>Usual price on Laawol</strong>
-              <span data-no-translate>{usualRangeText(usualRange, countryName({ id: str(row.destinationCountryId, 60), name: str(row.destinationCountryName, 120) }, l), l)}</span>
-              <small>From prices customers chose in the last 90 days. Not from this request.</small>
-            </div>
-          )}
-          <div className="lst-field wide pkr-transit-form">
-            <label className="lst-field wide">
-              <span>Arrives in about</span>
-              <select aria-label="Arrives in about" disabled={!editable} onChange={(event) => setTransit(event.target.value)} value={transit}>
-                <option value="">{priceFormWords(l).choose}</option>
-                {transitOptions(arriveMode, transit).map(([min, max]) => (
-                  <option key={`${min}-${max}`} value={`${min}-${max}`}>{transitLabel({ minDays: min, maxDays: max }, l)}</option>
-                ))}
-              </select>
-              <small>Counting from drop-off</small>
-            </label>
-            {neededBy && (
-              <div role="group" aria-label={canMeetWords(neededBy.date, l).question}>
-                <span data-no-translate>{canMeetWords(neededBy.date, l).question}</span>
-                <div className="pkr-transit-meet">
-                  {(["yes", "maybe", "no"] as const).map((answer) => (
-                    <button aria-pressed={canMeet === answer} data-no-translate disabled={!editable} key={answer} onClick={() => { meetTouched.current = true; setCanMeet(answer); }} type="button">{canMeetWords(neededBy.date, l).answers[answer]}</button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-          <label className="lst-field wide">
-            <span>Note for the customer (optional)</span>
-            <input disabled={!editable} maxLength={300} onChange={(event) => setNote(event.target.value)} value={note} />
-          </label>
-          {isAsk && (
-            <ul className="pkq-ask-notes">
-              <li>The customer also sees your rating and your next container.</li>
-              <li>Other businesses never see your price.</li>
-              <li>Your price is held for 48 hours.</li>
-              <li>You can correct your price until the customer chooses. A higher price needs a reason.</li>
-            </ul>
-          )}
-          <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
-          {estimate && status === "confirmed" && <p className="lst-hint">The customer confirmed <span data-no-translate>{storedPerKgText(row, l) || moneyText(Number(row.confirmedTotalCents) || 0, l)}</span>. A higher total asks them to confirm again; a lower one is only told.</p>}
-          <BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} />
-          <HistoryList row={row} />
           {error && <div className="lst-form-error" ref={errorRef} role="alert">{error}</div>}
         </div>
-        <footer className="lst-modal-foot">
-          <button className="lst-btn ghost danger" disabled={Boolean(busy)} onClick={() => setClosing(true)} type="button"><XCircle size={16} aria-hidden="true" /> {isAsk ? "Not for us" : status === "confirmed" ? "Cancel request" : "Decline request"}</button>
-          {status === "estimate_sent" && estimate && !isAsk && !requestContactSealed(row) && (
-            <button className="lst-btn ghost" data-loading={busy === "phone"} disabled={Boolean(busy)} onClick={() => void agreedByPhone()} type="button"><Phone size={16} aria-hidden="true" /> Customer agreed by phone</button>
-          )}
-          <button className="lst-add" data-loading={busy === "send"} disabled={!editable || Boolean(busy)} onClick={() => void send()} type="button">
-            {busy === "send" ? "Sending..." : isAsk ? "Send price" : "Send estimate on WhatsApp"}
-          </button>
-        </footer>
+        {closedView ? (
+          <footer className="lst-modal-foot">
+            <button className="lst-btn ghost" onClick={onClose} type="button">Close</button>
+          </footer>
+        ) : sentView ? (
+          <footer className="lst-modal-foot">
+            <button className="lst-btn ghost danger" disabled={Boolean(busy)} onClick={() => setClosing(true)} type="button"><XCircle size={16} aria-hidden="true" /> {declineLabel}</button>
+            <button className="lst-add" disabled={Boolean(busy)} onClick={() => setView("form")} type="button"><Pencil aria-hidden="true" size={16} /> <span>Change my price</span></button>
+          </footer>
+        ) : (
+          <footer className="lst-modal-foot pkq-sendbar">
+            {takenCount === 0 && <p className="pkq-taken none" role="status">You cannot take any item. Use Not for us instead.</p>}
+            {takenCount > 0 && takenCount < pieces.length && (
+              <p className="pkq-taken" role="status">
+                <span data-no-translate>{l === "fr" ? `Pour ${takenCount} article${takenCount > 1 ? "s" : ""} sur ${pieces.length}.` : `For ${takenCount} of ${pieces.length} items.`}</span>{" "}
+                <span>The customer is told which items you do not take.</span>
+              </p>
+            )}
+            <div className="pkq-sendbar-main">
+              {showTotal ? (
+                <p className="pkq-sendbar-total"><span>{totalLabel}</span> <strong data-no-translate>{total === null || takenCount === 0 ? "—" : moneyText(total, l)}</strong></p>
+              ) : <span />}
+              <button className="lst-add pkq-send" data-loading={busy === "send"} disabled={!editable || Boolean(busy)} onClick={() => void send()} type="button">
+                <Send aria-hidden="true" size={18} /> <span>{busy === "send" ? "Sending..." : isAsk ? (estimate ? "Change my price" : "Send price") : "Send estimate on WhatsApp"}</span>
+              </button>
+            </div>
+            <div className="pkq-sendbar-quiet">
+              {estimate && !isAsk && (status === "estimate_sent" || status === "confirmed") && (
+                <button className="pkq-quiet" disabled={Boolean(busy)} onClick={() => { setError(""); setView("sent"); }} type="button">Back</button>
+              )}
+              <button className="pkq-quiet danger" disabled={Boolean(busy)} onClick={() => setClosing(true)} type="button"><XCircle size={16} aria-hidden="true" /> <span>{declineLabel}</span></button>
+            </div>
+          </footer>
+        )}
       </div>
       {closing && (
         <CloseRequestDialog businessId={businessId} kind={status === "confirmed" ? "cancel" : "decline"} onClose={() => setClosing(false)} onDone={(message) => { onFlash(message); onClose(); }} optionalReason={isAsk} requestId={requestId} />
       )}
+      {asking && <AskQuestionDialog businessId={businessId} onClose={() => setAsking(false)} onFlash={onFlash} requestId={requestId} />}
       {askingAbout && (
         <ItemQuestionDialog
           businessId={businessId}
@@ -1452,7 +1892,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
           requestId={requestId}
           title={(() => {
             const piece = pieces.find((p) => p.id === askingAbout);
-            return piece ? piece.description || pieceKindLabel(piece.kind, l) : "";
+            return piece ? pieceTitleOf(piece, l) : "";
           })()}
         />
       )}
@@ -1720,6 +2160,14 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
           <button aria-label="Close" className="lst-icon-btn" onClick={onClose} type="button"><X size={18} /></button>
         </header>
         <div className="lst-modal-body">
+          {/* docs/BUSINESS_REQUEST_SIMPLE.md §2: where it stands, and the price, big. */}
+          <ProgressSteps row={row} />
+          {estimate && (
+            <div className="pkq-price-big">
+              <small>Your price</small>
+              <strong data-no-translate>{storedPerKgText(row, l) || moneyText(estimate.totalCents, l)}</strong>
+            </div>
+          )}
           <div className="pkq-detail"><PersonLines row={row} withMessage /><WhenLine row={row} /><ToUsCardLines row={row} /></div>
           <ToUsHandoverBlock businessId={businessId} enabled onFlash={onFlash} row={row} />
           <div className="pkq-pieces">
@@ -1737,7 +2185,6 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
               </div>
             ))}
           </div>
-          {estimate && <p className="pkq-total"><span>{storedPerKg(row)?.tenths === null ? "Price per kg" : "Estimated total"}</span> <strong data-no-translate>{storedPerKgText(row, l) || moneyText(estimate.totalCents, l)}</strong></p>}
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
           <BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} />
         </div>
