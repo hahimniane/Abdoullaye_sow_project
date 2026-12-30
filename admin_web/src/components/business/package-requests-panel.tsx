@@ -1298,17 +1298,20 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
     byKg: inKg.has(piece.id),
   })), split);
   const editable = lockState === "mine";
-  const moreShown = moreChoice ?? moreOptionsOpen({
+  // "Arrives in about" / "Can you make it by" are required, so they sit on the main form, not under More options.
+  const moreAuto = moreOptionsOpen({
     oneTotal: pieces.length > 1 && oneTotal,
     free: oneTotal ? {} : draft.free,
     normals: draft.normals,
     pickupFee: collect ? pickupFee : "",
     note,
-    // Only once the lock brought the saved default, so it does not open for a moment.
-    transitMissing: editable && !transitRead,
-    canMeetMissing: editable && Boolean(neededBy) && !canMeet,
+    transitMissing: false,
+    canMeetMissing: false,
     optionError,
   });
+  // Once open (by itself or by hand) it stays open, so it never closes while someone types in it.
+  useEffect(() => { if (moreAuto && moreChoice === null) setMoreChoice(true); }, [moreAuto, moreChoice]);
+  const moreShown = moreChoice ?? moreAuto;
 
   const takeLock = useCallback(async () => {
     setBusy("lock");
@@ -1483,9 +1486,9 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
             <small className="pkq-tag list">Free</small>
           ) : listCents !== null ? (
             <small className="pkq-tag list"><span>From your price list</span><span data-no-translate>{` · ${moneyText(listCents, l)}`}</span></small>
-          ) : (
+          ) : needs ? (
             <small className="pkq-tag quote">Needs your price</small>
-          )}
+          ) : null}
           <RequestCarDetail lang={l} piece={raw} />
           <RequestBoxDetail lang={l} piece={raw} />
           <RequestInsideDetail lang={l} piece={raw} />
@@ -1784,28 +1787,6 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                         <small className="lst-hint">The customer sees this day and time on their estimate.</small>
                       </div>
                     )}
-                    <div className="lst-field wide pkr-transit-form">
-                      <label className="lst-field wide">
-                        <span>Arrives in about</span>
-                        <select aria-label="Arrives in about" disabled={!editable} onChange={(event) => setTransit(event.target.value)} value={transit}>
-                          <option value="">{priceFormWords(l).choose}</option>
-                          {transitOptions(arriveMode, transit).map(([min, max]) => (
-                            <option key={`${min}-${max}`} value={`${min}-${max}`}>{transitLabel({ minDays: min, maxDays: max }, l)}</option>
-                          ))}
-                        </select>
-                        <small>Counting from drop-off</small>
-                      </label>
-                      {neededBy && (
-                        <div role="group" aria-label={canMeetWords(neededBy.date, l).question}>
-                          <span data-no-translate>{canMeetWords(neededBy.date, l).question}</span>
-                          <div className="pkr-transit-meet">
-                            {(["yes", "maybe", "no"] as const).map((answer) => (
-                              <button aria-pressed={canMeet === answer} data-no-translate disabled={!editable} key={answer} onClick={() => { meetTouched.current = true; setCanMeet(answer); }} type="button">{canMeetWords(neededBy.date, l).answers[answer]}</button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
                     <label className="lst-field wide">
                       <span>Note for the customer (optional)</span>
                       <input disabled={!editable} maxLength={300} onChange={(event) => setNote(event.target.value)} value={note} />
@@ -1831,6 +1812,28 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                   </div>
                 )}
               </section>
+                <div className="lst-field wide pkr-transit-form">
+                  <label className="lst-field wide">
+                    <span>Arrives in about</span>
+                    <select aria-label="Arrives in about" disabled={!editable} onChange={(event) => setTransit(event.target.value)} value={transit}>
+                      <option value="">{priceFormWords(l).choose}</option>
+                      {transitOptions(arriveMode, transit).map(([min, max]) => (
+                        <option key={`${min}-${max}`} value={`${min}-${max}`}>{transitLabel({ minDays: min, maxDays: max }, l)}</option>
+                      ))}
+                    </select>
+                    <small>Counting from drop-off</small>
+                  </label>
+                  {neededBy && (
+                    <div role="group" aria-label={canMeetWords(neededBy.date, l).question}>
+                      <span data-no-translate>{canMeetWords(neededBy.date, l).question}</span>
+                      <div className="pkr-transit-meet">
+                        {(["yes", "maybe", "no"] as const).map((answer) => (
+                          <button aria-pressed={canMeet === answer} data-no-translate disabled={!editable} key={answer} onClick={() => { meetTouched.current = true; setCanMeet(answer); }} type="button">{canMeetWords(neededBy.date, l).answers[answer]}</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               {isAsk && mayAskQuestion(row) && (
                 <button className="lst-btn ghost pkq-big-btn" disabled={!editable} onClick={() => setAsking(true)} type="button"><MessageCircle aria-hidden="true" size={18} /> <span>Ask the customer a question</span></button>
               )}
