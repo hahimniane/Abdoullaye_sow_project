@@ -216,6 +216,10 @@ test("could not connect: the SDK fails to load, or nothing happens within the sa
   assert.equal(h.phase(), "connecting");
 });
 
+test("ringing outlasts the company's 18 s plus Laawol's 25 s fallback", () => {
+  assert.ok(RING_SAFETY_MS >= 55_000, String(RING_SAFETY_MS));
+});
+
 test("ringing that never ends is given up on, and asked about", async () => {
   const h = harness({ checks: [{ status: "missed" }] });
   h.controller.call();

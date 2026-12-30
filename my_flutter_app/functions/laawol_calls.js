@@ -44,7 +44,14 @@ const DEFAULTS = Object.freeze({dailyMinutesPerCustomer: 30,
 const TOKEN_TTL_SECONDS = 600;
 // A call that never reached Twilio within the token's life is not placed.
 const START_WINDOW_MS = TOKEN_TTL_SECONDS * 1000;
-const DIAL_TIMEOUT_SECONDS = 25;
+// The company rings 18 s, before most cell voicemails pick up; when it does
+// not answer and platformConfig/calls.fallbackPhone is set, Laawol's own
+// phone rings 25 s (docs/LAAWOL_CALLS.md "No answer -> Laawol").
+const BUSINESS_RING_SECONDS = 18;
+const FALLBACK_RING_SECONDS = 25;
+// laawolCallStatus?callId=&stage=fallback: the Dial action of that second
+// leg. Never rings anyone again.
+const STAGE_FALLBACK = "fallback";
 const PAGE_SIZE = 50;
 const VOICE_MAX_BYTES = 5 * 1024 * 1024;
 const REGION = "us-central1";
@@ -149,18 +156,21 @@ function twimlResponse(inner) {
 
 /**
  * The TwiML that rings the company: Laawol's number shows, the company hears
- * the whisper on pick-up, the call ends at the time limit.
+ * the whisper on pick-up, the call ends at the time limit. The fallback leg
+ * (Laawol's own phone) is the same Dial with a longer ring.
  *
  * @param {object} args {callerId, businessE164, timeLimitSeconds, actionUrl,
- *   whisperUrl}.
+ *   whisperUrl, timeoutSeconds (ring time; default the company's 18 s)}.
  * @return {string} TwiML.
  */
 function buildDialTwiml({callerId, businessE164, timeLimitSeconds, actionUrl,
-  whisperUrl}) {
+  whisperUrl, timeoutSeconds = BUSINESS_RING_SECONDS}) {
   const limit = Math.max(1, Math.floor(Number(timeLimitSeconds) || 0));
+  const ring = Math.max(5, Math.floor(Number(timeoutSeconds) ||
+    BUSINESS_RING_SECONDS));
   return twimlResponse(
       `<Dial callerId="${xmlEscape(callerId)}" timeLimit="${limit}" ` +
-      `timeout="${DIAL_TIMEOUT_SECONDS}" answerOnBridge="true" ` +
+      `timeout="${ring}" answerOnBridge="true" ` +
       `action="${xmlEscape(actionUrl)}" method="POST">` +
       `<Number url="${xmlEscape(whisperUrl)}" method="POST">` +
       `${xmlEscape(businessE164)}</Number></Dial>`);
@@ -268,6 +278,82 @@ function callOutcome(dialCallStatus, durationSeconds) {
 }
 
 /**
+ * @param {*} value platformConfig/calls.fallbackPhone.
+ * @return {string} A US +1 E.164 number, or "" (anything else is ignored).
+ */
+function usFallbackPhone(value) {
+  const compact = String(value ?? "").replace(/[\s().-]/g, "");
+  return /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(compact) ? compact : "";
+}
+
+/**
+ * @param {string} e164 A number.
+ * @return {string} "…1234": the last four digits only (what the call record
+ *   keeps of the fallback phone).
+ */
+function maskedLast4(e164) {
+  const digits = String(e164 ?? "").replace(/\D/g, "");
+  return digits.length >= 4 ? `\u2026${digits.slice(-4)}` : "";
+}
+
+// The company's Dial ended in one of these with no talk: try Laawol's phone.
+// "canceled" is the customer hanging up, so it never rings anyone.
+const FALLBACK_DIAL_STATUSES = Object.freeze(["busy", "no-answer", "failed",
+  "completed"]);
+// The customer's own leg (Twilio's CallStatus on the Dial action) is gone.
+const CALLER_GONE = Object.freeze(["completed", "canceled", "busy", "failed",
+  "no-answer"]);
+
+/**
+ * Whether the company's missed leg goes on to Laawol's phone, and where.
+ *
+ * @param {object} args {fallbackPhone (the switch's), businessE164 (what the
+ *   company leg rang), dialCallStatus, dialSeconds (DialCallDuration),
+ *   callStatus (the customer's leg), stage ("" | "fallback"), tried (the call
+ *   already carries a fallback)}.
+ * @return {string} The +1 number to ring, or "" (today's hang-up).
+ */
+function fallbackRingTo({fallbackPhone, businessE164, dialCallStatus,
+  dialSeconds, callStatus, stage = "", tried = false} = {}) {
+  const to = usFallbackPhone(fallbackPhone);
+  if (!to || stage === STAGE_FALLBACK || tried) return "";
+  const business = String(businessE164 ?? "").replace(/[\s().-]/g, "");
+  if (business === to) return "";
+  const status = text(dialCallStatus, 40).toLowerCase();
+  if (!FALLBACK_DIAL_STATUSES.includes(status) ||
+      callOutcome(status, dialSeconds) !== STATUS.MISSED) {
+    return "";
+  }
+  if (CALLER_GONE.includes(text(callStatus, 40).toLowerCase())) return "";
+  return to;
+}
+
+/**
+ * What the customer's screen reads (getLaawolCall): the company's outcome,
+ * except that a call Laawol's phone answered ended normally ("answered",
+ * its seconds), and one still ringing Laawol's phone is "ringing" (the
+ * screen keeps checking). The company keeps its missed call.
+ *
+ * @param {object} call The stored call.
+ * @return {{status: string, seconds: number}}
+ */
+function customerViewOf(call = {}) {
+  const status = String(call.status || "");
+  const seconds = Number(call.seconds) || 0;
+  const fallback = call.fallback && typeof call.fallback === "object" ?
+    call.fallback : null;
+  if (status !== STATUS.MISSED || !fallback) return {status, seconds};
+  if (fallback.outcome === STATUS.ANSWERED) {
+    return {status: STATUS.ANSWERED,
+      seconds: Number(fallback.seconds) || 0};
+  }
+  if (fallback.outcome === STATUS.RINGING) {
+    return {status: STATUS.RINGING, seconds: 0};
+  }
+  return {status, seconds};
+}
+
+/**
  * @param {*} usedSeconds Seconds talked today.
  * @param {*} dailyMinutes The daily allowance.
  * @return {number} Seconds left today (never below 0).
@@ -303,7 +389,8 @@ function usageDocId(uid, nowMs) {
  * The switch, with defaults. Missing or `enabled !== true` is off.
  *
  * @param {*} data platformConfig/calls.
- * @return {{enabled: boolean, dailyMinutesPerCustomer: number,
+ * @return {{enabled: boolean, testUids: string[], testRingTo: string,
+ *   fallbackPhone: string, dailyMinutesPerCustomer: number,
  *   maxCallMinutes: number}}
  */
 function callsSwitchOf(data) {
@@ -323,6 +410,9 @@ function callsSwitchOf(data) {
     enabled: row.enabled === true,
     testUids,
     testRingTo,
+    // No answer -> Laawol (owner 12/30): a US number that rings when the
+    // company does not answer. Missing or not +1 = no fallback.
+    fallbackPhone: usFallbackPhone(row.fallbackPhone),
     dailyMinutesPerCustomer: positive(row.dailyMinutesPerCustomer,
         DEFAULTS.dailyMinutesPerCustomer),
     maxCallMinutes: positive(row.maxCallMinutes, DEFAULTS.maxCallMinutes),
@@ -910,12 +1000,15 @@ function createLaawolCallsHandlers(deps) {
       null;
     if (!snap?.exists) throw refuse("not-found", "call_not_found");
     const call = snap.data() || {};
-    if (String(call.customerUid) !== uid &&
-        !(await isStaffOf(uid, String(call.businessId)))) {
+    const customer = String(call.customerUid) === uid;
+    if (!customer && !(await isStaffOf(uid, String(call.businessId)))) {
       throw refuse("permission-denied", "not_your_call");
     }
-    return {status: String(call.status || ""),
-      seconds: Number(call.seconds) || 0,
+    // The customer whose call Laawol's phone answered sees a normal end;
+    // the company's staff still see their missed call.
+    const view = customer ? customerViewOf(call) :
+      {status: String(call.status || ""), seconds: Number(call.seconds) || 0};
+    return {status: view.status, seconds: view.seconds,
       businessName: String(call.businessName || "")};
   }
 
@@ -1031,16 +1124,12 @@ function createLaawolCallsHandlers(deps) {
       sendXml(res, rejectTwiml());
       return;
     }
-    const secrets = twilio();
-    const base = project();
-    const query = `?callId=${encodeURIComponent(callId)}`;
     sendXml(res, buildDialTwiml({
-      callerId: text(secrets.callerId, 20),
+      callerId: text(twilio().callerId, 20),
       businessE164: String(call.businessPhoneE164 || ""),
       timeLimitSeconds: Number(call.maxSeconds) ||
         DEFAULTS.maxCallMinutes * 60,
-      actionUrl: `${functionUrl(base, FUNCTION_NAMES.STATUS)}${query}`,
-      whisperUrl: `${functionUrl(base, FUNCTION_NAMES.WHISPER)}${query}`,
+      ...dialUrls(callId),
     }));
   }
 
@@ -1061,8 +1150,48 @@ function createLaawolCallsHandlers(deps) {
   }
 
   /**
+   * The urls of the next Dial for a call.
+   *
+   * @param {string} callId The call.
+   * @param {string} stage "" | "fallback".
+   * @return {{actionUrl: string, whisperUrl: string}}
+   */
+  function dialUrls(callId, stage = "") {
+    const base = project();
+    const query = `?callId=${encodeURIComponent(callId)}`;
+    return {
+      actionUrl: `${functionUrl(base, FUNCTION_NAMES.STATUS)}${query}` +
+        (stage ? `&stage=${stage}` : ""),
+      whisperUrl: `${functionUrl(base, FUNCTION_NAMES.WHISPER)}${query}`,
+    };
+  }
+
+  /**
+   * Adds talked seconds to the customer's day (the day the call started: a
+   * call across midnight counts for the day it was placed).
+   *
+   * @param {object} tx The transaction.
+   * @param {object} row The stored call.
+   * @param {number} seconds Talked.
+   * @param {number} nowMs Now.
+   */
+  function countSeconds(tx, row, seconds, nowMs) {
+    const uid = String(row.customerUid || "");
+    if (!uid || !(seconds > 0)) return;
+    tx.set(db().collection(USAGE).doc(usageDocId(uid,
+        Number(row.createdAtMs) || nowMs)), {
+      uid,
+      secondsUsed: FieldValue.increment(seconds),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, {merge: true});
+  }
+
+  /**
    * laawolCallStatus?callId= (the Dial action): answered or missed, the
    * minutes counted, the staff told. A repeated report changes nothing.
+   * A missed company leg rings platformConfig/calls.fallbackPhone once
+   * (docs/LAAWOL_CALLS.md "No answer -> Laawol"); that leg reports back
+   * with &stage=fallback.
    *
    * @param {object} req The request.
    * @param {object} res The response.
@@ -1076,35 +1205,67 @@ function createLaawolCallsHandlers(deps) {
       sendXml(res, hangupTwiml());
       return;
     }
+    const stage = text(req.query?.stage, 20) === STAGE_FALLBACK ?
+      STAGE_FALLBACK : "";
     const outcome = callOutcome(params.DialCallStatus,
         params.DialCallDuration);
     const seconds = outcome === STATUS.ANSWERED ?
       Math.max(0, Math.floor(Number(params.DialCallDuration) || 0)) : 0;
     const ref = db().collection(CALLS).doc(callId);
     const nowMs = now();
-    const after = await db().runTransaction(async (tx) => {
+    if (stage === STAGE_FALLBACK) {
+      // Laawol's phone: its outcome and minutes; the company was told
+      // already, so no push. Once only.
+      await db().runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const row = snap.exists ? snap.data() || {} : null;
+        if (!row || row.fallback?.outcome !== STATUS.RINGING) return;
+        tx.update(ref, {fallback: {...row.fallback, outcome, seconds,
+          dialCallStatus: text(params.DialCallStatus, 40),
+          endedAtMs: nowMs}});
+        countSeconds(tx, row, seconds, nowMs);
+      });
+      sendXml(res, hangupTwiml());
+      return;
+    }
+    const settings = await callsSwitch();
+    const result = await db().runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const row = snap.exists ? snap.data() || {} : null;
       if (!row || [STATUS.ANSWERED, STATUS.MISSED].includes(row.status)) {
         return null;
       }
-      const uid = String(row.customerUid || "");
-      tx.update(ref, {status: outcome, seconds,
+      const fallbackTo = fallbackRingTo({
+        fallbackPhone: settings.fallbackPhone,
+        businessE164: row.businessPhoneE164,
+        dialCallStatus: params.DialCallStatus,
+        dialSeconds: params.DialCallDuration,
+        callStatus: params.CallStatus, stage, tried: Boolean(row.fallback)});
+      const update = {status: outcome, seconds,
         dialCallStatus: text(params.DialCallStatus, 40),
-        endedAt: FieldValue.serverTimestamp(), endedAtMs: nowMs});
-      if (uid && seconds > 0) {
-        // The day the call started: a call across midnight counts for the
-        // day it was placed.
-        tx.set(db().collection(USAGE).doc(usageDocId(uid,
-            Number(row.createdAtMs) || nowMs)), {
-          uid,
-          secondsUsed: FieldValue.increment(seconds),
-          updatedAt: FieldValue.serverTimestamp(),
-        }, {merge: true});
+        endedAt: FieldValue.serverTimestamp(), endedAtMs: nowMs};
+      if (fallbackTo) {
+        update.fallback = {to: maskedLast4(fallbackTo),
+          outcome: STATUS.RINGING, seconds: 0, startedAtMs: nowMs};
       }
-      return {...row, status: outcome, seconds};
+      tx.update(ref, update);
+      countSeconds(tx, row, seconds, nowMs);
+      return {after: {...row, ...update}, fallbackTo};
     });
-    if (after) await pushStaff(outcome, callId, after);
+    // The company keeps its missed call (push + Calls row) either way.
+    if (result) await pushStaff(outcome, callId, result.after);
+    if (result?.fallbackTo) {
+      const call = result.after;
+      sendXml(res, buildDialTwiml({
+        callerId: text(twilio().callerId, 20),
+        businessE164: result.fallbackTo,
+        timeLimitSeconds: Math.max(1, (Number(call.maxSeconds) ||
+          DEFAULTS.maxCallMinutes * 60) - seconds),
+        timeoutSeconds: FALLBACK_RING_SECONDS,
+        ...dialUrls(callId, STAGE_FALLBACK),
+      }));
+      return;
+    }
     sendXml(res, hangupTwiml());
   }
 
@@ -1133,6 +1294,9 @@ module.exports = {
   STATUS,
   TAP_KINDS,
   TOKEN_TTL_SECONDS,
+  BUSINESS_RING_SECONDS,
+  FALLBACK_RING_SECONDS,
+  STAGE_FALLBACK,
   buildDialTwiml,
   buildVoiceAccessToken,
   buildWhisperTwiml,
@@ -1146,18 +1310,22 @@ module.exports = {
   countryNameOfCode,
   customerCountryOf,
   customerNameOf,
+  customerViewOf,
+  fallbackRingTo,
   functionUrl,
   hangupTwiml,
   identityFromTwilio,
   maxSecondsFor,
   minutesLeftToday,
   minutesOf,
+  maskedLast4,
   phoneE164Of,
   rejectTwiml,
   secondsLeftToday,
   signedUrlCandidates,
   twilioRequestSigned,
   twilioSignatureValid,
+  usFallbackPhone,
   usageDocId,
   voicePathFor,
   xmlEscape,

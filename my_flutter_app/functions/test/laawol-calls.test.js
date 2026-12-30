@@ -75,7 +75,7 @@ describe("TwiML", () => {
       whisperUrl: "https://x.test/laawolCallWhisper?callId=\"q\""});
     assert.equal(xml,
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>" +
-        "<Dial callerId=\"+15555550100\" timeLimit=\"900\" timeout=\"25\" " +
+        "<Dial callerId=\"+15555550100\" timeLimit=\"900\" timeout=\"18\" " +
         "answerOnBridge=\"true\" " +
         "action=\"https://x.test/laawolCallStatus?callId=a&amp;b=&lt;c&gt;\"" +
         " method=\"POST\"><Number " +
@@ -249,11 +249,11 @@ describe("the switch", () => {
       assert.equal(calls.callsSwitchOf(data).enabled, false);
     }
     assert.deepEqual(calls.callsSwitchOf({enabled: true}),
-        {enabled: true, testUids: [], testRingTo: "",
+        {enabled: true, testUids: [], testRingTo: "", fallbackPhone: "",
           dailyMinutesPerCustomer: 30, maxCallMinutes: 15});
     assert.deepEqual(calls.callsSwitchOf({enabled: true,
       dailyMinutesPerCustomer: 10, maxCallMinutes: -1}),
-    {enabled: true, testUids: [], testRingTo: "",
+    {enabled: true, testUids: [], testRingTo: "", fallbackPhone: "",
       dailyMinutesPerCustomer: 10, maxCallMinutes: 15});
   });
 
@@ -406,5 +406,316 @@ describe("which number a call rings", () => {
     assert.equal(ring(null, {}), "+19145989154");
     assert.equal(calls.businessRingTo(null, null), "");
     assert.equal(calls.businessRingTo({phone: ""}, null), "");
+  });
+});
+
+// No answer -> Laawol (docs/LAAWOL_CALLS.md): a company that does not
+// answer in 18 s hands the call to platformConfig/calls.fallbackPhone.
+describe("no answer -> Laawol: the pure part", () => {
+  const OWN = "+19175550123";
+  const missed = {fallbackPhone: OWN, businessE164: "+19145989154",
+    dialCallStatus: "no-answer", dialSeconds: "0", callStatus: "in-progress"};
+
+  it("only a US +1 number is a fallback phone", () => {
+    assert.equal(calls.usFallbackPhone("+1 (917) 555-0123"), OWN);
+    for (const bad of ["", null, undefined, "9175550123", "+19175550",
+      "+224621000000", "+33612345678", "+10175550123", "+19171550123",
+      "tel:+19175550123", 19175550123]) {
+      assert.equal(calls.usFallbackPhone(bad), "", String(bad));
+    }
+    assert.equal(calls.callsSwitchOf({fallbackPhone: OWN}).fallbackPhone,
+        OWN);
+    assert.equal(calls.callsSwitchOf({fallbackPhone: "+224621000000"})
+        .fallbackPhone, "");
+    assert.equal(calls.maskedLast4(OWN), "\u20260123");
+    assert.equal(calls.maskedLast4("12"), "");
+  });
+
+  it("rings the fallback for busy / no-answer / failed / completed 0 s",
+      () => {
+        for (const [dialCallStatus, dialSeconds] of [["no-answer", "0"],
+          ["busy", "0"], ["failed", ""], ["completed", "0"],
+          ["NO-ANSWER", undefined]]) {
+          assert.equal(calls.fallbackRingTo({...missed, dialCallStatus,
+            dialSeconds}), OWN, dialCallStatus);
+        }
+        // Twilio's CallStatus may say the customer's leg still rings.
+        assert.equal(calls.fallbackRingTo({...missed, callStatus: "ringing"}),
+            OWN);
+        assert.equal(calls.fallbackRingTo({...missed, callStatus: undefined}),
+            OWN);
+      });
+
+  it("never when unset, invalid, the same number, answered, the customer " +
+      "hung up, or already tried", () => {
+    const none = (change) => assert.equal(calls.fallbackRingTo({...missed,
+      ...change}), "", JSON.stringify(change));
+    none({fallbackPhone: ""});
+    none({fallbackPhone: undefined});
+    none({fallbackPhone: "+224621000000"});
+    none({fallbackPhone: "9175550123"});
+    none({businessE164: OWN});
+    none({dialCallStatus: "completed", dialSeconds: "40"});
+    none({dialCallStatus: "answered", dialSeconds: "40"});
+    none({dialCallStatus: "canceled"});
+    none({dialCallStatus: ""});
+    none({callStatus: "completed"});
+    none({callStatus: "canceled"});
+    none({stage: calls.STAGE_FALLBACK});
+    none({tried: true});
+    assert.equal(calls.fallbackRingTo(), "");
+  });
+
+  it("the company rings 18 s, the fallback 25 s", () => {
+    assert.equal(calls.BUSINESS_RING_SECONDS, 18);
+    assert.equal(calls.FALLBACK_RING_SECONDS, 25);
+    const args = {callerId: "+18885550100", businessE164: OWN,
+      timeLimitSeconds: 900, actionUrl: "a", whisperUrl: "w"};
+    assert.match(calls.buildDialTwiml(args), / timeout="18" /);
+    assert.match(calls.buildDialTwiml({...args, timeoutSeconds: 25}),
+        / timeout="25" /);
+  });
+
+  it("the customer sees a normal end when the fallback answered", () => {
+    assert.deepEqual(calls.customerViewOf({status: "missed", seconds: 0,
+      fallback: {outcome: "answered", seconds: 95}}),
+    {status: "answered", seconds: 95});
+    assert.deepEqual(calls.customerViewOf({status: "missed",
+      fallback: {outcome: "ringing", seconds: 0}}),
+    {status: "ringing", seconds: 0});
+    assert.deepEqual(calls.customerViewOf({status: "missed",
+      fallback: {outcome: "missed", seconds: 0}}),
+    {status: "missed", seconds: 0});
+    assert.deepEqual(calls.customerViewOf({status: "missed", seconds: 0}),
+        {status: "missed", seconds: 0});
+    assert.deepEqual(calls.customerViewOf({status: "answered", seconds: 30}),
+        {status: "answered", seconds: 30});
+  });
+});
+
+// The webhook itself, on an in-memory Firestore (the emulator suite covers
+// the rest of the handler).
+describe("no answer -> Laawol: laawolCallStatus", () => {
+  const AUTH_TOKEN = "test-auth-token-0123456789abcdef";
+  const PROJECT = "demo-calls";
+  const OWN = "+19175550123";
+
+  /**
+   * @param {object} switchDoc platformConfig/calls.
+   * @return {object} {handlers, docs, pushes}.
+   */
+  function world(switchDoc) {
+    const docs = new Map();
+    docs.set("platformConfig/calls", switchDoc);
+    const pushes = [];
+    const apply = (key, data, merge) => {
+      const old = docs.get(key) || {};
+      const next = merge ? {...old} : {};
+      for (const [k, v] of Object.entries(data)) {
+        next[k] = v && v.__inc !== undefined ? (Number(old[k]) || 0) +
+          v.__inc : v;
+      }
+      docs.set(key, next);
+    };
+    const refOf = (key) => ({
+      key,
+      get: async () => ({exists: docs.has(key), data: () => docs.get(key)}),
+    });
+    const db = {
+      collection: (name) => ({doc: (id) => refOf(`${name}/${id}`)}),
+      runTransaction: async (fn) => fn({
+        get: (ref) => ref.get(),
+        update: (ref, data) => apply(ref.key, data, true),
+        set: (ref, data, opts) => apply(ref.key, data, opts?.merge === true),
+      }),
+    };
+    const handlers = calls.createLaawolCallsHandlers({
+      admin: {firestore: () => db},
+      HttpsError: class extends Error {},
+      logger: {warn: () => {}},
+      FieldValue: {serverTimestamp: () => "ts",
+        increment: (n) => ({__inc: n})},
+      staffOf: async () => new Map([["owner", {id: "owner"}]]),
+      notify: async (payload) => pushes.push(payload),
+      recipientLanguage: () => "en",
+      relatedRecordFields: () => ({}),
+      requireBusinessPermission: async (uid) => {
+        if (uid !== "owner") throw new Error("not staff");
+      },
+      staffSection: "containers",
+      twilio: () => ({authToken: AUTH_TOKEN, callerId: "+18885550100"}),
+      project: () => PROJECT,
+      nowMs: () => Date.UTC(2026, 11, 30, 17, 0),
+    });
+    return {handlers, docs, pushes};
+  }
+
+  const sign = (url, params) => crypto.createHmac("sha1", AUTH_TOKEN)
+      .update(Object.keys(params).sort().reduce((all, k) =>
+        all + k + params[k], url)).digest("base64");
+
+  async function report(handlers, params, query) {
+    const url = calls.functionUrl(PROJECT, "laawolCallStatus") + query;
+    const res = {statusCode: 0, body: "", headers: {}};
+    res.set = (k, v) => {
+      res.headers[k.toLowerCase()] = v;
+      return res;
+    };
+    res.status = (code) => {
+      res.statusCode = code;
+      return res;
+    };
+    res.send = (body) => {
+      res.body = body;
+      return res;
+    };
+    const search = new URLSearchParams(query.replace(/^\?/, ""));
+    await handlers.laawolCallStatus({method: "POST", body: params,
+      query: Object.fromEntries(search.entries()),
+      headers: {"x-twilio-signature": sign(url, params)},
+      originalUrl: `/${query}`}, res);
+    return res;
+  }
+
+  const ringing = (docs, extra = {}) => docs.set("laawolCalls/c1", {
+    customerUid: "u1", customerName: "Fatou", businessId: "keren",
+    businessName: "Keren Auto Sales", businessPhoneE164: "+13475628973",
+    status: "ringing", seconds: 0, maxSeconds: 900,
+    createdAtMs: Date.UTC(2026, 11, 30, 16, 59), ...extra});
+  const usage = (docs) => docs.get("laawolCallUsage/u1_2026-12-30");
+  const noAnswer = {DialCallStatus: "no-answer", DialCallDuration: "0",
+    CallStatus: "in-progress", CallSid: "CA1"};
+
+  it("missed company -> rings the owner once, with the same whisper; " +
+      "his minutes count; the customer sees a normal end", async () => {
+    const {handlers, docs, pushes} = world({enabled: true,
+      fallbackPhone: OWN});
+    ringing(docs);
+    const first = await report(handlers, noAnswer, "?callId=c1");
+    assert.equal(first.statusCode, 200);
+    const base = `https://us-central1-${PROJECT}.cloudfunctions.net`;
+    assert.equal(first.body, calls.buildDialTwiml({
+      callerId: "+18885550100", businessE164: OWN, timeLimitSeconds: 900,
+      timeoutSeconds: 25,
+      actionUrl: `${base}/laawolCallStatus?callId=c1&stage=fallback`,
+      whisperUrl: `${base}/laawolCallWhisper?callId=c1`}));
+    assert.match(first.body, /callId=c1&amp;stage=fallback/);
+    let row = docs.get("laawolCalls/c1");
+    // The company keeps its missed call and its push.
+    assert.equal(row.status, "missed");
+    assert.equal(row.seconds, 0);
+    assert.deepEqual(row.fallback, {to: "\u20260123", outcome: "ringing",
+      seconds: 0, startedAtMs: Date.UTC(2026, 11, 30, 17, 0)});
+    assert.equal(pushes.length, 1);
+    assert.equal(pushes[0].title, "Missed call: Fatou");
+    assert.equal(calls.customerViewOf(row).status, "ringing");
+
+    // A repeated company report rings no one again.
+    const again = await report(handlers, noAnswer, "?callId=c1");
+    assert.match(again.body, /<Response><Hangup\/><\/Response>$/);
+    assert.equal(pushes.length, 1);
+
+    // The owner talks 95 s: counted on the customer's day, no new push.
+    const answered = {DialCallStatus: "completed", DialCallDuration: "95",
+      CallStatus: "in-progress", CallSid: "CA1"};
+    const second = await report(handlers, answered,
+        "?callId=c1&stage=fallback");
+    assert.equal(second.statusCode, 200);
+    assert.match(second.body, /<Response><Hangup\/><\/Response>$/);
+    row = docs.get("laawolCalls/c1");
+    assert.equal(row.status, "missed");
+    assert.equal(row.fallback.outcome, "answered");
+    assert.equal(row.fallback.seconds, 95);
+    assert.equal(row.fallback.to, "\u20260123");
+    assert.equal(usage(docs).secondsUsed, 95);
+    assert.equal(pushes.length, 1);
+    assert.deepEqual(calls.customerViewOf(row),
+        {status: "answered", seconds: 95});
+
+    // Twilio retrying the fallback report counts nothing twice.
+    await report(handlers, answered, "?callId=c1&stage=fallback");
+    assert.equal(usage(docs).secondsUsed, 95);
+
+    // The customer's screen reads a normal end; the company, its miss.
+    assert.deepEqual(await handlers.getLaawolCall({auth: {uid: "u1"},
+      data: {callId: "c1"}}),
+    {status: "answered", seconds: 95, businessName: "Keren Auto Sales"});
+    assert.deepEqual(await handlers.getLaawolCall({auth: {uid: "owner"},
+      data: {callId: "c1"}}),
+    {status: "missed", seconds: 0, businessName: "Keren Auto Sales"});
+  });
+
+  it("the fallback leg not answered: missed for all, no dial", async () => {
+    const {handlers, docs} = world({enabled: true, fallbackPhone: OWN});
+    ringing(docs);
+    await report(handlers, noAnswer, "?callId=c1");
+    const res = await report(handlers, {...noAnswer,
+      DialCallStatus: "no-answer"}, "?callId=c1&stage=fallback");
+    assert.doesNotMatch(res.body, /<Dial/);
+    const row = docs.get("laawolCalls/c1");
+    assert.equal(row.fallback.outcome, "missed");
+    assert.equal(calls.customerViewOf(row).status, "missed");
+    assert.equal(usage(docs), undefined);
+  });
+
+  it("time limit = what is left of the call's maxSeconds", async () => {
+    const {handlers, docs} = world({enabled: true, fallbackPhone: OWN});
+    ringing(docs, {maxSeconds: 420});
+    const res = await report(handlers, noAnswer, "?callId=c1");
+    assert.match(res.body, /timeLimit="420" timeout="25"/);
+  });
+
+  it("today's hang-up when unset, invalid, the company's own number, or " +
+      "the customer left", async () => {
+    for (const [switchDoc, extra, params] of [
+      [{enabled: true}, {}, noAnswer],
+      [{enabled: true, fallbackPhone: "+224621000000"}, {}, noAnswer],
+      [{enabled: true, fallbackPhone: OWN}, {businessPhoneE164: OWN},
+        noAnswer],
+      [{enabled: true, fallbackPhone: OWN}, {},
+        {...noAnswer, CallStatus: "completed", DialCallStatus: "canceled"}],
+      [{enabled: true, fallbackPhone: OWN}, {},
+        {DialCallStatus: "completed", DialCallDuration: "60",
+          CallStatus: "in-progress"}],
+    ]) {
+      const {handlers, docs, pushes} = world(switchDoc);
+      ringing(docs, extra);
+      const res = await report(handlers, params, "?callId=c1");
+      assert.match(res.body, /<Response><Hangup\/><\/Response>$/,
+          JSON.stringify(switchDoc));
+      assert.equal(docs.get("laawolCalls/c1").fallback, undefined);
+      assert.equal(pushes.length, 1);
+    }
+  });
+
+  it("a fallback report for a call that never rang the owner is ignored",
+      async () => {
+        const {handlers, docs} = world({enabled: true, fallbackPhone: OWN});
+        ringing(docs);
+        const res = await report(handlers, {DialCallStatus: "completed",
+          DialCallDuration: "300"}, "?callId=c1&stage=fallback");
+        assert.match(res.body, /<Hangup\/>/);
+        assert.equal(docs.get("laawolCalls/c1").status, "ringing");
+        assert.equal(usage(docs), undefined);
+      });
+
+  it("the signature covers the stage", async () => {
+    const {handlers, docs} = world({enabled: true, fallbackPhone: OWN});
+    ringing(docs);
+    const url = calls.functionUrl(PROJECT, "laawolCallStatus") + "?callId=c1";
+    const res = {status(code) {
+      this.statusCode = code;
+      return this;
+    }, send() {
+      return this;
+    }, set() {
+      return this;
+    }};
+    // Signed without the stage, sent with it: refused.
+    await handlers.laawolCallStatus({method: "POST", body: noAnswer,
+      query: {callId: "c1", stage: "fallback"},
+      headers: {"x-twilio-signature": sign(url, noAnswer)},
+      originalUrl: "/?callId=c1&stage=fallback"}, res);
+    assert.equal(res.statusCode, 403);
   });
 });

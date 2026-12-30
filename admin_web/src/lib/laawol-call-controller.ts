@@ -63,8 +63,12 @@ export type CallDeps = {
 
 export const MIC_SAFETY_MS = 60_000;
 export const CONNECT_SAFETY_MS = 30_000;
-/** The company's phone rings 25 s (the Dial timeout); a little more before giving up here. */
-export const RING_SAFETY_MS = 45_000;
+/**
+ * The company's phone rings 18 s, then (no answer) Laawol's own phone 25 s
+ * (docs/LAAWOL_CALLS.md "No answer -> Laawol"): 43 s of ringing, so give up
+ * here only after 60 s (the app's ring timeout too).
+ */
+export const RING_SAFETY_MS = 60_000;
 export const HANGUP_SAFETY_MS = 3_000;
 export const CHECK_TRIES = 3;
 export const CHECK_GAP_MS = 1_000;

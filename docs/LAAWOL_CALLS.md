@@ -42,7 +42,8 @@ These are not created yet; the owner must say yes first. New functions that need
 **`callIdentity(uid)`** → `"c_" + uid`.
 
 **`buildDialTwiml({callerId, businessE164, timeLimitSeconds, actionUrl, whisperUrl})`**
-- `<Dial callerId timeLimit timeout="25" answerOnBridge="true" action method="POST"><Number url method="POST">…</Number></Dial>`
+- `<Dial callerId timeLimit timeout="18" answerOnBridge="true" action method="POST"><Number url method="POST">…</Number></Dial>`
+- `timeoutSeconds` (default 18, the company's ring) is 25 for the fallback leg; see "No answer -> Laawol".
 - All values are XML-escaped.
 
 **`buildWhisperTwiml({businessName, businessId, customerCountry})`**
@@ -304,3 +305,19 @@ sends none and rings the main phone. The app's Firestore fallback rows
 (`BusinessDestinationOption.fromFirestoreData`) read `countryPhones` for the
 row's destination too (`destinationRowPhone`, same matching as
 `countryIso`).
+
+## No answer -> Laawol (owner 12/30/2026)
+
+"if the company doesn't answer the call should come to my phone".
+
+- Setting: `platformConfig/calls.fallbackPhone`, a US `+1` E.164 number (read with `enabled` / `dailyMinutesPerCustomer`, `usFallbackPhone`). Missing, not `+1` or invalid = no fallback, exactly as before.
+- The company now rings **18 s** (`BUSINESS_RING_SECONDS`), before most cell voicemails pick up.
+- `laawolCallStatus` (company leg): when the outcome is missed (`busy`, `no-answer`, `failed`, or `completed` with 0 s; never `canceled`), the customer's leg is still up (`CallStatus` not completed/canceled/busy/failed/no-answer), a fallback is set, the call has no `fallback` yet, and the fallback is not the number the company leg rang (`fallbackRingTo`), it answers with a second Dial instead of `<Hangup/>`:
+  `<Dial callerId timeLimit=<maxSeconds minus talked> timeout="25" answerOnBridge="true" action=laawolCallStatus?callId=…&stage=fallback><Number url=laawolCallWhisper?callId=…>fallback</Number></Dial>`.
+  The owner hears the same whisper as the company ("Hi Keren, you have a call from a Laawol customer in Guinea").
+- The company keeps its missed call: `status:"missed"`, `seconds:0`, the "Missed call" push and its Calls row are unchanged.
+- The call record gains `fallback: {to:"…7935" (last 4 only), outcome:"ringing"|"answered"|"missed", seconds, startedAtMs, dialCallStatus, endedAtMs}`. `&stage=fallback` reports only fill it in (once; a call whose fallback is not `ringing` is ignored), never ring anyone again, push no one, and add the owner's talked seconds to `laawolCallUsage` (the daily limit counts them).
+- `getLaawolCall` for the call's **customer** (`customerViewOf`): fallback answered → `{status:"answered", seconds: fallback seconds}` (normal "Call ended"); fallback still ringing → `"ringing"` (the screen keeps checking, then its own view decides); fallback missed → `"missed"`. Staff still read `"missed"`. No client wording changed.
+- The website gives up ringing after 60 s (`RING_SAFETY_MS`, was 45 s; the app's `ringTimeout` is already 60 s) so 18 s + 25 s of ringing is never cut off.
+- Twilio signs the action URL with its query, so `&stage=fallback` is covered by the signature check (a report signed without it is refused).
+- Tests: `test/laawol-calls.test.js` ("no answer -> Laawol": the pure part and the webhook on an in-memory Firestore).
