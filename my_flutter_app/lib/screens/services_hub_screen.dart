@@ -62,7 +62,13 @@ class HomeTab extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 16, 8, 4),
                 child: Row(
                   children: [
-                    Expanded(child: _GreetingHeader(auth: auth)),
+                    Expanded(
+                      child: HubGreetingHeader(
+                        signedIn: auth.isAuthenticated,
+                        name: auth.knownName,
+                        photo: auth.profileImageUrl,
+                      ),
+                    ),
                     const CustomerNotificationBell(),
                   ],
                 ),
@@ -649,19 +655,30 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _GreetingHeader extends StatelessWidget {
-  const _GreetingHeader({required this.auth});
+/// "Good evening" over the person's name. A signed-in account with no name
+/// (phone-only) shows the greeting alone, never "Customer".
+@visibleForTesting
+class HubGreetingHeader extends StatelessWidget {
+  const HubGreetingHeader({
+    super.key,
+    required this.signedIn,
+    required this.name,
+    this.photo,
+  });
 
-  final AuthProvider auth;
+  final bool signedIn;
+
+  /// The person's own name, '' when none is known.
+  final String name;
+  final String? photo;
 
   @override
   Widget build(BuildContext context) {
-    final signedIn = auth.isAuthenticated;
-    final name = signedIn
-        ? auth.buyerName
-        : AppLocalizations.of(context)!.hubGuestName;
-    final photo = auth.profileImageUrl;
-    final initial = (name.isNotEmpty ? name[0] : '?').toUpperCase();
+    final l10n = AppLocalizations.of(context)!;
+    final name = signedIn ? this.name.trim() : l10n.hubGuestName;
+    final photo = this.photo;
+    final greeting = _greeting(l10n);
+    final initial = (name.isNotEmpty ? name[0] : greeting[0]).toUpperCase();
 
     return Row(
       children: [
@@ -692,17 +709,20 @@ class _GreetingHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _greeting(AppLocalizations.of(context)!),
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+              if (name.isNotEmpty) ...[
+                Text(
+                  greeting,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
+                const SizedBox(height: 2),
+              ],
               Text(
-                name,
+                name.isNotEmpty ? name : greeting,
+                key: const Key('hub-greeting-name'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/screens/business_calls_screen.dart';
@@ -549,6 +550,35 @@ void main() {
         await _tap(tester, 'laawol-other-ways:nensona');
         expect(find.byKey(const Key('laawol-reveal:nensona')), findsNothing);
         expect(ticked.value, isFalse);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    // 12/30 tester: "Appel gratuit dans l'app" did not fit a compare row at
+    // 375 px. The row's label shrinks to stay whole on one line, never "…".
+    for (final lang in ['en', 'fr']) {
+      testWidgets('[$lang] the row\'s call label is whole on one line at 375', (
+        tester,
+      ) async {
+        final l10n = lang == 'fr' ? _fr : _en;
+        await _pumpApp(
+          tester,
+          card(ValueNotifier(false), lang: lang),
+          lang: lang,
+          width: 375,
+        );
+        final label = find.text(l10n.lwcCallFree);
+        expect(label, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(label);
+        expect(paragraph.didExceedMaxLines, isFalse);
+        final fitted = find.ancestor(of: label, matching: find.byType(FittedBox));
+        expect(fitted, findsOneWidget);
+        final button = tester.getRect(
+          find.byKey(const Key('laawol-call:nensona')),
+        );
+        final shown = tester.getRect(fitted);
+        expect(shown.right, lessThanOrEqualTo(button.right));
+        expect(shown.left, greaterThanOrEqualTo(button.left));
         expect(tester.takeException(), isNull);
       });
     }

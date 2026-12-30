@@ -282,9 +282,14 @@ class MyAskCard extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Flexible(
                   child: RequestBadge(
-                    icon: Icons.groups_outlined,
-                    label: l10n.askMineStatus,
-                    color: AppColors.cobalt,
+                    key: Key('my-ask-status:${ask.id}'),
+                    icon: ask.pricesIn
+                        ? Icons.local_offer_outlined
+                        : Icons.groups_outlined,
+                    label: ask.pricesIn
+                        ? l10n.askMinePricesIn
+                        : l10n.askMineStatus,
+                    color: ask.pricesIn ? AppColors.sage : AppColors.cobalt,
                   ),
                 ),
               ],

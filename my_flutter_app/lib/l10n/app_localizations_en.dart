@@ -24890,6 +24890,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get askMineStatus => 'Waiting for prices';
 
   @override
+  String get askMinePricesIn => 'Prices are in';
+
+  @override
   String get askErrUnavailable =>
       'Asking several businesses isn’t available right now. Choose one business.';
 

@@ -469,6 +469,17 @@ void main() {
       }
     });
 
+    // 12/30 tester: "avant le jeu. 31 déc." - French says the whole day.
+    test('a deadline names the whole weekday in French, the short one in English', () {
+      final thu = DateTime.utc(2026, 12, 31, 17);
+      expect(askDayText(thu, 'fr'), 'jeudi 31 déc.');
+      expect(askMomentText(thu, 'fr'), startsWith('jeudi 31 déc., '));
+      final line = fr.askAnswerBy(askMomentText(thu, 'fr'));
+      expect(line, startsWith('Répondez avant le jeudi 31 déc.'));
+      expect(line, isNot(contains('jeu.')));
+      expect(askDayText(thu, 'en'), 'Thu, Dec 31');
+    });
+
     test('the list price is named as the server and the website name it', () {
       expect(fr.askListPriceSent, contains('prix de liste'));
       expect(fr.askListPriceSent, isNot(contains('grille')));

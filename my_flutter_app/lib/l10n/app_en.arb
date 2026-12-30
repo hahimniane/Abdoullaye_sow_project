@@ -14564,6 +14564,7 @@
     }
   },
   "askMineStatus": "Waiting for prices",
+  "askMinePricesIn": "Prices are in",
   "askErrUnavailable": "Asking several businesses isn’t available right now. Choose one business.",
   "askErrTooFew": "Fewer than two businesses can take this. Choose one business instead.",
   "askErrTooMany": "You can ask up to 20 businesses at once.",

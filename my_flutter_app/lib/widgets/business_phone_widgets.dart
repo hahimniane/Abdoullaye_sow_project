@@ -421,6 +421,7 @@ class _BusinessContactActionsState extends State<BusinessContactActions> {
       label: l10n.lwcCallFree,
       subtitle: compact ? null : l10n.lwcYouPayNothing,
       height: compact ? 48 : 60,
+      shrinkLabel: compact,
       busy: _calling,
       onTap: _calling ? null : () => _callFree(l10n),
     );

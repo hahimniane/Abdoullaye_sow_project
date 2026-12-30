@@ -72,6 +72,16 @@ String displayMonthDayTime(DateTime date, String locale) =>
 String displayWeekdayMonthDay(DateTime date, String locale) =>
     DateFormat.MMMEd(_dateLocale(locale)).format(date);
 
+/// "Tue, Sep 1" / "mardi 1 sept.": a deadline in a customer's sentence.
+/// French says the whole day ("avant le jeudi 31 déc."), never "avant le
+/// jeu." (12/30 tester); English keeps the short day.
+String displayDeadlineDay(DateTime date, String locale) {
+  final tag = _dateLocale(locale);
+  return tag.startsWith('fr')
+      ? DateFormat('EEEE d MMM', tag).format(date)
+      : DateFormat.MMMEd(tag).format(date);
+}
+
 /// "Tue, Sep 1, 2026 3:05 PM" / "mar. 1 sept. 2026 15:05".
 String displayWeekdayDateTime(DateTime date, String locale) =>
     DateFormat.yMMMEd(_dateLocale(locale)).add_jm().format(date);

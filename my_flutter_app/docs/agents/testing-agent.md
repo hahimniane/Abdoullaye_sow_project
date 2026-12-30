@@ -921,3 +921,10 @@ A widget test that proves "wait at most N seconds" (e.g. the 3 s check before Se
 - Measure widget rects (spotlights, overlays) after layout in a post-frame callback, never during build (`visitChildElements` assertion).
 
 - Business estimate screen (docs/BUSINESS_REQUEST_SIMPLE.md, 12/30): the rare choices sit under a collapsed "More options" (`estimate-more`), a sent price shows the 3-step view until "Change my price" (`estimate-change-price`), and a row's Free tick / normal box need their switch (`estimate-free-on` / `estimate-normal-on`). Reach them through `test/fixtures/estimate_steps.dart` (`revealEstimatePart(tester, finder, key: key)` in each file's `_tap`/`_type`, or `openMoreOptions` / `openChangePrice` / `turnOnOption` before a bare `find`). Identical items are ONE row keyed by the first item (`estimate-price:p1` prices p1..p3): assert the sent `pieces` still list every item, the same as typing each.
+
+## Lesson: restored forms and lists that load late (12/30)
+
+- A field that decides "listed or Other (type it)" from a list must decide only once the list has loaded, never in a first-render initializer: a saved form restored after a reload mounts before the car catalog is in (website `showsOther` in `car-form-lists.ts`; app `_syncOtherFromCar`). Test it with the list loading after the card mounts (`test/request_car_card_restore_test.dart`).
+- A review line that counts pieces ("1 piece") must also name them as the item rows do (air: kind + brand/model, `pieceSummaryLines` / `requestPiecesSummary` with `insides`).
+- French deadlines in customer sentences say the whole weekday ("avant le jeudi 31 déc."): web `askDeadlineText`/`askDayText`, app `displayDeadlineDay`. English keeps "Thu, Dec 31".
+- A one-line button label on a narrow row: measure the French words at 375 px; on the website shrink with the row (`.pkr-call-fit`, container units), in the app `FittedBox(scaleDown)` (`LaawolPrimaryButton.shrinkLabel`), never an ellipsis.

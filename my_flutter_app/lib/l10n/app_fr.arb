@@ -14554,6 +14554,7 @@
     }
   },
   "askMineStatus": "En attente de prix",
+  "askMinePricesIn": "Des prix sont arrivés",
   "askErrUnavailable": "Demander à plusieurs entreprises n’est pas disponible pour le moment. Choisissez une entreprise.",
   "askErrTooFew": "Moins de deux entreprises peuvent prendre cet envoi. Choisissez plutôt une entreprise.",
   "askErrTooMany": "Vous pouvez demander à 20 entreprises au maximum à la fois.",

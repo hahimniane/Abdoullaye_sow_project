@@ -41922,6 +41922,12 @@ abstract class AppLocalizations {
   /// **'Waiting for prices'**
   String get askMineStatus;
 
+  /// No description provided for @askMinePricesIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices are in'**
+  String get askMinePricesIn;
+
   /// No description provided for @askErrUnavailable.
   ///
   /// In en, this message translates to:

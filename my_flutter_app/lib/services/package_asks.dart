@@ -1385,6 +1385,7 @@ class AskSummary {
     this.createdAtMs,
     this.endsAtMs,
     this.chosenBusinessName = '',
+    this.pricesIn = false,
   });
 
   factory AskSummary.fromMap(String id, Map<String, dynamic> d) {
@@ -1402,6 +1403,10 @@ class AskSummary {
       chosenBusinessName: chosenId.isEmpty
           ? ''
           : _text(_map(children[chosenId])['businessName']),
+      // The server stamps messages.firstAtMs in the same step that finds the
+      // first price (askStep "first"), so the sender's own document says a
+      // price is in without naming who sent it.
+      pricesIn: (_intOrNull(_map(d['messages'])['firstAtMs']) ?? 0) > 0,
     );
   }
 
@@ -1414,6 +1419,10 @@ class AskSummary {
   final int? createdAtMs;
   final int? endsAtMs;
   final String chosenBusinessName;
+
+  /// At least one business has sent a price: the card says "Prices are in",
+  /// not "Waiting for prices" (1.0.53 simulator test).
+  final bool pricesIn;
 
   DateTime? get createdAt => createdAtMs == null
       ? null

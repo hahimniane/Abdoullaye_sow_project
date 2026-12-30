@@ -294,14 +294,36 @@ class AuthProvider extends ChangeNotifier {
   bool get isAuthenticated => _user != null;
   bool get emailVerified => _user?.emailVerified == true;
 
+  /// The name stored on records ("Customer" when none is known; forms
+  /// compare against that word). Never show it as a greeting: use
+  /// [knownName].
   String get buyerName {
-    final profileName = _customerName?.trim();
-    if (profileName != null && profileName.isNotEmpty) return profileName;
-    final displayName = _user?.displayName?.trim();
-    if (displayName != null && displayName.isNotEmpty) return displayName;
-    final email = _userEmail?.trim();
-    if (email != null && email.isNotEmpty) return email.split('@').first;
-    return 'Customer';
+    final name = knownName;
+    return name.isEmpty ? 'Customer' : name;
+  }
+
+  /// The person's own name, or '' when none is known (a phone-only account
+  /// with no name). The home greeting then says only "Good evening" /
+  /// "Bonsoir", never "Bonsoir Customer" (1.0.53 simulator test).
+  String get knownName => knownNameFrom(
+    profileName: _customerName,
+    displayName: _user?.displayName,
+    email: _userEmail,
+  );
+
+  /// [knownName] from its sources, first one given wins.
+  static String knownNameFrom({
+    String? profileName,
+    String? displayName,
+    String? email,
+  }) {
+    final profile = profileName?.trim();
+    if (profile != null && profile.isNotEmpty) return profile;
+    final display = displayName?.trim();
+    if (display != null && display.isNotEmpty) return display;
+    final mail = email?.trim();
+    if (mail != null && mail.isNotEmpty) return mail.split('@').first;
+    return '';
   }
 
   AuthProvider() {

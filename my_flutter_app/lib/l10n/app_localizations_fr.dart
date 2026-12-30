@@ -25268,6 +25268,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get askMineStatus => 'En attente de prix';
 
   @override
+  String get askMinePricesIn => 'Des prix sont arrivés';
+
+  @override
   String get askErrUnavailable =>
       'Demander à plusieurs entreprises n’est pas disponible pour le moment. Choisissez une entreprise.';
 

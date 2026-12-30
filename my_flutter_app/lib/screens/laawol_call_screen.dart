@@ -1070,6 +1070,7 @@ class LaawolPrimaryButton extends StatelessWidget {
     this.subtitle,
     this.height = 60,
     this.busy = false,
+    this.shrinkLabel = false,
   });
 
   final String label;
@@ -1078,6 +1079,31 @@ class LaawolPrimaryButton extends StatelessWidget {
   final VoidCallback? onTap;
   final double height;
   final bool busy;
+
+  /// A compare row: the label shrinks to stay whole on one line ("Appel
+  /// gratuit dans l'app" at 375 px, 12/30 tester) instead of ending in "…".
+  /// A label that fits keeps its size.
+  final bool shrinkLabel;
+
+  Widget _title() {
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: shrinkLabel ? TextOverflow.visible : TextOverflow.ellipsis,
+      softWrap: !shrinkLabel,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 17,
+        fontWeight: FontWeight.w800,
+      ),
+    );
+    if (!shrinkLabel) return text;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: text,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1119,16 +1145,7 @@ class LaawolPrimaryButton extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+                      _title(),
                       if (subtitle != null)
                         Text(
                           subtitle!,

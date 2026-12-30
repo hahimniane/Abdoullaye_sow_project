@@ -24,12 +24,12 @@ import 'package_request_widgets.dart';
 // Words.
 // ---------------------------------------------------------------------------
 
-/// "Fri, Dec 4, 6:00 PM" / "ven. 4 déc., 18:00" in the shop's clock, so a
+/// "Fri, Dec 4, 6:00 PM" / "vendredi 4 déc., 18:00" in the shop's clock, so a
 /// deadline reads the same for the customer, the business and the server
 /// whatever zone the phone is in.
 String askMomentText(DateTime instant, String locale) {
   final wall = easternWallAsLocal(instant);
-  return '${displayWeekdayMonthDay(wall, locale)}, ${displayTime(wall, locale)}';
+  return '${displayDeadlineDay(wall, locale)}, ${displayTime(wall, locale)}';
 }
 
 /// What a company is called on the customer's page: "A company" while it only
@@ -59,7 +59,7 @@ String askLeftOutText(AppLocalizations l10n, AskOffer offer) =>
 
 /// "Fri, Dec 4" in the shop's clock.
 String askDayText(DateTime instant, String locale) =>
-    displayWeekdayMonthDay(easternWallAsLocal(instant), locale);
+    displayDeadlineDay(easternWallAsLocal(instant), locale);
 
 /// "Sat, Dec 5, 10 AM-12 PM" for a day key and a `"HH:MM-HH:MM"` window.
 String askDayWindowText(
