@@ -46,11 +46,11 @@ These are not created yet; the owner must say yes first. New functions that need
 - All values are XML-escaped.
 
 **`buildWhisperTwiml({businessName, businessId, customerCountry})`**
-- The owner's own voice (ElevenLabs clone), spoken slowly, two clips from `public_site/call-voice/`:
-  `<Play>biz-{company}.mp3</Play><Play>from-{country}.mp3</Play>`
-  = "Hello Nensona. You have a Laawol customer on the line. They are calling from Guinea."
-- Company clips: nensona, keren, keetah, landa, sangouya (a word in the name or id); any other company hears `biz-generic.mp3` ("Hello. You have a Laawol customer on the line.").
-- A country without a clip is left out. A new partner or country needs a new clip (12/30/2026 owner: "It should mention the business name").
+- One clip, a professional ElevenLabs voice ("Sarah", the owner's pick 12/30/2026), from `public_site/call-voice/sarah/`:
+  `<Play>{company}-{country}.mp3</Play>` = "Hi Nensona, you have a call from a Laawol customer in Guinea."
+- Companies: nensona, keren, keetah, landa, sangouya (a word in the name or id); any other company: `generic` ("Hi, you have a call...").
+- No clip for the country: `{company}.mp3` ("...from a Laawol customer."). A new partner or country needs new clips (15 per company).
+- Owner 12/30: the clone of his own voice sounded fast and robotic; joined two-part clips sounded odd.
 
 **`twilioSignatureValid({authToken, url, params, signature})`**
 - Twilio's HMAC-SHA1 check over url + sorted params, base64, compared in constant time.

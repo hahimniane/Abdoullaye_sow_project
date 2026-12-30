@@ -5,7 +5,7 @@
  *
  * A signed-in customer taps "Call free": the call runs over their internet
  * (Twilio Voice SDK) and Twilio connects it to the company's normal phone.
- * The company hears a whisper ("Hello Nensona ... from Guinea"), then the two
+ * The company hears a whisper ("Hi Nensona ... in Guinea"), then the two
  * people talk. Afterwards the company's staff get a push and a row in Calls.
  *
  * Dark until the owner funds Twilio: platformConfig/calls.enabled must be
@@ -165,12 +165,12 @@ function buildDialTwiml({callerId, businessE164, timeLimitSeconds, actionUrl,
       `${xmlEscape(businessE164)}</Number></Dial>`);
 }
 
-// The owner's own voice (ElevenLabs clone, 12/30), spoken slowly, in two
-// short clips served from the public site (public_site/call-voice/):
-// "Hello <company>. You have a Laawol customer on the line." then "They are
-// calling from <country>." A company without its own clip hears "Hello.";
-// a country without its own clip is left out.
-const WHISPER_CLIP_BASE = "https://laawoldigital.com/call-voice/";
+// A professional ElevenLabs voice ("Sarah", owner's pick 12/30): one natural
+// sentence per company and country, served from the public site
+// (public_site/call-voice/sarah/): "Hi Nensona, you have a call from a
+// Laawol customer in Guinea." A company without its own clip hears "Hi,";
+// a country without its own clip is left out of the sentence.
+const WHISPER_CLIP_BASE = "https://laawoldigital.com/call-voice/sarah/";
 const WHISPER_COUNTRY_CLIPS = {
   "guinea": "guinea", "guinee": "guinea", "senegal": "senegal",
   "sierra leone": "sierra-leone", "cote d'ivoire": "ivory-coast",
@@ -202,40 +202,44 @@ function clipKey(value) {
 
 /**
  * @param {string} countryName The customer's country, or "".
- * @return {string} The "They are calling from <country>." clip, or "".
+ * @return {string} The country's clip key, or "".
  */
-function whisperCountryClipUrl(countryName) {
-  const clip = WHISPER_COUNTRY_CLIPS[clipKey(countryName)];
-  return clip ? `${WHISPER_CLIP_BASE}from-${clip}.mp3` : "";
+function whisperCountryKey(countryName) {
+  return WHISPER_COUNTRY_CLIPS[clipKey(countryName)] || "";
 }
 
 /**
  * @param {string} businessName The company's name, or "".
  * @param {string} businessId The company's id, or "".
- * @return {string} The "Hello <company>. ..." clip (the plain one when the
- *   company has none).
+ * @return {string} The company's clip key ("generic" when it has none).
  */
-function whisperBusinessClipUrl(businessName, businessId = "") {
+function whisperBusinessKey(businessName, businessId = "") {
   const keys = [clipKey(businessName), clipKey(businessId)];
   const hit = WHISPER_BUSINESS_CLIPS.find(([word]) =>
     keys.some((key) => key.includes(word)));
-  return `${WHISPER_CLIP_BASE}biz-${hit ? hit[1] : "generic"}.mp3`;
+  return hit ? hit[1] : "generic";
 }
 
 /**
- * What the company hears when it picks up: the owner's voice saying
- * "Hello <company>. You have a Laawol customer on the line. They are calling
- * from <country>."
+ * @param {object} call {businessName, businessId, customerCountry}.
+ * @return {string} The one clip the company hears.
+ */
+function whisperClipUrl({businessName = "", businessId = "",
+  customerCountry = ""} = {}) {
+  const country = whisperCountryKey(customerCountry);
+  return `${WHISPER_CLIP_BASE}${whisperBusinessKey(businessName, businessId)}` +
+    `${country ? `-${country}` : ""}.mp3`;
+}
+
+/**
+ * What the company hears when it picks up: "Hi Nensona, you have a call
+ * from a Laawol customer in Guinea."
  *
  * @param {object} call {businessName, businessId, customerCountry}.
  * @return {string} TwiML.
  */
-function buildWhisperTwiml({businessName = "", businessId = "",
-  customerCountry = ""} = {}) {
-  const urls = [whisperBusinessClipUrl(businessName, businessId),
-    whisperCountryClipUrl(customerCountry)].filter(Boolean);
-  return twimlResponse(urls.map((url) =>
-    `<Play>${xmlEscape(url)}</Play>`).join(""));
+function buildWhisperTwiml(call = {}) {
+  return twimlResponse(`<Play>${xmlEscape(whisperClipUrl(call))}</Play>`);
 }
 
 /** @return {string} TwiML that refuses the call. */
@@ -1089,8 +1093,7 @@ module.exports = {
   buildDialTwiml,
   buildVoiceAccessToken,
   buildWhisperTwiml,
-  whisperBusinessClipUrl,
-  whisperCountryClipUrl,
+  whisperClipUrl,
   callIdentity,
   callOutcome,
   callPushWords,
