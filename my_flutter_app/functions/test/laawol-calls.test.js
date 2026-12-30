@@ -226,10 +226,22 @@ describe("the switch", () => {
       assert.equal(calls.callsSwitchOf(data).enabled, false);
     }
     assert.deepEqual(calls.callsSwitchOf({enabled: true}),
-        {enabled: true, dailyMinutesPerCustomer: 30, maxCallMinutes: 15});
+        {enabled: true, testUids: [], testRingTo: "",
+          dailyMinutesPerCustomer: 30, maxCallMinutes: 15});
     assert.deepEqual(calls.callsSwitchOf({enabled: true,
       dailyMinutesPerCustomer: 10, maxCallMinutes: -1}),
-    {enabled: true, dailyMinutesPerCustomer: 10, maxCallMinutes: 15});
+    {enabled: true, testUids: [], testRingTo: "",
+      dailyMinutesPerCustomer: 10, maxCallMinutes: 15});
+  });
+
+  it("test mode: account list + a +E.164 phone only", () => {
+    const row = calls.callsSwitchOf({testUids: [" a ", "", 3, null],
+      testRingTo: "+19175550100"});
+    assert.deepEqual(row.testUids, ["a", "3"]);
+    assert.equal(row.testRingTo, "+19175550100");
+    assert.equal(row.enabled, false);
+    assert.equal(calls.callsSwitchOf({testRingTo: "9175550100"}).testRingTo,
+        "");
   });
 });
 
@@ -334,7 +346,7 @@ describe("wiring", () => {
   it("both customer payloads carry callsEnabled", () => {
     assert.match(source, /callsEnabled: await laawolCalls\.callsEnabledFor/);
     assert.match(source,
-        /const callsEnabled = await laawolCalls\.callsEnabledFor\(signedIn\)/);
+        /const callsEnabled = await laawolCalls\.callsEnabledFor\(signedIn,\s*request\.auth\?\.uid\)/);
     assert.match(source, /page\.ask\?\.phonesForAccount === true/);
   });
 });

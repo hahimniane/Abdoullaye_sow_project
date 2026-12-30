@@ -244,6 +244,36 @@ describe("startLaawolCall", () => {
   });
 });
 
+describe("test mode (switch off, chosen accounts only)", () => {
+  it("a tester sees and starts calls; they ring the test phone; the " +
+      "company is never told and never lists it", async () => {
+    try {
+      await setSwitch({enabled: false, testUids: [CUSTOMER],
+        testRingTo: "+15555550177"});
+      assert.equal(await reasonOf(start({}, "calls-not-a-tester")),
+          "calls_off");
+      const {callId} = await start();
+      const row = await callDoc(callId);
+      assert.equal(row.test, true);
+      assert.equal(row.businessPhoneE164, "+15555550177");
+      const ownerBells = (await bells(OWNER)).length;
+      await twilio("laawolCallTwiml", {
+        AccountSid: process.env.TWILIO_ACCOUNT_SID,
+        CallSid: "CA" + "9".repeat(32), From: `client:c_${CUSTOMER}`,
+        To: "", callId});
+      await twilio("laawolCallStatus", {DialCallStatus: "completed",
+        DialCallDuration: "60", CallSid: "CA9"},
+      {query: `?callId=${callId}`});
+      assert.equal((await callDoc(callId)).status, "answered");
+      assert.equal((await bells(OWNER)).length, ownerBells);
+      const listed = await call("listLaawolCalls", {businessId: BIZ}, OWNER);
+      assert.ok(!listed.calls.some((c) => c.callId === callId));
+    } finally {
+      await setSwitch({enabled: true});
+    }
+  });
+});
+
 describe("the Twilio webhooks", () => {
   const voiceFields = (callId, uid = CUSTOMER) => ({
     AccountSid: process.env.TWILIO_ACCOUNT_SID, CallSid: "CA" + "1".repeat(32),

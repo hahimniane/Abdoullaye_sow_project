@@ -248,8 +248,17 @@ function callsSwitchOf(data) {
     const n = Number(value);
     return Number.isFinite(n) && n > 0 ? n : fallback;
   };
+  // Test mode (owner 12/30): before calls are on for everyone, these
+  // accounts alone see Call free, and their calls ring testRingTo instead
+  // of the company (no push to the company, not in its Calls list).
+  const testUids = (Array.isArray(row.testUids) ? row.testUids : [])
+      .map((uid) => String(uid || "").trim()).filter(Boolean).slice(0, 20);
+  const testRingTo = /^\+[1-9]\d{7,14}$/.test(String(row.testRingTo || "")) ?
+    String(row.testRingTo) : "";
   return {
     enabled: row.enabled === true,
+    testUids,
+    testRingTo,
     dailyMinutesPerCustomer: positive(row.dailyMinutesPerCustomer,
         DEFAULTS.dailyMinutesPerCustomer),
     maxCallMinutes: positive(row.maxCallMinutes, DEFAULTS.maxCallMinutes),
@@ -507,11 +516,13 @@ function createLaawolCallsHandlers(deps) {
    * is signed in with a real account (the same rule as company phones).
    *
    * @param {boolean} signedIn Whether the viewer may see phones.
+   * @param {string} uid The viewer (a test-mode account sees calls early).
    * @return {Promise<boolean>}
    */
-  async function callsEnabledFor(signedIn) {
+  async function callsEnabledFor(signedIn, uid = "") {
     if (!signedIn) return false;
-    return (await callsSwitch()).enabled;
+    const settings = await callsSwitch();
+    return settings.enabled || isTester(settings, uid);
   }
 
   /**
@@ -523,6 +534,9 @@ function createLaawolCallsHandlers(deps) {
   async function callsSwitchOn() {
     return (await callsSwitch()).enabled === true;
   }
+
+  const isTester = (settings, uid) => Boolean(uid) &&
+    settings.testUids.includes(String(uid));
 
   const twilioReady = (secrets) => ["accountSid", "apiKeySid",
     "apiKeySecret", "appSid"].every((key) => secretSet(secrets[key]));
@@ -564,7 +578,8 @@ function createLaawolCallsHandlers(deps) {
     const uid = requireAccount(request);
     const data = request.data || {};
     const settings = await callsSwitch();
-    if (!settings.enabled) {
+    const tester = isTester(settings, uid);
+    if (!settings.enabled && !tester) {
       throw refuse("failed-precondition", "calls_off", "Calls are off.");
     }
     const secrets = twilio();
@@ -578,8 +593,10 @@ function createLaawolCallsHandlers(deps) {
     const businessSnap = businessId ?
       await db().collection("businesses").doc(businessId).get() : null;
     const business = businessSnap?.exists ? businessSnap.data() || {} : null;
-    const businessE164 = business && String(business.status) === "approved" ?
+    const realE164 = business && String(business.status) === "approved" ?
       businessPhoneE164(business.phone) : "";
+    const test = tester && Boolean(settings.testRingTo) && Boolean(realE164);
+    const businessE164 = test ? settings.testRingTo : realE164;
     if (!businessE164) {
       throw refuse("not-found", "business_not_found",
           "This company cannot take calls.");
@@ -621,6 +638,7 @@ function createLaawolCallsHandlers(deps) {
       createdAt: FieldValue.serverTimestamp(),
       createdAtMs: nowMs,
       voiceMessagePath: null,
+      test,
     });
     const identity = callIdentity(uid);
     const token = buildVoiceAccessToken({
@@ -674,6 +692,7 @@ function createLaawolCallsHandlers(deps) {
    * @return {Promise<number>} How many people were told.
    */
   async function pushStaff(event, callId, call) {
+    if (call.test === true) return 0;
     try {
       const people = await deps.staffOf(db(), String(call.businessId));
       await Promise.all([...people.values()].map((user) => {
@@ -815,24 +834,25 @@ function createLaawolCallsHandlers(deps) {
     const snap = await query.limit(PAGE_SIZE).get();
     const bucket = snap.docs.some((d) => d.data()?.voiceMessagePath) ?
       deps.bucket() : null;
-    const calls = snap.docs.map((doc) => {
-      const call = doc.data() || {};
-      const path = String(call.voiceMessagePath || "");
-      const token = String(call.voiceMessageToken || "");
-      return {
-        callId: doc.id,
-        customerName: String(call.customerName || ""),
-        customerPhone: String(call.customerPhone || ""),
-        customerPhoneE164: String(call.customerPhoneE164 || "") ||
+    const calls = snap.docs.filter((doc) => doc.data()?.test !== true)
+        .map((doc) => {
+          const call = doc.data() || {};
+          const path = String(call.voiceMessagePath || "");
+          const token = String(call.voiceMessageToken || "");
+          return {
+            callId: doc.id,
+            customerName: String(call.customerName || ""),
+            customerPhone: String(call.customerPhone || ""),
+            customerPhoneE164: String(call.customerPhoneE164 || "") ||
           phoneE164Of(call.customerPhone),
-        customerCountry: String(call.customerCountry || ""),
-        status: String(call.status || ""),
-        seconds: Number(call.seconds) || 0,
-        createdAt: msOf(call.createdAtMs || call.createdAt),
-        voiceMessageUrl: path && token && bucket ?
+            customerCountry: String(call.customerCountry || ""),
+            status: String(call.status || ""),
+            seconds: Number(call.seconds) || 0,
+            createdAt: msOf(call.createdAtMs || call.createdAt),
+            voiceMessageUrl: path && token && bucket ?
           deps.voiceDownloadUrl(bucket.name, path, token) : null,
-      };
-    });
+          };
+        });
     const last = snap.docs[snap.docs.length - 1];
     return {calls, nextCursor: snap.docs.length === PAGE_SIZE && last ?
       msOf(last.data()?.createdAtMs) || null : null};

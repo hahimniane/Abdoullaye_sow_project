@@ -52884,7 +52884,8 @@ async function listToUsPackageOptions(db, request) {
     options: businessPhones.optionRowsWithPhones(namesHidden ?
       toUsRoute.hiddenOptions(options) : options, signedIn),
     // "Call free" (docs/LAAWOL_CALLS.md): the switch, for accounts only.
-    callsEnabled: await laawolCalls.callsEnabledFor(signedIn),
+    callsEnabled: await laawolCalls.callsEnabledFor(signedIn,
+        request.auth?.uid),
     callsOn: await laawolCalls.callsSwitchOn(),
   };
 }
@@ -54911,7 +54912,8 @@ exports.listPackageRequestOptions = onCall(
       // Company phones only for a real account (docs/BUSINESS_NUMBERS.md).
       const signedIn = businessPhones.signedInAccount(request.auth);
       // "Call free" (docs/LAAWOL_CALLS.md): the switch, for accounts only.
-      const callsEnabled = await laawolCalls.callsEnabledFor(signedIn);
+      const callsEnabled = await laawolCalls.callsEnabledFor(signedIn,
+          request.auth?.uid);
       const callsOn = await laawolCalls.callsSwitchOn();
       const slug = String(request.data?.slug || "").trim().toLowerCase();
       if (slug) {
@@ -55423,7 +55425,7 @@ exports.getPackageRequestByToken = onCall(
         // viewer who gets the phones (the ask's signed-in owner). On the
         // page and next to phonesForAccount.
         const callsEnabled = await laawolCalls.callsEnabledFor(
-            page.ask?.phonesForAccount === true);
+            page.ask?.phonesForAccount === true, request.auth?.uid);
         const callsOn = await laawolCalls.callsSwitchOn();
         return {...page, ask: {...page.ask, callsEnabled, callsOn},
           callsEnabled, callsOn};

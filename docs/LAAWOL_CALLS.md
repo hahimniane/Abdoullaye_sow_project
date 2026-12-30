@@ -267,3 +267,4 @@ When it is true:
 - `listLaawolCalls` replies `{calls, nextCursor}` (the cursor is the last row's `createdAtMs`), with index `laawolCalls(businessId asc, createdAtMs desc)`.
 - Staff check = `requireBusinessPermission(uid, businessId, "containers")`, the same as request actions. Push data: `{type:"laawol_call", event:"answered"|"missed"|"voice", businessId, callId}`.
 - Twilio (created 12/30 with the owner's yes): API key "Laawol calls (voice tokens)", TwiML App "Laawol calls" → `https://us-central1-laawol-a855a.cloudfunctions.net/laawolCallTwiml`, caller ID = the toll-free number in `TWILIO_FROM_NUMBER`.
+- **Test mode** (owner 12/30 "Lets test the call first"): `platformConfig/calls {enabled:false, testUids:[uid...], testRingTo:"+1..."}`. Only those accounts see Call free (`callsEnabled`); their calls ring `testRingTo` instead of the company, are saved with `test: true`, push no one and never show in the company's Calls list.
