@@ -979,6 +979,50 @@ void main() {
       );
     });
   });
+
+  // Owner's phone 12/30: the call showed the tab bar under it.
+  testWidgets('the call opens over the whole app, not inside a tab', (
+    tester,
+  ) async {
+    final engine = FakeLaawolCallEngine();
+    await _pumpApp(
+      tester,
+      Scaffold(
+        bottomNavigationBar: const Text('TAB BAR'),
+        body: Navigator(
+          key: const Key('tab-nav'),
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            builder: (context) => TextButton(
+              onPressed: () => openLaawolCall(
+                context,
+                LaawolCallTarget(
+                  businessId: 'nensona',
+                  businessName: 'Nensona',
+                  source: LaawolCallSource.offer,
+                  askToken: 'ask_tok',
+                  whatsApp: laawolWhatsAppUri(_e164, 'Hi'),
+                  customerPhone: _customerPhone,
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+      engine: engine,
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.byType(LaawolCallScreen), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.byType(LaawolCallScreen),
+        matching: find.byKey(const Key('tab-nav')),
+      ),
+      findsNothing,
+    );
+    await _unmount(tester);
+  });
 }
 
 /// A few bytes standing for a recording.

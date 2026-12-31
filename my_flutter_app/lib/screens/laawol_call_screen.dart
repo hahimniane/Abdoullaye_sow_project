@@ -94,7 +94,8 @@ Future<LaawolCallOutcome?> openLaawolCall(
 ) {
   final scope = LaawolCallsScope.maybeOf(context);
   final api = LaawolCallsScope.apiOf(context);
-  return Navigator.of(context).push<LaawolCallOutcome>(
+  // Root navigator: the call covers the whole screen, tab bar included.
+  return Navigator.of(context, rootNavigator: true).push<LaawolCallOutcome>(
     MaterialPageRoute<LaawolCallOutcome>(
       fullscreenDialog: true,
       builder: (_) => LaawolCallScreen(

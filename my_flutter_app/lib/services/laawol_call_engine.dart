@@ -161,8 +161,20 @@ class TwilioVoiceCallEngine implements LaawolCallEngine {
           .setTokens(accessToken: token)
           .timeout(const Duration(seconds: 2), onTimeout: () => null);
     }
-    final placed = await _voice.call.connect(extraOptions: params);
-    if (placed != true) throw StateError('twilio connect');
+    if (Platform.isAndroid) {
+      final placed = await _voice.call.connect(extraOptions: params);
+      if (placed != true) throw StateError('twilio connect');
+      return;
+    }
+    // iOS: the plugin starts the call through CallKit, which needs a
+    // non-empty handle ("To"), and it never answers the connect request,
+    // so waiting on it would end a ringing call at the time limit. The
+    // call's own events (ringing, connected, ended) drive the screen.
+    unawaited(
+      _voice.call
+          .connect(extraOptions: {'To': 'Laawol', ...params})
+          .catchError((Object _) => null),
+    );
   }
 
   @override
