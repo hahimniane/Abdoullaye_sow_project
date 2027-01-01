@@ -55,6 +55,24 @@ class FakeLaawolCallsApi implements LaawolCallsApi {
     );
   }
 
+  /// `startCustomerCall` data, one per call (docs/CALL_CUSTOMER.md).
+  final List<Map<String, String>> customerStarts = [];
+
+  @override
+  Future<LaawolCallStart> startCustomerCall({
+    required String businessId,
+    required String requestId,
+  }) async {
+    customerStarts.add({'businessId': businessId, 'requestId': requestId});
+    final error = startError;
+    if (error != null) throw error;
+    return LaawolCallStart(
+      callId: 'ccall-${customerStarts.length}',
+      token: 'ctoken-${customerStarts.length}',
+      maxSeconds: maxSeconds,
+    );
+  }
+
   @override
   Future<LaawolCallState> get(String callId) async {
     gets.add(callId);

@@ -29604,4 +29604,45 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get brsNotTaken => 'Non pris';
+
+  @override
+  String get cclCallCustomer => 'Appeler le client';
+
+  @override
+  String get cclThroughLaawol => 'Par Laawol. Le numéro reste caché.';
+
+  @override
+  String get cclBadge => 'Appel par Laawol';
+
+  @override
+  String cclSayHello(String company) {
+    return 'Dites : Bonjour, c\'est $company.';
+  }
+
+  @override
+  String cclDidNotAnswer(String name) {
+    return '$name n\'a pas répondu';
+  }
+
+  @override
+  String get cclSendMessage => 'Envoyer un message';
+
+  @override
+  String get cclErrCallsOff =>
+      'Les appels ne sont pas disponibles pour le moment. Envoyez plutôt un message.';
+
+  @override
+  String get cclErrInternational =>
+      'Son numéro est hors des États-Unis. Envoyez plutôt un message.';
+
+  @override
+  String get cclErrNoPhone =>
+      'Nous n\'avons pas de numéro pour ce client. Envoyez plutôt un message.';
+
+  @override
+  String get cclErrClosed => 'Cette demande est fermée.';
+
+  @override
+  String get cclErrMinutesUsed =>
+      'Vous avez utilisé les minutes d\'appel du jour. Envoyez un message ou appelez demain.';
 }

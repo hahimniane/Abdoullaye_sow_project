@@ -14,6 +14,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 
 import '../l10n/app_localizations.dart';
 import 'package_codes.dart' show packageWhatsAppUri;
+import 'package_requests.dart' show PackageRequest;
 import 'waiting_package_service.dart'
     show ContainerCallableCaller, callContainerCallable;
 
@@ -48,6 +49,11 @@ abstract final class LaawolCallError {
   static const minutesUsed = 'minutes_used';
   static const unavailable = 'unavailable';
   static const unknown = 'unknown';
+
+  // `startCustomerCall` only (docs/CALL_CUSTOMER.md).
+  static const internationalNumber = 'international_number';
+  static const noCustomerPhone = 'no_customer_phone';
+  static const requestClosed = 'request_closed';
 }
 
 /// What one screen knows about calls for the companies it shows: the
@@ -76,7 +82,8 @@ class LaawolCallSetup {
   final String countryName;
 }
 
-/// The company a call goes to.
+/// The company a call goes to - or, with [requestId], the customer a
+/// business calls about that request (docs/CALL_CUSTOMER.md).
 class LaawolCallTarget {
   const LaawolCallTarget({
     required this.businessId,
@@ -86,7 +93,24 @@ class LaawolCallTarget {
     this.countryId = '',
     this.whatsApp,
     this.customerPhone = '',
+    this.requestId = '',
+    this.customerName = '',
+    this.canMessage = false,
   });
+
+  /// Staff call the customer of this request through Laawol: the calling
+  /// screen starts it with `startCustomerCall`.
+  const LaawolCallTarget.toCustomer({
+    required this.businessId,
+    required this.businessName,
+    required this.requestId,
+    required this.customerName,
+    this.canMessage = false,
+  }) : source = '',
+       askToken = '',
+       countryId = '',
+       whatsApp = null,
+       customerPhone = '';
 
   final String businessId;
   final String businessName;
@@ -102,6 +126,18 @@ class LaawolCallTarget {
 
   /// The caller's own number, for "We sent them your name and number".
   final String customerPhone;
+
+  /// The request a business calls its customer about; '' for Call free.
+  final String requestId;
+
+  /// The customer's name: the calling screen's title on a business call.
+  final String customerName;
+
+  /// The request has a "Messages with the customer" thread: the screen
+  /// offers **Send a message**.
+  final bool canMessage;
+
+  bool get toCustomer => requestId.isNotEmpty;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +238,13 @@ String laawolCallErrorCode(String code, Object? details, String message) {
     return LaawolCallError.minutesUsed;
   }
   if (said.contains(LaawolCallError.callsOff)) return LaawolCallError.callsOff;
+  for (final known in const [
+    LaawolCallError.internationalNumber,
+    LaawolCallError.noCustomerPhone,
+    LaawolCallError.requestClosed,
+  ]) {
+    if (said.contains(known)) return known;
+  }
   switch (code) {
     case 'resource-exhausted':
       return LaawolCallError.minutesUsed;
@@ -225,6 +268,37 @@ String laawolCallErrorText(AppLocalizations l10n, String code) =>
     code == LaawolCallError.minutesUsed
     ? l10n.lwcMinutesUsed
     : l10n.lwcCouldNotConnect;
+
+/// docs/CALL_CUSTOMER.md "When the button shows": the customer's number is
+/// hidden on this request (sealed, or an ask child without a number), the
+/// request is still open, and this phone can place calls.
+bool customerNumberHidden(PackageRequest request) =>
+    request.contactSealed ||
+    (request.askId.isNotEmpty && request.senderPhone.isEmpty);
+
+bool customerCallShows(PackageRequest request, {required bool canCall}) =>
+    canCall && request.isOpen && customerNumberHidden(request);
+
+/// `startCustomerCall`'s refusals that have their own words (and no Try
+/// again); anything else is "The call could not connect".
+const customerCallRefusals = <String>{
+  LaawolCallError.callsOff,
+  LaawolCallError.internationalNumber,
+  LaawolCallError.noCustomerPhone,
+  LaawolCallError.requestClosed,
+  LaawolCallError.minutesUsed,
+};
+
+/// A refusal of `startCustomerCall` in our words.
+String customerCallErrorText(AppLocalizations l10n, String code) =>
+    switch (code) {
+      LaawolCallError.callsOff => l10n.cclErrCallsOff,
+      LaawolCallError.internationalNumber => l10n.cclErrInternational,
+      LaawolCallError.noCustomerPhone => l10n.cclErrNoPhone,
+      LaawolCallError.requestClosed => l10n.cclErrClosed,
+      LaawolCallError.minutesUsed => l10n.cclErrMinutesUsed,
+      _ => l10n.lwcCouldNotConnect,
+    };
 
 /// What the end of a call shows.
 enum LaawolCallEnd { answered, missed, failed }
@@ -321,6 +395,7 @@ class LaawolCallState {
     this.status = '',
     this.seconds = 0,
     this.businessName = '',
+    this.customerName = '',
   });
 
   factory LaawolCallState.fromResponse(Object? raw) {
@@ -329,12 +404,16 @@ class LaawolCallState {
       status: _text(m['status']),
       seconds: _int(m['seconds']),
       businessName: _text(m['businessName']),
+      customerName: _text(m['customerName']),
     );
   }
 
   final String status;
   final int seconds;
   final String businessName;
+
+  /// A business's call to its customer only.
+  final String customerName;
 
   /// The Dial action has written the outcome.
   bool get settled =>
@@ -457,6 +536,13 @@ abstract interface class LaawolCallsApi {
     String countryId = '',
   });
 
+  /// A business calls the customer of [requestId] through Laawol
+  /// (docs/CALL_CUSTOMER.md); the number stays on the server.
+  Future<LaawolCallStart> startCustomerCall({
+    required String businessId,
+    required String requestId,
+  });
+
   Future<LaawolCallState> get(String callId);
 
   /// Uploads a missed call's voice message; returns its Storage path.
@@ -526,6 +612,23 @@ class FirebaseLaawolCallsApi implements LaawolCallsApi {
           countryId: countryId,
         ),
       ),
+    );
+    if (!answer.valid) {
+      throw const LaawolCallFailure(LaawolCallError.unknown);
+    }
+    return answer;
+  }
+
+  @override
+  Future<LaawolCallStart> startCustomerCall({
+    required String businessId,
+    required String requestId,
+  }) async {
+    final answer = LaawolCallStart.fromResponse(
+      await _call('startCustomerCall', {
+        'businessId': businessId,
+        'requestId': requestId,
+      }),
     );
     if (!answer.valid) {
       throw const LaawolCallFailure(LaawolCallError.unknown);

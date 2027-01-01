@@ -29181,4 +29181,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get brsNotTaken => 'Not taken';
+
+  @override
+  String get cclCallCustomer => 'Call customer';
+
+  @override
+  String get cclThroughLaawol => 'Through Laawol. The number stays hidden.';
+
+  @override
+  String get cclBadge => 'Call through Laawol';
+
+  @override
+  String cclSayHello(String company) {
+    return 'Say: Hello, this is $company.';
+  }
+
+  @override
+  String cclDidNotAnswer(String name) {
+    return '$name did not answer';
+  }
+
+  @override
+  String get cclSendMessage => 'Send a message';
+
+  @override
+  String get cclErrCallsOff =>
+      'Calls are not available right now. Send a message instead.';
+
+  @override
+  String get cclErrInternational =>
+      'Their number is outside the US. Send a message instead.';
+
+  @override
+  String get cclErrNoPhone =>
+      'We don\'t have a number for this customer. Send a message instead.';
+
+  @override
+  String get cclErrClosed => 'This request is closed.';
+
+  @override
+  String get cclErrMinutesUsed =>
+      'You used today\'s call minutes. Send a message or call tomorrow.';
 }

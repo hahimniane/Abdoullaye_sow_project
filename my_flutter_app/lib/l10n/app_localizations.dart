@@ -48977,6 +48977,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not taken'**
   String get brsNotTaken;
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): button under the hidden-number lock line on a business request
+  ///
+  /// In en, this message translates to:
+  /// **'Call customer'**
+  String get cclCallCustomer;
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): small line under the Call customer button
+  ///
+  /// In en, this message translates to:
+  /// **'Through Laawol. The number stays hidden.'**
+  String get cclThroughLaawol;
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): badge at the top of the calling screen
+  ///
+  /// In en, this message translates to:
+  /// **'Call through Laawol'**
+  String get cclBadge;
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): hint line on the calling screen; company = the business's name
+  ///
+  /// In en, this message translates to:
+  /// **'Say: Hello, this is {company}.'**
+  String cclSayHello(String company);
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): no-answer screen title; name = the customer's name
+  ///
+  /// In en, this message translates to:
+  /// **'{name} did not answer'**
+  String cclDidNotAnswer(String name);
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): button that opens Messages with the customer on this request
+  ///
+  /// In en, this message translates to:
+  /// **'Send a message'**
+  String get cclSendMessage;
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): error: calls are switched off
+  ///
+  /// In en, this message translates to:
+  /// **'Calls are not available right now. Send a message instead.'**
+  String get cclErrCallsOff;
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): error: the customer's number is not a US/Canada number
+  ///
+  /// In en, this message translates to:
+  /// **'Their number is outside the US. Send a message instead.'**
+  String get cclErrInternational;
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): error: no number for the customer
+  ///
+  /// In en, this message translates to:
+  /// **'We don\'t have a number for this customer. Send a message instead.'**
+  String get cclErrNoPhone;
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): error: the request is no longer open
+  ///
+  /// In en, this message translates to:
+  /// **'This request is closed.'**
+  String get cclErrClosed;
+
+  /// Business calls the customer through Laawol (docs/CALL_CUSTOMER.md): error: the business used today's call minutes
+  ///
+  /// In en, this message translates to:
+  /// **'You used today\'s call minutes. Send a message or call tomorrow.'**
+  String get cclErrMinutesUsed;
 }
 
 class _AppLocalizationsDelegate

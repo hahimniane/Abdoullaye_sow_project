@@ -85,6 +85,10 @@ enum LaawolCallOutcome {
   /// The switch is off on the server: the buttons fall back to today's.
   callsOff,
   done,
+
+  /// A business's call to its customer: staff tapped **Send a message**;
+  /// the caller opens "Messages with the customer" on the request.
+  sendMessage,
 }
 
 /// Opens the full-screen call to [target]; answers how it closed.
@@ -123,11 +127,20 @@ enum LaawolCallPhase {
   micDenied,
   failed,
   minutesUsed,
+
+  /// A business's call to its customer was refused with its own words
+  /// (docs/CALL_CUSTOMER.md "Errors").
+  refused,
 }
 
 /// The calling screen (docs/LAAWOL_CALLS.md "Calling screen"): connecting,
 /// ringing, the timer, then Call ended, or the No-answer screen with a
 /// voice message, a WhatsApp and Call again.
+///
+/// The same screen carries a business's call to its customer
+/// (docs/CALL_CUSTOMER.md, a target with a `requestId`): the customer's name
+/// as title, "Call through Laawol", "Say: Hello, this is {company}.", and
+/// **Send a message** in place of WhatsApp and the voice message.
 class LaawolCallScreen extends StatefulWidget {
   const LaawolCallScreen({
     super.key,
@@ -152,7 +165,7 @@ class LaawolCallScreen extends StatefulWidget {
   final Future<bool> Function(Uri uri)? openLink;
   final DateTime Function() clock;
 
-  /// `startLaawolCall` answers within this.
+  /// `startLaawolCall` / `startCustomerCall` answers within this.
   final Duration startTimeout;
 
   /// Connecting… gives up after this (never a spinner forever).
@@ -175,6 +188,9 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
   StreamSubscription<LaawolCallEngineEvent>? _events;
 
   LaawolCallPhase _phase = LaawolCallPhase.connecting;
+
+  /// The refusal of [LaawolCallPhase.refused].
+  String _refusal = '';
   String _callId = '';
   int _maxSeconds = 900;
   bool _sawRinging = false;
@@ -198,6 +214,12 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
   DateTime? _recordStartedAt;
   Duration _recordElapsed = Duration.zero;
   Timer? _recordTick;
+
+  bool get _toCustomer => widget.target.toCustomer;
+
+  /// Who is called: the company, or on a business's call the customer.
+  String get _title =>
+      _toCustomer ? widget.target.customerName : widget.target.businessName;
 
   bool get _live =>
       _phase == LaawolCallPhase.connecting ||
@@ -245,6 +267,7 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
     if (attempt > 1) {
       setState(() {
         _phase = LaawolCallPhase.connecting;
+        _refusal = '';
         _callId = '';
         _sawRinging = false;
         _sawConnected = false;
@@ -273,17 +296,29 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
 
     final LaawolCallStart start;
     try {
-      start = await widget.api
-          .start(
-            businessId: widget.target.businessId,
-            source: widget.target.source,
-            askToken: widget.target.askToken,
-            countryId: widget.target.countryId,
-          )
-          .timeout(widget.startTimeout);
+      start =
+          await (_toCustomer
+                  ? widget.api.startCustomerCall(
+                      businessId: widget.target.businessId,
+                      requestId: widget.target.requestId,
+                    )
+                  : widget.api.start(
+                      businessId: widget.target.businessId,
+                      source: widget.target.source,
+                      askToken: widget.target.askToken,
+                      countryId: widget.target.countryId,
+                    ))
+              .timeout(widget.startTimeout);
     } catch (error) {
       if (!mounted || attempt != _attempt) return;
       final code = laawolCallFailureFrom(error).code;
+      if (_toCustomer) {
+        if (!customerCallRefusals.contains(code)) {
+          return _set(LaawolCallPhase.failed);
+        }
+        _refusal = code;
+        return _set(LaawolCallPhase.refused);
+      }
       if (code == LaawolCallError.callsOff) {
         Navigator.of(context).pop(LaawolCallOutcome.callsOff);
         return;
@@ -453,6 +488,9 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
 
   void _close() => Navigator.of(context).pop(LaawolCallOutcome.done);
 
+  void _sendMessage() =>
+      Navigator.of(context).pop(LaawolCallOutcome.sendMessage);
+
   // ---- Voice message ---------------------------------------------------------
 
   Future<void> _startRecording() async {
@@ -573,7 +611,7 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
         const SizedBox(width: 6),
         Flexible(
           child: Text(
-            l10n.lwcFreeCallBadge,
+            _toCustomer ? l10n.cclBadge : l10n.lwcFreeCallBadge,
             style: const TextStyle(
               color: Colors.white,
               fontSize: 13,
@@ -586,7 +624,7 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
   );
 
   Widget _company() {
-    final name = widget.target.businessName;
+    final name = _title;
     return Column(
       children: [
         Container(
@@ -642,7 +680,7 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
   );
 
   Widget _middle(AppLocalizations l10n) {
-    final name = widget.target.businessName;
+    final name = _title;
     switch (_phase) {
       case LaawolCallPhase.connecting:
       case LaawolCallPhase.ringing:
@@ -677,6 +715,18 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
             _status(
               l10n.lwcCallEndedTime(laawolCallClock(_endedSeconds)),
               key: const Key('laawol-call-ended'),
+            ),
+          ],
+        );
+      case LaawolCallPhase.missed when _toCustomer:
+        return Column(
+          children: [
+            _company(),
+            const SizedBox(height: 12),
+            _plain(
+              l10n.cclDidNotAnswer(name),
+              key: const Key('laawol-call-missed'),
+              size: 18,
             ),
           ],
         );
@@ -794,6 +844,17 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
             ),
           ],
         );
+      case LaawolCallPhase.refused:
+        return Column(
+          children: [
+            _company(),
+            const SizedBox(height: 24),
+            _warning(
+              customerCallErrorText(l10n, _refusal),
+              key: const Key('laawol-call-refused'),
+            ),
+          ],
+        );
     }
   }
 
@@ -853,17 +914,23 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          Text(
-            l10n.lwcFooter,
-            key: const Key('laawol-call-footer'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: LaawolCallColors.status,
-              fontSize: 13,
-              height: 1.35,
+          if (!_toCustomer || widget.target.businessName.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Text(
+              // A business's call: who to say they are (the customer's phone
+              // shows Laawol's number, docs/CALL_CUSTOMER.md "Known limits").
+              _toCustomer
+                  ? l10n.cclSayHello(widget.target.businessName)
+                  : l10n.lwcFooter,
+              key: const Key('laawol-call-footer'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: LaawolCallColors.status,
+                fontSize: 13,
+                height: 1.35,
+              ),
             ),
-          ),
+          ],
         ];
       case LaawolCallPhase.ended:
         return [
@@ -871,6 +938,34 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
             key: const Key('laawol-call-close'),
             label: l10n.close,
             onTap: _close,
+          ),
+        ];
+      case LaawolCallPhase.missed when _toCustomer:
+        return [
+          if (widget.target.canMessage) ...[
+            LaawolPrimaryButton(
+              key: const Key('laawol-call-message'),
+              icon: Icons.chat_bubble_outline,
+              label: l10n.cclSendMessage,
+              onTap: _sendMessage,
+            ),
+            const SizedBox(height: 10),
+          ],
+          LaawolSecondaryButton(
+            key: const Key('laawol-call-retry'),
+            icon: Icons.refresh,
+            label: l10n.tryAgain,
+            onTap: _begin,
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            key: const Key('laawol-call-close'),
+            onPressed: _close,
+            style: TextButton.styleFrom(minimumSize: const Size(120, 48)),
+            child: Text(
+              l10n.close,
+              style: const TextStyle(color: Colors.white, fontSize: 15),
+            ),
           ),
         ];
       case LaawolCallPhase.missed:
@@ -915,7 +1010,17 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
       case LaawolCallPhase.micDenied:
       case LaawolCallPhase.minutesUsed:
       case LaawolCallPhase.failed:
+      case LaawolCallPhase.refused:
         return [
+          if (_toCustomer && widget.target.canMessage) ...[
+            LaawolPrimaryButton(
+              key: const Key('laawol-call-message'),
+              icon: Icons.chat_bubble_outline,
+              label: l10n.cclSendMessage,
+              onTap: _sendMessage,
+            ),
+            const SizedBox(height: 10),
+          ],
           if (hasWhatsApp) ...[
             LaawolPrimaryButton(
               key: const Key('laawol-call-whatsapp'),

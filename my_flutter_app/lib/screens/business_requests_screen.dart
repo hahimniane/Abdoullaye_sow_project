@@ -26,6 +26,7 @@ import '../utils/action_confirmation.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/arrive_by_widgets.dart';
+import '../widgets/call_customer_widgets.dart';
 import '../widgets/customer_language_tag.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
@@ -747,6 +748,13 @@ class BusinessRequestCard extends StatelessWidget {
                         ),
                         if (request.contactSealed)
                           const RequestContactLockLine(),
+                        // docs/CALL_CUSTOMER.md: call through Laawol while
+                        // the number stays hidden.
+                        CallCustomerButton(
+                          request: request,
+                          businessId: request.businessId,
+                          service: service,
+                        ),
                         RequestListChangeLine(request: request),
                       ],
                       if (asking)

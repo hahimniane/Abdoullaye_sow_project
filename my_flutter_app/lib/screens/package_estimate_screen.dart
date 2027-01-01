@@ -31,6 +31,7 @@ import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
 import '../widgets/arrive_by_widgets.dart';
 import '../widgets/box_size_widgets.dart';
+import '../widgets/call_customer_widgets.dart';
 import '../widgets/customer_language_tag.dart';
 import '../widgets/day_picker.dart';
 import '../widgets/package_ask_widgets.dart';
@@ -1385,7 +1386,15 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
           ),
       ];
     }
-    return [_CustomerFacts(request: request, locale: locale, onCall: _call)];
+    return [
+      _CustomerFacts(
+        request: request,
+        locale: locale,
+        onCall: _call,
+        businessId: widget.businessId,
+        service: _service,
+      ),
+    ];
   }
 
   /// Guinea -> USA: picked up or mailed on, and the drop-off address to
@@ -2892,11 +2901,15 @@ class _CustomerFacts extends StatelessWidget {
     required this.request,
     required this.locale,
     required this.onCall,
+    required this.businessId,
+    required this.service,
   });
 
   final PackageRequest request;
   final String locale;
   final ValueChanged<String> onCall;
+  final String businessId;
+  final PackageRequestService service;
 
   @override
   Widget build(BuildContext context) {
@@ -2989,6 +3002,13 @@ class _CustomerFacts extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 4),
           ),
           if (request.contactSealed) const RequestContactLockLine(),
+          // docs/CALL_CUSTOMER.md: call through Laawol while the number
+          // stays hidden.
+          CallCustomerButton(
+            request: request,
+            businessId: businessId,
+            service: service,
+          ),
           const SizedBox(height: 4),
           Text(
             [when, where].where((s) => s.isNotEmpty).join(' · '),
