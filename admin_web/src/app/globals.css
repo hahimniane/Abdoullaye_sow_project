@@ -21410,3 +21410,12 @@ body:has(.pkr-link-dead) .app-shell { padding-top: 64px; }
 .pkq-piece.pkq-grow > span.pkq-gthumb { flex: 0 0 auto; }
 .pkq-piece.pkq-grow > span.pkq-gthumb.icon { display: inline-flex; }
 .pkq-piece.pkq-grow > span.pkq-grow-main { flex: 1 1 auto; min-width: 0; }
+
+/* Call customer under the lock line of a request whose number is hidden (docs/CALL_CUSTOMER.md). */
+.pkq-call-customer { display: grid; gap: 4px; justify-items: start; margin-top: 6px; }
+.pkq-call-customer-btn { justify-content: center; min-height: 44px; }
+.pkq-call-customer small { font-size: 12.5px; line-height: 1.35; }
+@media (max-width: 640px) {
+  .pkq-call-customer { justify-items: stretch; }
+  .pkq-call-customer-btn { width: 100%; }
+}

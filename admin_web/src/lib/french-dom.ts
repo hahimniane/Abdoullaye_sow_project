@@ -10552,6 +10552,19 @@ Object.assign(TEXT_TRANSLATIONS, {
     "Pas encore d'appels. Les clients peuvent vous appeler gratuitement par Laawol.",
   "Loading calls...": "Chargement des appels...",
   "Could not load calls.": "Impossible de charger les appels.",
+  // Staff call a customer whose number is hidden (docs/CALL_CUSTOMER.md): the button and the calling screen
+  // write these per language too. "This request is closed." keeps its older "close" wording elsewhere.
+  "Call customer": "Appeler le client",
+  "Through Laawol. The number stays hidden.": "Par Laawol. Le numéro reste caché.",
+  "Call through Laawol": "Appel par Laawol",
+  "Send a message": "Envoyer un message",
+  "Calls are not available right now. Send a message instead.":
+    "Les appels ne sont pas disponibles pour le moment. Envoyez plutôt un message.",
+  "Their number is outside the US. Send a message instead.": "Son numéro est hors des États-Unis. Envoyez plutôt un message.",
+  "We don't have a number for this customer. Send a message instead.":
+    "Nous n'avons pas de numéro pour ce client. Envoyez plutôt un message.",
+  "You used today's call minutes. Send a message or call tomorrow.":
+    "Vous avez utilisé les minutes d'appel du jour. Envoyez un message ou appelez demain.",
 });
 Object.assign(ATTRIBUTE_TRANSLATIONS, {
   "Refresh calls": "Actualiser les appels",

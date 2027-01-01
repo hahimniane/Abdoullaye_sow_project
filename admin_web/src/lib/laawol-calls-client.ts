@@ -26,6 +26,18 @@ export async function startLaawolCall(target: CallTarget): Promise<StartCallAnsw
   return answer;
 }
 
+/**
+ * `startCustomerCall`: staff call the customer of a request whose number is hidden (docs/CALL_CUSTOMER.md). Same
+ * answer as `startLaawolCall`; the refusal's message is the reason key (callErrorKey reads it).
+ */
+export async function startCustomerCall(target: CustomerCallTarget): Promise<StartCallAnswer> {
+  const answer = readStartAnswer(await callable<unknown>("startCustomerCall", { businessId: target.businessId, requestId: target.requestId }));
+  if (!answer) throw Object.assign(new Error("bad-answer"), { code: "functions/internal" });
+  return answer;
+}
+
+export type CustomerCallTarget = { businessId: string; requestId: string };
+
 /** `getLaawolCall`: `{status, seconds, businessName}` (read with readCallCheck). */
 export function getLaawolCall(callId: string): Promise<unknown> {
   return callable<unknown>("getLaawolCall", { callId }, 8_000);
@@ -82,9 +94,18 @@ export async function createVoiceDevice(token: string): Promise<VoiceDeviceLike>
 
 /** The real pieces for one company's call. */
 export function liveCallDeps(target: CallTarget): CallDeps {
+  return callDepsWith(() => startLaawolCall(target));
+}
+
+/** The real pieces for staff calling a request's customer: the same engine, started by `startCustomerCall`. */
+export function liveCustomerCallDeps(target: CustomerCallTarget): CallDeps {
+  return callDepsWith(() => startCustomerCall(target));
+}
+
+function callDepsWith(start: () => Promise<StartCallAnswer>): CallDeps {
   return {
     askMicrophone,
-    start: () => startLaawolCall(target),
+    start,
     createDevice: createVoiceDevice,
     getCall: getLaawolCall,
     now: () => Date.now(),

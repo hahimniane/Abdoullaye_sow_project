@@ -3,6 +3,10 @@
 // The calling screen of Calls through Laawol (docs/LAAWOL_CALLS.md): full screen, deep teal, the company's
 // initials, the state (Connecting…, Ringing…, a timer), Mute and a red End call; then Call ended, or the
 // No-answer screen with a voice message, a WhatsApp and Call again. Escape never hangs up.
+//
+// Staff calling a customer whose number is hidden (docs/CALL_CUSTOMER.md) use the same screen with their own
+// title (the customer's name), badge, hint line and after-call screens (afterCall="customer": Send a message,
+// Try again, the refusals in words).
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -10,7 +14,7 @@ import { CheckCircle2, Mic, MicOff, MessageCircle, PhoneCall, PhoneOff, RotateCc
 
 import { useVoiceRecorder } from "@/components/voice-recorder";
 import type { CallController, CallState } from "@/lib/laawol-call-controller";
-import { callEndedText, callTimerText, callWords, companyInitials, didNotAnswerText, maskedPhone, type Lang } from "@/lib/laawol-calls";
+import { callEndedText, callTimerText, callWords, companyInitials, customerCallErrorWords, didNotAnswerText, maskedPhone, type Lang } from "@/lib/laawol-calls";
 import { myPhoneNumber, sendLaawolCallVoice } from "@/lib/laawol-calls-client";
 import { durationText } from "@/lib/whatsapp-conversations";
 
@@ -19,15 +23,28 @@ const LIVE = new Set(["connecting", "ringing", "in_call", "checking"]);
 const VOICE_MAX_MS = 2 * 60 * 1000;
 const VOICE_SEND_SAFETY_MS = 45_000;
 
-export function LaawolCallOverlay({ businessName, controller, state, lang, whatsAppHref, onWhatsApp }: {
+export function LaawolCallOverlay({ businessName, controller, state, lang, whatsAppHref = null, onWhatsApp, title, badge, hint, afterCall = "company", onMessage = null }: {
   businessName: string;
   controller: CallController;
   state: CallState;
   lang: Lang;
-  whatsAppHref: string | null;
-  onWhatsApp: () => void;
+  whatsAppHref?: string | null;
+  onWhatsApp?: () => void;
+  /** Who is being called (default: the company). */
+  title?: string;
+  /** The pill at the top (default "Free call through Laawol"). */
+  badge?: string;
+  /** The line under the buttons during the call (default: the internet footer; "" shows none). */
+  hint?: string;
+  /** The screens after the call: the customer's (voice message, WhatsApp) or staff calling a customer. */
+  afterCall?: "company" | "customer";
+  /** Staff calling a customer: opens the request's "Messages with the customer" (no button without one). */
+  onMessage?: (() => void) | null;
 }) {
   const words = callWords(lang);
+  const name = title ?? businessName;
+  const toCustomer = afterCall === "customer";
+  const footer = hint ?? words.footer;
   const card = useRef<HTMLDivElement | null>(null);
   const live = LIVE.has(state.phase);
   const [mounted, setMounted] = useState(false);
@@ -93,6 +110,22 @@ export function LaawolCallOverlay({ businessName, controller, state, lang, whats
       <MessageCircle aria-hidden="true" size={20} /> <span>{words.sendWhatsApp}</span>
     </a>
   );
+  const messageButton = onMessage && (
+    <button className="pkr-call-secondary pkr-call-wide" onClick={() => { controller.close(); onMessage(); }} type="button">
+      <MessageCircle aria-hidden="true" size={20} /> <span>{words.sendMessage}</span>
+    </button>
+  );
+  // The other way to reach them when the call does not happen.
+  const otherWay = toCustomer ? messageButton : whatsAppButton;
+  const closeButton = (
+    <button className="pkr-call-secondary pkr-call-wide" data-call-focus onClick={() => controller.close()} type="button">
+      <span>{words.close}</span>
+    </button>
+  );
+  // calls_off (the customer's buttons never open the screen for it) and the refusals of startCustomerCall.
+  const refusal = toCustomer && (state.phase === "calls_off" || state.phase === "refused")
+    ? customerCallErrorWords(state.phase === "calls_off" ? "calls_off" : state.reason ?? "failed", lang)
+    : null;
 
   return createPortal(
     <div className="pkr-call-overlay" data-no-translate onClick={(event) => event.stopPropagation()}>
@@ -102,10 +135,10 @@ export function LaawolCallOverlay({ businessName, controller, state, lang, whats
             <X aria-hidden="true" size={22} />
           </button>
         )}
-        <span className="pkr-call-badge"><PhoneCall aria-hidden="true" size={14} /> {words.freeBadge}</span>
-        <span aria-hidden="true" className="pkr-call-tile">{companyInitials(businessName)}</span>
+        <span className="pkr-call-badge"><PhoneCall aria-hidden="true" size={14} /> {badge ?? words.freeBadge}</span>
+        <span aria-hidden="true" className="pkr-call-tile">{companyInitials(name)}</span>
         <h2 className="pkr-call-company" id="pkr-call-company">
-          {state.phase === "missed" ? didNotAnswerText(businessName, lang) : businessName}
+          {state.phase === "missed" ? didNotAnswerText(name, lang) : name}
         </h2>
 
         {live && (
@@ -134,7 +167,7 @@ export function LaawolCallOverlay({ businessName, controller, state, lang, whats
                 <span>{words.endCall}</span>
               </button>
             </div>
-            <p className="pkr-call-footer">{words.footer}</p>
+            {footer && <p className="pkr-call-footer">{footer}</p>}
           </>
         )}
 
@@ -147,7 +180,17 @@ export function LaawolCallOverlay({ businessName, controller, state, lang, whats
           </div>
         )}
 
-        {state.phase === "missed" && (
+        {state.phase === "missed" && toCustomer && (
+          <div className="pkr-call-result pkr-call-panel">
+            {messageButton}
+            <button className="pkr-call-primary pkr-call-wide" data-call-focus onClick={() => controller.call()} type="button">
+              <RotateCcw aria-hidden="true" size={20} /> <strong>{words.tryAgain}</strong>
+            </button>
+            {closeButton}
+          </div>
+        )}
+
+        {state.phase === "missed" && !toCustomer && (
           <div className="pkr-call-result pkr-call-panel">
             <p className="pkr-call-back" role="status">
               <CheckCircle2 aria-hidden="true" size={28} />
@@ -165,7 +208,7 @@ export function LaawolCallOverlay({ businessName, controller, state, lang, whats
         {state.phase === "mic_denied" && (
           <div className="pkr-call-result pkr-call-panel">
             <p className="pkr-call-problem" role="alert">{words.micDenied}</p>
-            {whatsAppButton}
+            {otherWay}
             <button className="pkr-call-primary pkr-call-wide" data-call-focus onClick={() => controller.call()} type="button">
               <strong>{words.tryAgain}</strong>
             </button>
@@ -175,7 +218,7 @@ export function LaawolCallOverlay({ businessName, controller, state, lang, whats
         {(state.phase === "failed" || state.phase === "signin") && (
           <div className="pkr-call-result pkr-call-panel">
             <p className="pkr-call-problem" role="alert">{words.couldNotConnect}</p>
-            {whatsAppButton}
+            {otherWay}
             <button className="pkr-call-primary pkr-call-wide" data-call-focus onClick={() => controller.call()} type="button">
               <strong>{words.tryAgain}</strong>
             </button>
@@ -184,11 +227,17 @@ export function LaawolCallOverlay({ businessName, controller, state, lang, whats
 
         {state.phase === "minutes_used" && (
           <div className="pkr-call-result pkr-call-panel">
-            <p className="pkr-call-problem" role="alert">{words.minutesUsed}</p>
-            {whatsAppButton}
-            <button className="pkr-call-secondary pkr-call-wide" data-call-focus onClick={() => controller.close()} type="button">
-              <span>{words.close}</span>
-            </button>
+            <p className="pkr-call-problem" role="alert">{toCustomer ? words.customerMinutesUsed : words.minutesUsed}</p>
+            {otherWay}
+            {closeButton}
+          </div>
+        )}
+
+        {refusal && (
+          <div className="pkr-call-result pkr-call-panel">
+            <p className="pkr-call-problem" role="alert">{refusal.text}</p>
+            {messageButton}
+            {closeButton}
           </div>
         )}
       </div>

@@ -7,7 +7,7 @@
 // Every waiting phase ends on its own: the microphone question, the start, the connection, the ringing, the
 // hang-up and the check after it each have a safety timer.
 
-import { callErrorKey, oneMinuteLeft, readCallCheck, type CallCheck, type StartCallAnswer } from "./laawol-calls.ts";
+import { callErrorKey, oneMinuteLeft, readCallCheck, type CallCheck, type CallErrorKey, type StartCallAnswer } from "./laawol-calls.ts";
 
 /** The little of a Twilio Voice `Call` this uses. */
 export interface VoiceCallLike {
@@ -35,7 +35,9 @@ export type CallPhase =
   | "failed"
   | "minutes_used"
   | "calls_off"
-  | "signin";
+  | "signin"
+  /** Staff calling a customer (docs/CALL_CUSTOMER.md): the server said why not (`reason`). */
+  | "refused";
 
 export type CallState = {
   phase: CallPhase;
@@ -45,12 +47,14 @@ export type CallState = {
   maxSeconds: number;
   muted: boolean;
   oneMinuteLeft: boolean;
+  /** Why the server refused ("refused": request_closed, international_number, no_customer_phone). */
+  reason?: CallErrorKey;
 };
 
 export type CallDeps = {
   /** Asks for the microphone (the browser's question); true when allowed. */
   askMicrophone(): Promise<boolean>;
-  /** `startLaawolCall` for this company. Throws the callable's error. */
+  /** `startLaawolCall` for this company (or `startCustomerCall` for a request). Throws the callable's error. */
   start(): Promise<StartCallAnswer>;
   /** Loads the SDK and makes a device for the token. */
   createDevice(token: string): Promise<VoiceDeviceLike>;
@@ -194,12 +198,12 @@ export function createCallController(deps: CallDeps): CallController {
     });
   }
 
-  function fail(mine: number, phase: CallPhase) {
+  function fail(mine: number, phase: CallPhase, reason?: CallErrorKey) {
     if (mine !== run || ending) return;
     // Ending first: the hang-up below fires "disconnect", which must not turn this screen into a check.
     ending = true;
     teardown();
-    set({ phase, muted: false, oneMinuteLeft: false });
+    set({ phase, muted: false, oneMinuteLeft: false, ...(reason ? { reason } : {}) });
   }
 
   async function begin(mine: number) {
@@ -227,6 +231,10 @@ export function createCallController(deps: CallDeps): CallController {
       started = await deps.start();
     } catch (error) {
       const key = callErrorKey(error);
+      if (key === "request_closed" || key === "international_number" || key === "no_customer_phone") {
+        fail(mine, "refused", key);
+        return;
+      }
       fail(mine, key === "minutes_used" ? "minutes_used" : key === "calls_off" ? "calls_off" : key === "signin" ? "signin" : "failed");
       return;
     }

@@ -163,7 +163,7 @@ test("every word has its French, and the dictionary agrees with the words writte
   assert.equal(fr.callAgain, "Rappeler");
   assert.equal(fr.signInToCall, "Connectez-vous pour appeler");
   // Written per language; the dictionary keeps its older wording for these elsewhere on the site.
-  const ownWording = new Set(["whatsApp", "tryAgain", "signIn", "stopRecording", "sendVoice", "close", "connecting", "sendingVoice"]);
+  const ownWording = new Set(["whatsApp", "tryAgain", "signIn", "stopRecording", "sendVoice", "close", "connecting", "sendingVoice", "requestClosed"]);
   const disagree = (Object.keys(en) as (keyof typeof en)[])
     .filter((key) => !ownWording.has(key))
     .filter((key) => TEXT_TRANSLATIONS[en[key]] !== fr[key])

@@ -194,6 +194,28 @@ test("refusals from startLaawolCall: today's minutes used, the switch off, anyth
   assert.equal(broken.phase(), "failed");
 });
 
+test("refusals from startCustomerCall keep their reason; Try again starts clean (docs/CALL_CUSTOMER.md)", async () => {
+  for (const reason of ["request_closed", "international_number", "no_customer_phone"] as const) {
+    let tries = 0;
+    const h = harness({
+      start: async () => {
+        tries += 1;
+        if (tries === 1) throw Object.assign(new Error(reason), { code: "functions/failed-precondition" });
+        return { callId: "call-2", token: "tok", identity: "c_staff", maxSeconds: 900 };
+      },
+    });
+    h.controller.call();
+    await h.flush();
+    assert.equal(h.phase(), "refused", reason);
+    assert.equal(h.controller.getState().reason, reason);
+    assert.equal(h.device.params, null, "no call is placed");
+    h.controller.call();
+    assert.equal(h.controller.getState().reason, undefined);
+    await h.flush();
+    assert.deepEqual(h.device.params, { callId: "call-2" });
+  }
+});
+
 test("could not connect: the SDK fails to load, or nothing happens within the safety time", async () => {
   const noSdk = harness({ createDevice: async () => { throw new Error("chunk failed"); } });
   noSdk.controller.call();

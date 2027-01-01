@@ -129,6 +129,7 @@ import { chargeTypeFor, payChip, requestPayNowOf } from "@/lib/pay-now";
 import { INVOICE_PAYMENT_METHODS, INVOICE_PAYMENT_METHOD_LABELS, centsToInput as ledgerCentsToInput, type InvoicePaymentMethod } from "@/lib/invoice-ledger";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
 import { MessageCustomerButton } from "@/components/support/message-customer";
+import { CallCustomerButton } from "@/components/business/call-customer-button";
 import {
   LOCK_HEARTBEAT_MS,
   PICKUP_WINDOW_LABELS,
@@ -365,7 +366,10 @@ function WhatsAppLine({ row }: { row: Row }) {
   return null;
 }
 
-function PersonLines({ row, withMessage = false }: { row: Row; withMessage?: boolean }) {
+/** Call customer under the lock line (docs/CALL_CUSTOMER.md): only on an opened request, never inside a card button. */
+type CallFrom = { businessId: string; onMessage: (() => void) | null };
+
+function PersonLines({ row, withMessage = false, call }: { row: Row; withMessage?: boolean; call?: CallFrom }) {
   const sender = asRow(row.sender);
   const receiver = asRow(row.receiver);
   const sealed = requestContactSealed(row);
@@ -376,6 +380,7 @@ function PersonLines({ row, withMessage = false }: { row: Row; withMessage?: boo
       {str(receiver.name) && <small data-no-translate>→ {str(receiver.name)}{str(receiver.phoneE164) ? ` · ${str(receiver.phoneE164)}` : ""}</small>}
       <CustomerLanguageTag language={requestLanguage(row)} />
       {sealed && <ContactLockLine />}
+      {sealed && call && <CallCustomerButton businessId={call.businessId} onMessage={call.onMessage} row={row} />}
       {/* Never inside the clickable request card (a button in a button). */}
       {withMessage && <MessageCustomerButton row={row} />}
     </span>
@@ -1576,6 +1581,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
     <p className="lst-hint">The customer confirmed <span data-no-translate>{storedPerKgText(row, l) || moneyText(Number(row.confirmedTotalCents) || 0, l)}</span>. A higher total asks them to confirm again; a lower one is only told.</p>
   ) : null;
   const messages = <div ref={messagesRef}><BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} /></div>;
+  const showMessages = () => messagesRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   return (
     <div className="lst-modal-overlay" role="dialog" aria-modal="true" {...overlayDismiss(onClose)}>
       <div className="lst-modal pkq-modal pkq-simple" onClick={(event) => event.stopPropagation()}>
@@ -1609,7 +1615,12 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                   {isAsk && <span className="pkq-chip-info"><Users aria-hidden="true" size={14} /> <span data-no-translate>{openToText(row, l)}</span></span>}
                   {isAsk && <CustomerLanguageTag language={requestLanguage(row)} />}
                 </span>
-                {isAsk ? <AskLockLine /> : <PersonLines row={row} withMessage />}
+                {isAsk ? (
+                  <>
+                    <AskLockLine />
+                    <CallCustomerButton businessId={businessId} onMessage={showMessages} row={row} />
+                  </>
+                ) : <PersonLines call={{ businessId, onMessage: showMessages }} row={row} withMessage />}
                 <WhenLine row={row} />
                 <ToUsCardLines row={row} />
                 {!isAsk && <WhatsAppLine row={row} />}
@@ -1629,7 +1640,7 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
               {waitingBargainOf(row) && <BargainCard businessId={businessId} enabled onFlash={onFlash} row={row} />}
               <div className="pkq-big-actions">
                 <PhotoAskBox businessId={businessId} onFlash={onFlash} row={row} />
-                <button className="lst-btn ghost pkq-big-btn" onClick={() => messagesRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })} type="button"><MessageCircle aria-hidden="true" size={18} /> <span>Message</span></button>
+                <button className="lst-btn ghost pkq-big-btn" onClick={showMessages} type="button"><MessageCircle aria-hidden="true" size={18} /> <span>Message</span></button>
                 {status === "estimate_sent" && estimate && !isAsk && !requestContactSealed(row) && (
                   <button className="lst-btn ghost pkq-big-btn" data-loading={busy === "phone"} disabled={Boolean(busy)} onClick={() => void agreedByPhone()} type="button"><Phone size={18} aria-hidden="true" /> <span>Customer agreed by phone</span></button>
                 )}
@@ -2148,6 +2159,8 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
   const pieces = requestPieces(row);
   const raw: unknown[] = Array.isArray(row.pieces) ? row.pieces : [];
   const estimate = requestEstimate(row);
+  const messagesRef = useRef<HTMLDivElement | null>(null);
+  const showMessages = () => messagesRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   return (
     <div className="lst-modal-overlay" role="dialog" aria-modal="true" {...overlayDismiss(onClose)}>
       <div className="lst-modal pkq-modal" onClick={(event) => event.stopPropagation()}>
@@ -2168,7 +2181,7 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
               <strong data-no-translate>{storedPerKgText(row, l) || moneyText(estimate.totalCents, l)}</strong>
             </div>
           )}
-          <div className="pkq-detail"><PersonLines row={row} withMessage /><WhenLine row={row} /><ToUsCardLines row={row} /></div>
+          <div className="pkq-detail"><PersonLines call={{ businessId, onMessage: showMessages }} row={row} withMessage /><WhenLine row={row} /><ToUsCardLines row={row} /></div>
           <ToUsHandoverBlock businessId={businessId} enabled onFlash={onFlash} row={row} />
           <div className="pkq-pieces">
             {pieces.map((piece, index) => (
@@ -2186,7 +2199,7 @@ function RequestDetailDialog({ businessId, row, canRefund, onClose, onFlash }: {
             ))}
           </div>
           <RequestPayNow businessId={businessId} canRefund={canRefund} lang={l} onFlash={onFlash} row={row} />
-          <BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} />
+          <div ref={messagesRef}><BusinessMessagesBlock businessId={businessId} lang={l} requestId={str(row.id)} /></div>
         </div>
         <footer className="lst-modal-foot">
           <button className="lst-btn ghost" onClick={onClose} type="button">Close</button>

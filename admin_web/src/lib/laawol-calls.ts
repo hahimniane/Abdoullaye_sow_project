@@ -54,6 +54,17 @@ const EN_WORDS = {
     sendingVoice: "Sending…",
     voiceSent: "Voice message sent",
     voiceFailed: "The voice message could not be sent. Try again.",
+    // Staff calling a customer whose number is hidden (docs/CALL_CUSTOMER.md).
+    callCustomer: "Call customer",
+    customer: "Customer",
+    callCustomerSub: "Through Laawol. The number stays hidden.",
+    throughLaawolBadge: "Call through Laawol",
+    sendMessage: "Send a message",
+    customerCallsOff: "Calls are not available right now. Send a message instead.",
+    internationalNumber: "Their number is outside the US. Send a message instead.",
+    noCustomerPhone: "We don't have a number for this customer. Send a message instead.",
+    requestClosed: "This request is closed.",
+    customerMinutesUsed: "You used today's call minutes. Send a message or call tomorrow.",
 };
 
 export type CallWords = { readonly [K in keyof typeof EN_WORDS]: string };
@@ -92,6 +103,16 @@ const FR_WORDS: CallWords = {
     sendingVoice: "Envoi…",
     voiceSent: "Message vocal envoyé",
     voiceFailed: "Le message vocal n'a pas pu être envoyé. Réessayez.",
+    callCustomer: "Appeler le client",
+    customer: "Client",
+    callCustomerSub: "Par Laawol. Le numéro reste caché.",
+    throughLaawolBadge: "Appel par Laawol",
+    sendMessage: "Envoyer un message",
+    customerCallsOff: "Les appels ne sont pas disponibles pour le moment. Envoyez plutôt un message.",
+    internationalNumber: "Son numéro est hors des États-Unis. Envoyez plutôt un message.",
+    noCustomerPhone: "Nous n'avons pas de numéro pour ce client. Envoyez plutôt un message.",
+    requestClosed: "Cette demande est fermée.",
+    customerMinutesUsed: "Vous avez utilisé les minutes d'appel du jour. Envoyez un message ou appelez demain.",
 };
 
 export const CALL_WORDS: Readonly<Record<Lang, CallWords>> = { en: EN_WORDS, fr: FR_WORDS };
@@ -105,6 +126,13 @@ export function didNotAnswerText(company: string, lang: Lang): string {
   const name = String(company ?? "").trim();
   if (lang === "fr") return name ? `${name} n'a pas répondu` : "Pas de réponse";
   return name ? `${name} did not answer` : "No answer";
+}
+
+/** The calling screen's hint when staff call a customer: "Say: Hello, this is {company}." ("" without a name). */
+export function sayHelloText(company: string, lang: Lang): string {
+  const name = String(company ?? "").trim();
+  if (!name) return "";
+  return lang === "fr" ? `Dites : Bonjour, c'est ${name}.` : `Say: Hello, this is ${name}.`;
 }
 
 /** "Call ended · 03:12". */
@@ -229,18 +257,46 @@ export function callTimeText(ms: number, lang: Lang, zone = "America/New_York"):
 // Errors from startLaawolCall
 // ---------------------------------------------------------------------------
 
-export type CallErrorKey = "minutes_used" | "calls_off" | "signin" | "failed";
+export type CallErrorKey =
+  | "minutes_used"
+  | "calls_off"
+  | "signin"
+  | "failed"
+  // Only from startCustomerCall (docs/CALL_CUSTOMER.md).
+  | "request_closed"
+  | "international_number"
+  | "no_customer_phone";
 
-/** A refusal from `startLaawolCall` as the screen it leads to. */
+const CUSTOMER_CALL_REASONS = ["request_closed", "international_number", "no_customer_phone"] as const;
+
+/** A refusal from `startLaawolCall` / `startCustomerCall` as the screen it leads to. */
 export function callErrorKey(error: unknown): CallErrorKey {
   const e = (error && typeof error === "object" ? error : {}) as { code?: unknown; message?: unknown; details?: unknown };
   const code = String(e.code ?? "").replace(/^functions\//, "");
   const details = e.details && typeof e.details === "object" ? JSON.stringify(e.details) : String(e.details ?? "");
   const said = `${String(e.message ?? "")} ${details}`;
   if (/minutes_used/.test(said) || code === "resource-exhausted") return "minutes_used";
+  // Named before calls_off: they come as failed-precondition too.
+  for (const reason of CUSTOMER_CALL_REASONS) if (said.includes(reason)) return reason;
   if (/calls_off/.test(said) || code === "failed-precondition") return "calls_off";
   if (code === "unauthenticated") return "signin";
   return "failed";
+}
+
+/**
+ * What the calling screen says when staff cannot call a customer (docs/CALL_CUSTOMER.md, Errors), and whether
+ * it offers Try again. Every one of them offers Send a message when the request has a Messages thread.
+ */
+export function customerCallErrorWords(key: CallErrorKey, lang: Lang): { text: string; retry: boolean } {
+  const words = callWords(lang);
+  switch (key) {
+    case "calls_off": return { text: words.customerCallsOff, retry: false };
+    case "international_number": return { text: words.internationalNumber, retry: false };
+    case "no_customer_phone": return { text: words.noCustomerPhone, retry: false };
+    case "request_closed": return { text: words.requestClosed, retry: false };
+    case "minutes_used": return { text: words.customerMinutesUsed, retry: false };
+    default: return { text: words.couldNotConnect, retry: true };
+  }
 }
 
 // ---------------------------------------------------------------------------
