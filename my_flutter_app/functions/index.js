@@ -54837,6 +54837,10 @@ const laawolCalls = require("./laawol_calls").createLaawolCallsHandlers({
   enforceCallableRateLimit,
   bucket: requestPhotoBucket,
   voiceDownloadUrl,
+  // A business calling a customer (docs/CALL_CUSTOMER.md).
+  isOpenStatus: packageRequests.isOpenStatus,
+  authPhoneOf: async (uid) => strictE164((await admin.auth().getUser(uid)
+      .catch(() => null))?.phoneNumber),
   twilio: () => ({
     accountSid: String(safeSecretValue(twilioAccountSid)).trim(),
     authToken: String(safeSecretValue(twilioAuthToken)).trim(),
@@ -54862,6 +54866,13 @@ exports.startLaawolCall = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
       maxInstances: 1, secrets: LAAWOL_CALL_START_SECRETS},
     async (request) => laawolCalls.startLaawolCall(request));
+
+// A business's staff call a request's customer through Laawol
+// (docs/CALL_CUSTOMER.md): the customer's number stays on the server.
+exports.startCustomerCall = onCall(
+    {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",
+      maxInstances: 1, secrets: LAAWOL_CALL_START_SECRETS},
+    async (request) => laawolCalls.startCustomerCall(request));
 
 exports.logBusinessContactTap = onCall(
     {enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: "public",

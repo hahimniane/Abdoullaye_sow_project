@@ -214,7 +214,8 @@ describe("function instance budget", () => {
   // 2026-12-22: +2 for adminFixPackageAsk (docs/FIX_REQUEST.md)
   // 2026-12-29: +8 for Calls through Laawol, one instance each
   // (docs/LAAWOL_CALLS.md: 5 callables + 3 Twilio webhooks)
-  const RESERVED_CPU_BUDGET = 1026;
+  // 2027-01-01: +1 for startCustomerCall (docs/CALL_CUSTOMER.md)
+  const RESERVED_CPU_BUDGET = 1027;
 
   it("stays under the reserved-CPU budget", () => {
     const globalMatch =

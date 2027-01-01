@@ -20,6 +20,11 @@
  * Server-only collections (firestore.rules deny every client):
  *   laawolCalls/{callId}             one call
  *   laawolCallUsage/{uid}_{day}      seconds talked per US Eastern day
+ *   laawolCallUsage/b_{businessId}_{day}  a business's calls to customers
+ *
+ * A business's staff may also call a request's customer through Laawol
+ * (docs/CALL_CUSTOMER.md, startCustomerCall): `direction: "to_customer"`
+ * calls ring the customer's phone, whose number stays on the server.
  *   businessContactTaps/{id}         taps on a company's number / WhatsApp
  */
 
@@ -40,7 +45,14 @@ const TAPS = "businessContactTaps";
 const SWITCH_DOC = "calls";
 
 const DEFAULTS = Object.freeze({dailyMinutesPerCustomer: 30,
-  maxCallMinutes: 15});
+  maxCallMinutes: 15, dailyMinutesPerBusiness: 120});
+// A business calling a customer (docs/CALL_CUSTOMER.md): the customer's
+// phone rings 30 s; no whisper, no fallback leg.
+const DIRECTION_TO_CUSTOMER = "to_customer";
+const CUSTOMER_RING_SECONDS = 30;
+const PACKAGE_REQUESTS = "packageRequests";
+const PACKAGE_ASKS = "packageAsks";
+const REQUEST_CONTACTS = require("./request_contact").COLLECTION;
 const TOKEN_TTL_SECONDS = 600;
 // A call that never reached Twilio within the token's life is not placed.
 const START_WINDOW_MS = TOKEN_TTL_SECONDS * 1000;
@@ -640,6 +652,119 @@ function secretSet(value) {
 }
 
 // ---------------------------------------------------------------------------
+// Business calls the customer (docs/CALL_CUSTOMER.md): pure part
+// ---------------------------------------------------------------------------
+
+/**
+ * The switch as a business->customer call reads it: callsSwitchOf plus the
+ * business's daily minutes (kept out of callsSwitchOf, whose shape the
+ * customer->business calls rely on).
+ *
+ * @param {*} data platformConfig/calls.
+ * @return {object} callsSwitchOf(data) + {dailyMinutesPerBusiness}.
+ */
+function callsSettingsOf(data) {
+  const row = data && typeof data === "object" ? data : {};
+  const n = Number(row.dailyMinutesPerBusiness);
+  return {...callsSwitchOf(data),
+    dailyMinutesPerBusiness: Number.isFinite(n) && n > 0 ? n :
+      DEFAULTS.dailyMinutesPerBusiness};
+}
+
+/**
+ * @param {string} businessId The business.
+ * @param {number} nowMs Now.
+ * @return {string} laawolCallUsage id of the business's US Eastern day:
+ *   `b_${businessId}_${YYYY-MM-DD}`.
+ */
+function businessUsageDocId(businessId, nowMs) {
+  return `b_${businessId}_${todayKey(nowMs)}`;
+}
+
+/**
+ * @param {*} e164 A number.
+ * @return {boolean} Whether it is a +1 (US / Canada) number.
+ */
+function isNorthAmericanE164(e164) {
+  return /^\+1\d{10}$/.test(String(e164 ?? ""));
+}
+
+/**
+ * @param {?object} profile users/{uid}.
+ * @return {string} Its phone as +E.164 when the account proved it with a
+ *   code (`phoneVerified === true`, not a guest), else "".
+ */
+function verifiedProfilePhone(profile) {
+  if (!profile || profile.phoneVerified !== true || profile.isGuest === true) {
+    return "";
+  }
+  return phoneE164Of(profile.phoneE164 || profile.phone ||
+    (profile.normalizedPhone ? `+${profile.normalizedPhone}` : ""));
+}
+
+/**
+ * The customer's account on a request (the one whose verified phone is the
+ * last resort): the signed-in sender, the Guinea -> USA starter, the ask's
+ * signed-in sender, else the session that sent it (never a WhatsApp one).
+ *
+ * @param {?object} request The stored request.
+ * @param {?object} ask The parent ask (or null).
+ * @return {string} The uid, or "".
+ */
+function customerUidForCall(request, ask = null) {
+  const submitted = text(request?.submittedByUid, 128);
+  const found = [request?.sender?.uid, request?.ownerUid, ask?.sender?.uid,
+    submitted.includes(":") ? "" : submitted]
+      .map((uid) => text(uid, 128)).find((uid) => uid && !uid.includes("/"));
+  return found || "";
+}
+
+/**
+ * The number a business->customer call rings (docs/CALL_CUSTOMER.md),
+ * first found:
+ *   1. the request's own sender number;
+ *   2. the sealed request's packageRequestContacts sender number;
+ *   3. an ask child's parent ask sender number;
+ *   4. the customer account's verified phone (profile, then sign-in).
+ *
+ * @param {object} args {request, contact, ask, profile, authPhone}.
+ * @return {{phoneE164: string, source: string}} source = "request" |
+ *   "contact" | "ask" | "profile" | "" (none).
+ */
+function customerPhoneForCall({request = null, contact = null, ask = null,
+  profile = null, authPhone = ""} = {}) {
+  const steps = [
+    ["request", request?.sender?.phoneE164],
+    ["contact", contact?.sender?.phoneE164],
+    ["ask", text(request?.askId) ? ask?.sender?.phoneE164 : ""],
+    ["profile", verifiedProfilePhone(profile) || authPhone],
+  ];
+  for (const [source, value] of steps) {
+    const phoneE164 = phoneE164Of(value);
+    if (phoneE164) return {phoneE164, source};
+  }
+  return {phoneE164: "", source: ""};
+}
+
+/**
+ * The TwiML that rings the customer for a business: Laawol's number shows,
+ * 30 s ring, no whisper.
+ *
+ * @param {object} args {callerId, customerE164, timeLimitSeconds,
+ *   actionUrl}.
+ * @return {string} TwiML.
+ */
+function buildCustomerDialTwiml({callerId, customerE164, timeLimitSeconds,
+  actionUrl}) {
+  const limit = Math.max(1, Math.floor(Number(timeLimitSeconds) || 0));
+  return twimlResponse(
+      `<Dial callerId="${xmlEscape(callerId)}" timeLimit="${limit}" ` +
+      `timeout="${CUSTOMER_RING_SECONDS}" answerOnBridge="true" ` +
+      `action="${xmlEscape(actionUrl)}" method="POST">` +
+      `<Number>${xmlEscape(customerE164)}</Number></Dial>`);
+}
+
+// ---------------------------------------------------------------------------
 // Firestore / Storage half
 // ---------------------------------------------------------------------------
 
@@ -659,6 +784,10 @@ function secretSet(value) {
  *   voiceDownloadUrl(bucketName, path, token) -> string,
  *   twilio() -> {accountSid, authToken, apiKeySid, apiKeySecret, appSid,
  *     callerId} (secret values, "" when unset),
+ *   isOpenStatus(status) -> boolean (package_requests; loaded lazily when
+ *     not given),
+ *   authPhoneOf(uid) -> Promise<string> (optional: an account's sign-in
+ *     phone, the last resort of a call to a customer),
  *   project() -> string, nowMs() -> number}.
  * @return {object} The handlers.
  */
@@ -677,7 +806,7 @@ function createLaawolCallsHandlers(deps) {
    * platformConfig/calls, read at most once a minute (every read on the
    * emulator, so tests can flip it).
    *
-   * @return {Promise<object>} callsSwitchOf(...).
+   * @return {Promise<object>} callsSettingsOf(...).
    */
   async function callsSwitch() {
     const nowMs = Date.now();
@@ -688,11 +817,11 @@ function createLaawolCallsHandlers(deps) {
     try {
       const snap = await db().collection("platformConfig").doc(SWITCH_DOC)
           .get();
-      switchCache = {atMs: nowMs, value: callsSwitchOf(snap.data())};
+      switchCache = {atMs: nowMs, value: callsSettingsOf(snap.data())};
     } catch (error) {
       logger.warn("Calls switch not read",
           {error: String(error?.message || error)});
-      return callsSwitchOf(null);
+      return callsSettingsOf(null);
     }
     return switchCache.value;
   }
@@ -845,6 +974,153 @@ function createLaawolCallsHandlers(deps) {
   }
 
   /**
+   * @param {object} request A stored package request.
+   * @return {boolean} Whether it is still open (new, estimate sent or
+   *   confirmed): package_requests.isOpenStatus, the test every price /
+   *   accept / message action of the server uses.
+   */
+  function requestOpen(request) {
+    const isOpen = deps.isOpenStatus ||
+      require("./package_requests").isOpenStatus;
+    return isOpen(request?.status);
+  }
+
+  /**
+   * customerPhoneForCall with its reads: the contact document, the parent
+   * ask and the customer's profile are read only when the earlier steps
+   * found no number.
+   *
+   * @param {string} requestId The request.
+   * @param {object} request The stored request.
+   * @return {Promise<{phoneE164: string, source: string,
+   *   customerUid: string}>}
+   */
+  async function loadCustomerPhoneForCall(requestId, request) {
+    const found = (args) => customerPhoneForCall({request, ...args});
+    let result = found({});
+    if (result.phoneE164) {
+      return {...result, customerUid: customerUidForCall(request)};
+    }
+    const contactSnap = await db().collection(REQUEST_CONTACTS)
+        .doc(requestId).get();
+    const contact = contactSnap.exists ? contactSnap.data() || {} : null;
+    result = found({contact});
+    if (result.phoneE164) {
+      return {...result, customerUid: customerUidForCall(request)};
+    }
+    const askId = validId(request.askId);
+    const askSnap = askId ?
+      await db().collection(PACKAGE_ASKS).doc(askId).get() : null;
+    const ask = askSnap?.exists ? askSnap.data() || {} : null;
+    result = found({contact, ask});
+    const customerUid = customerUidForCall(request, ask);
+    if (result.phoneE164 || !customerUid) return {...result, customerUid};
+    const profileSnap = await db().collection("users").doc(customerUid)
+        .get();
+    const profile = profileSnap.exists ? profileSnap.data() || {} : null;
+    const authPhone = profile?.isGuest === true || !deps.authPhoneOf ? "" :
+      await deps.authPhoneOf(customerUid).catch(() => "");
+    return {...found({contact, ask, profile, authPhone}), customerUid};
+  }
+
+  /**
+   * startCustomerCall({businessId, requestId}): a business's staff call
+   * the customer of a request through Laawol (docs/CALL_CUSTOMER.md). The
+   * customer's number never leaves the server.
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<object>} {callId, token, identity, maxSeconds}.
+   */
+  async function startCustomerCall(request) {
+    const uid = requireAccount(request);
+    const data = request.data || {};
+    const businessId = validId(data.businessId);
+    if (!businessId || !(await isStaffOf(uid, businessId))) {
+      throw refuse("permission-denied", "not_staff",
+          "Only this company's staff can call its customers.");
+    }
+    const requestId = validId(data.requestId);
+    const requestSnap = requestId ?
+      await db().collection(PACKAGE_REQUESTS).doc(requestId).get() : null;
+    const packageRequest = requestSnap?.exists ? requestSnap.data() || {} :
+      null;
+    if (!packageRequest || String(packageRequest.businessId) !== businessId) {
+      throw refuse("not-found", "request_not_found",
+          "This request was not found.");
+    }
+    const settings = await callsSwitch();
+    const tester = isTester(settings, uid);
+    if (!settings.enabled && !tester) {
+      throw refuse("failed-precondition", "calls_off", "Calls are off.");
+    }
+    const secrets = twilio();
+    if (!twilioReady(secrets)) {
+      logger.warn("Calls are on but Twilio Voice is not set up");
+      throw refuse("failed-precondition", "calls_off", "Calls are off.");
+    }
+    await deps.enforceCallableRateLimit(request, {name: "startCustomerCall",
+      limit: 60, windowSeconds: 60 * 60});
+    if (!requestOpen(packageRequest)) {
+      throw refuse("failed-precondition", "request_closed",
+          "This request is closed.");
+    }
+    const found = await loadCustomerPhoneForCall(requestId, packageRequest);
+    if (!found.phoneE164) {
+      throw refuse("failed-precondition", "no_customer_phone",
+          "There is no number for this customer.");
+    }
+    if (!isNorthAmericanE164(found.phoneE164)) {
+      throw refuse("failed-precondition", "international_number",
+          "Only US and Canada numbers can be called.");
+    }
+    const nowMs = now();
+    const [usageSnap, businessSnap, callerSnap] = await Promise.all([
+      db().collection(USAGE).doc(businessUsageDocId(businessId, nowMs)).get(),
+      db().collection("businesses").doc(businessId).get(),
+      db().collection("users").doc(uid).get(),
+    ]);
+    const used = usageSnap.exists ? usageSnap.data()?.secondsUsed : 0;
+    const secondsLeft = secondsLeftToday(used,
+        settings.dailyMinutesPerBusiness);
+    if (minutesLeftToday(used, settings.dailyMinutesPerBusiness) < 1) {
+      throw refuse("resource-exhausted", "minutes_used",
+          "This company used today's call minutes.");
+    }
+    const maxSeconds = maxSecondsFor(settings.maxCallMinutes, secondsLeft);
+    // Test mode: a tester's call rings testRingTo, never the customer.
+    const test = tester && Boolean(settings.testRingTo);
+    const business = businessSnap.exists ? businessSnap.data() || {} : {};
+    const caller = callerSnap.exists ? callerSnap.data() || {} : {};
+    const ref = db().collection(CALLS).doc();
+    await ref.set({
+      direction: DIRECTION_TO_CUSTOMER,
+      callerUid: uid,
+      callerName: customerNameOf(caller, request.auth),
+      businessId,
+      businessName: text(business.name || businessId, 120),
+      requestId,
+      askId: validId(packageRequest.askId) || null,
+      customerUid: found.customerUid || null,
+      // Only the name the business already sees on the request (an ask
+      // child's stays blank until the customer chooses it).
+      customerName: text(packageRequest.sender?.name, 120),
+      customerPhoneE164: test ? settings.testRingTo : found.phoneE164,
+      status: STATUS.STARTING,
+      seconds: 0,
+      maxSeconds,
+      createdAt: FieldValue.serverTimestamp(),
+      createdAtMs: nowMs,
+      test,
+    });
+    const identity = callIdentity(uid);
+    const token = buildVoiceAccessToken({
+      accountSid: secrets.accountSid, apiKeySid: secrets.apiKeySid,
+      apiKeySecret: secrets.apiKeySecret, appSid: secrets.appSid, identity,
+      ttlSeconds: TOKEN_TTL_SECONDS, nowSeconds: Math.floor(nowMs / 1000)});
+    return {callId: ref.id, token, identity, maxSeconds};
+  }
+
+  /**
    * logBusinessContactTap({businessId, kind, askToken?, source}).
    * Signed-in only; anyone else (and anything odd) is quietly ignored.
    *
@@ -931,7 +1207,10 @@ function createLaawolCallsHandlers(deps) {
     const snap = ref ? await ref.get() : null;
     if (!snap?.exists) throw refuse("not-found", "call_not_found");
     const call = snap.data() || {};
-    if (String(call.customerUid) !== uid) {
+    // A business's call to a customer takes no voice message (it would push
+    // the business a "Voice message from" about its own call).
+    if (String(call.customerUid) !== uid ||
+        call.direction === DIRECTION_TO_CUSTOMER) {
       throw refuse("permission-denied", "not_your_call");
     }
     if (call.status !== STATUS.MISSED) {
@@ -1000,6 +1279,16 @@ function createLaawolCallsHandlers(deps) {
       null;
     if (!snap?.exists) throw refuse("not-found", "call_not_found");
     const call = snap.data() || {};
+    if (call.direction === DIRECTION_TO_CUSTOMER) {
+      // A business's call to a customer: its staff only, never the phone.
+      if (!(await isStaffOf(uid, String(call.businessId)))) {
+        throw refuse("permission-denied", "not_your_call");
+      }
+      return {status: String(call.status || ""),
+        seconds: Number(call.seconds) || 0,
+        businessName: String(call.businessName || ""),
+        customerName: String(call.customerName || "")};
+    }
     const customer = String(call.customerUid) === uid;
     if (!customer && !(await isStaffOf(uid, String(call.businessId)))) {
       throw refuse("permission-denied", "not_your_call");
@@ -1033,7 +1322,10 @@ function createLaawolCallsHandlers(deps) {
     const snap = await query.limit(PAGE_SIZE).get();
     const bucket = snap.docs.some((d) => d.data()?.voiceMessagePath) ?
       deps.bucket() : null;
-    const calls = snap.docs.filter((doc) => doc.data()?.test !== true)
+    // Test calls and the business's own calls to customers (they carry the
+    // hidden number) are not listed.
+    const calls = snap.docs.filter((doc) => doc.data()?.test !== true &&
+      doc.data()?.direction !== DIRECTION_TO_CUSTOMER)
         .map((doc) => {
           const call = doc.data() || {};
           const path = String(call.voiceMessagePath || "");
@@ -1110,8 +1402,11 @@ function createLaawolCallsHandlers(deps) {
     const call = await db().runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const row = snap.exists ? snap.data() || {} : null;
+      // A business's call to a customer is placed by its staff member.
+      const placedBy = row?.direction === DIRECTION_TO_CUSTOMER ?
+        row.callerUid : row?.customerUid;
       if (!row || row.status !== STATUS.STARTING ||
-          callIdentity(String(row.customerUid || "")) !== identity ||
+          callIdentity(String(placedBy || "")) !== identity ||
           nowMs - (Number(row.createdAtMs) || 0) > START_WINDOW_MS) {
         return null;
       }
@@ -1122,6 +1417,17 @@ function createLaawolCallsHandlers(deps) {
     });
     if (!call) {
       sendXml(res, rejectTwiml());
+      return;
+    }
+    if (call.direction === DIRECTION_TO_CUSTOMER) {
+      // The customer's phone rings 30 s: no whisper, no fallback leg.
+      sendXml(res, buildCustomerDialTwiml({
+        callerId: text(twilio().callerId, 20),
+        customerE164: String(call.customerPhoneE164 || ""),
+        timeLimitSeconds: Number(call.maxSeconds) ||
+          DEFAULTS.maxCallMinutes * 60,
+        actionUrl: dialUrls(callId).actionUrl,
+      }));
       return;
     }
     sendXml(res, buildDialTwiml({
@@ -1187,6 +1493,26 @@ function createLaawolCallsHandlers(deps) {
   }
 
   /**
+   * Adds talked seconds to the business's day (the day the call started),
+   * for its calls to customers.
+   *
+   * @param {object} tx The transaction.
+   * @param {object} row The stored call.
+   * @param {number} seconds Talked.
+   * @param {number} nowMs Now.
+   */
+  function countBusinessSeconds(tx, row, seconds, nowMs) {
+    const businessId = String(row.businessId || "");
+    if (!businessId || !(seconds > 0)) return;
+    tx.set(db().collection(USAGE).doc(businessUsageDocId(businessId,
+        Number(row.createdAtMs) || nowMs)), {
+      businessId,
+      secondsUsed: FieldValue.increment(seconds),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, {merge: true});
+  }
+
+  /**
    * laawolCallStatus?callId= (the Dial action): answered or missed, the
    * minutes counted, the staff told. A repeated report changes nothing.
    * A missed company leg rings platformConfig/calls.fallbackPhone once
@@ -1235,6 +1561,15 @@ function createLaawolCallsHandlers(deps) {
       if (!row || [STATUS.ANSWERED, STATUS.MISSED].includes(row.status)) {
         return null;
       }
+      if (row.direction === DIRECTION_TO_CUSTOMER) {
+        // A business's call to a customer: outcome + the business's
+        // minutes. No push, no fallback.
+        tx.update(ref, {status: outcome, seconds,
+          dialCallStatus: text(params.DialCallStatus, 40),
+          endedAt: FieldValue.serverTimestamp(), endedAtMs: nowMs});
+        countBusinessSeconds(tx, row, seconds, nowMs);
+        return {toCustomer: true};
+      }
       const fallbackTo = fallbackRingTo({
         fallbackPhone: settings.fallbackPhone,
         businessE164: row.businessPhoneE164,
@@ -1252,6 +1587,10 @@ function createLaawolCallsHandlers(deps) {
       countSeconds(tx, row, seconds, nowMs);
       return {after: {...row, ...update}, fallbackTo};
     });
+    if (result?.toCustomer) {
+      sendXml(res, hangupTwiml());
+      return;
+    }
     // The company keeps its missed call (push + Calls row) either way.
     if (result) await pushStaff(outcome, callId, result.after);
     if (result?.fallbackTo) {
@@ -1274,6 +1613,7 @@ function createLaawolCallsHandlers(deps) {
     callsEnabledFor,
     callsSwitchOn,
     startLaawolCall,
+    startCustomerCall,
     logBusinessContactTap,
     attachLaawolCallVoice,
     getLaawolCall,
@@ -1298,6 +1638,7 @@ module.exports = {
   FALLBACK_RING_SECONDS,
   STAGE_FALLBACK,
   buildDialTwiml,
+  buildCustomerDialTwiml,
   buildVoiceAccessToken,
   buildWhisperTwiml,
   whisperClipUrl,
@@ -1305,7 +1646,15 @@ module.exports = {
   callOutcome,
   callPushWords,
   callsSwitchOf,
+  callsSettingsOf,
   businessRingTo,
+  businessUsageDocId,
+  customerPhoneForCall,
+  customerUidForCall,
+  isNorthAmericanE164,
+  verifiedProfilePhone,
+  DIRECTION_TO_CUSTOMER,
+  CUSTOMER_RING_SECONDS,
   callCountryOf,
   countryNameOfCode,
   customerCountryOf,

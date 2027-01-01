@@ -354,8 +354,10 @@ describe("wiring", () => {
       // The definition, the twilio() reader and the secret list.
       assert.ok(uses <= 4, `${handle} used ${uses} times`);
     }
-    assert.match(block("startLaawolCall"),
-        /secrets: LAAWOL_CALL_START_SECRETS/);
+    for (const name of ["startLaawolCall", "startCustomerCall"]) {
+      assert.match(block(name), /secrets: LAAWOL_CALL_START_SECRETS/);
+      assert.match(block(name), /maxInstances: 1/);
+    }
     for (const name of ["laawolCallTwiml", "laawolCallWhisper",
       "laawolCallStatus"]) {
       assert.match(block(name), /onRequest\(/);
@@ -718,4 +720,472 @@ describe("no answer -> Laawol: laawolCallStatus", () => {
       originalUrl: "/?callId=c1&stage=fallback"}, res);
     assert.equal(res.statusCode, 403);
   });
+});
+
+// Business calls the customer (docs/CALL_CUSTOMER.md): the pure part.
+describe("call customer: the pure part", () => {
+  const US = "+19175550111";
+
+  it("the customer's number: request, contact, ask, verified profile", () => {
+    const pick = (args) => calls.customerPhoneForCall(args);
+    const askChild = {askId: "a1", sender: {name: "", phoneE164: ""}};
+    assert.deepEqual(pick({request: {sender: {phoneE164: US}},
+      contact: {sender: {phoneE164: "+19175550222"}}}),
+    {phoneE164: US, source: "request"});
+    assert.deepEqual(pick({request: {contactSealed: true,
+      sender: {phoneE164: ""}}, contact: {sender: {phoneE164: US}},
+    ask: {sender: {phoneE164: "+19175550333"}}}),
+    {phoneE164: US, source: "contact"});
+    assert.deepEqual(pick({request: askChild, contact: null,
+      ask: {sender: {phoneE164: US}},
+      profile: {phoneVerified: true, phone: "+19175550444"}}),
+    {phoneE164: US, source: "ask"});
+    // The ask is read only for an ask child.
+    assert.deepEqual(pick({request: {sender: {}},
+      ask: {sender: {phoneE164: US}}}), {phoneE164: "", source: ""});
+    assert.deepEqual(pick({request: askChild, ask: {sender: {}},
+      profile: {phoneVerified: true, phone: "(917) 555-0111"}}),
+    {phoneE164: US, source: "profile"});
+    assert.deepEqual(pick({request: askChild, authPhone: US}),
+        {phoneE164: US, source: "profile"});
+    // An unproven or guest profile phone is not the customer's.
+    assert.deepEqual(pick({request: askChild,
+      profile: {phoneVerified: false, phone: US}}), {phoneE164: "",
+      source: ""});
+    assert.deepEqual(pick({request: askChild,
+      profile: {phoneVerified: true, isGuest: true, phone: US}}),
+    {phoneE164: "", source: ""});
+    assert.equal(calls.verifiedProfilePhone({phoneVerified: true,
+      normalizedPhone: "19175550111"}), US);
+    // A number that is not a number falls through to the next step.
+    assert.deepEqual(pick({request: {sender: {phoneE164: "12"}},
+      contact: {sender: {phoneE164: US}}}), {phoneE164: US,
+      source: "contact"});
+    assert.deepEqual(pick(), {phoneE164: "", source: ""});
+    // International numbers are found (and refused by the callable).
+    assert.equal(pick({request: {sender: {phoneE164: "+224620000000"}}})
+        .phoneE164, "+224620000000");
+  });
+
+  it("the customer's account, +1 only, the business's day, 120 min", () => {
+    assert.equal(calls.customerUidForCall({sender: {uid: "u1"},
+      submittedByUid: "u2"}), "u1");
+    assert.equal(calls.customerUidForCall({ownerUid: "u3"}), "u3");
+    assert.equal(calls.customerUidForCall({sender: {}},
+        {sender: {uid: "u4"}}), "u4");
+    assert.equal(calls.customerUidForCall({submittedByUid: "u5"}), "u5");
+    assert.equal(calls.customerUidForCall({
+      submittedByUid: "whatsapp:19175550111"}), "");
+    assert.equal(calls.customerUidForCall(null), "");
+    assert.equal(calls.isNorthAmericanE164(US), true);
+    assert.equal(calls.isNorthAmericanE164("+14165550100"), true);
+    for (const bad of ["+224620000000", "+33612345678", "+1917555", "",
+      "9175550111", undefined]) {
+      assert.equal(calls.isNorthAmericanE164(bad), false, String(bad));
+    }
+    assert.equal(calls.businessUsageDocId("keren",
+        Date.UTC(2026, 11, 30, 3, 30)), "b_keren_2026-12-29");
+    assert.equal(calls.callsSettingsOf({enabled: true})
+        .dailyMinutesPerBusiness, 120);
+    assert.equal(calls.callsSettingsOf({dailyMinutesPerBusiness: 45})
+        .dailyMinutesPerBusiness, 45);
+    assert.equal(calls.callsSettingsOf({dailyMinutesPerBusiness: -1})
+        .dailyMinutesPerBusiness, 120);
+    // The customer->business switch keeps its shape.
+    assert.equal("dailyMinutesPerBusiness" in calls.callsSwitchOf({}), false);
+  });
+
+  it("rings the customer 30 s, no whisper, every value escaped", () => {
+    assert.equal(calls.buildCustomerDialTwiml({callerId: "+18885550100",
+      customerE164: US, timeLimitSeconds: 900,
+      actionUrl: "https://x.test/laawolCallStatus?callId=a&b=<c>"}),
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>" +
+        "<Dial callerId=\"+18885550100\" timeLimit=\"900\" timeout=\"30\" " +
+        "answerOnBridge=\"true\" " +
+        "action=\"https://x.test/laawolCallStatus?callId=a&amp;b=&lt;c&gt;\"" +
+        " method=\"POST\"><Number>+19175550111</Number></Dial></Response>");
+    const xml = calls.buildCustomerDialTwiml({callerId: "\"><Hangup/>",
+      customerE164: "</Number><Play>x</Play>", timeLimitSeconds: 0,
+      actionUrl: "a"});
+    assert.doesNotMatch(xml, /<Hangup|<Play|url=/);
+    assert.match(xml, /timeLimit="1"/);
+  });
+});
+
+// The callable and the webhooks, on an in-memory Firestore.
+describe("call customer: startCustomerCall and the webhooks", () => {
+  const AUTH_TOKEN = "test-auth-token-0123456789abcdef";
+  const PROJECT = "demo-calls";
+  const NOW = Date.UTC(2026, 11, 30, 17, 0);
+  const DAY = "2026-12-30";
+  const CUSTOMER_US = "+19175550111";
+  const RING_TO = "+19175550999";
+
+  class HttpsError extends Error {
+    /**
+     * @param {string} code The code.
+     * @param {string} message The message.
+     * @param {object} details {reason}.
+     */
+    constructor(code, message, details) {
+      super(message);
+      this.code = code;
+      this.details = details;
+    }
+  }
+
+  /**
+   * @param {object} switchDoc platformConfig/calls.
+   * @return {object} {handlers, docs, pushes}.
+   */
+  function world(switchDoc = {enabled: true}) {
+    const docs = new Map();
+    if (switchDoc) docs.set("platformConfig/calls", switchDoc);
+    docs.set("businesses/keren", {name: "Keren Auto Sales",
+      status: "approved", phone: "+19145989154"});
+    docs.set("users/staff1", {fullName: "Aminata Staff"});
+    const pushes = [];
+    let nextId = 0;
+    const apply = (key, data, merge) => {
+      const old = docs.get(key) || {};
+      const next = merge ? {...old} : {};
+      for (const [k, v] of Object.entries(data)) {
+        next[k] = v && v.__inc !== undefined ? (Number(old[k]) || 0) +
+          v.__inc : v;
+      }
+      docs.set(key, next);
+    };
+    const refOf = (key) => ({
+      key,
+      id: key.split("/").pop(),
+      get: async () => ({exists: docs.has(key), data: () => docs.get(key),
+        id: key.split("/").pop()}),
+      set: async (data, opts) => apply(key, data, opts?.merge === true),
+    });
+    const db = {
+      collection: (name) => ({
+        doc: (id) => refOf(`${name}/${id === undefined ?
+          `auto${++nextId}` : id}`),
+        where: (field, op, value) => ({
+          orderBy: () => ({
+            limit: () => ({
+              get: async () => {
+                const rows = [...docs.entries()]
+                    .filter(([k, v]) => k.startsWith(`${name}/`) &&
+                      v[field] === value)
+                    .sort((a, b) => b[1].createdAtMs - a[1].createdAtMs);
+                return {docs: rows.map(([k, v]) => ({id: k.split("/")[1],
+                  data: () => v}))};
+              },
+            }),
+          }),
+        }),
+      }),
+      runTransaction: async (fn) => fn({
+        get: (ref) => ref.get(),
+        update: (ref, data) => apply(ref.key, data, true),
+        set: (ref, data, opts) => apply(ref.key, data, opts?.merge === true),
+      }),
+    };
+    const handlers = calls.createLaawolCallsHandlers({
+      admin: {firestore: () => db},
+      HttpsError,
+      logger: {warn: () => {}},
+      FieldValue: {serverTimestamp: () => "ts",
+        increment: (n) => ({__inc: n})},
+      staffOf: async () => new Map([["staff1", {id: "staff1"}]]),
+      notify: async (payload) => pushes.push(payload),
+      recipientLanguage: () => "en",
+      relatedRecordFields: () => ({}),
+      requireBusinessPermission: async (uid, businessId, section) => {
+        assert.equal(section, "containers");
+        if (!(uid === "staff1" && businessId === "keren")) {
+          throw new HttpsError("permission-denied", "no");
+        }
+      },
+      staffSection: "containers",
+      enforceCallableRateLimit: async () => {},
+      bucket: () => ({name: "b"}),
+      voiceDownloadUrl: () => "",
+      twilio: () => ({accountSid: "AC" + "0".repeat(32),
+        authToken: AUTH_TOKEN, apiKeySid: "SK" + "1".repeat(32),
+        apiKeySecret: "test-secret", appSid: "AP" + "2".repeat(32),
+        callerId: "+18885550100"}),
+      project: () => PROJECT,
+      nowMs: () => NOW,
+    });
+    return {handlers, docs, pushes};
+  }
+
+  const sealed = (docs, extra = {}, phone = CUSTOMER_US) => {
+    docs.set("packageRequests/r1", {businessId: "keren", status: "new",
+      contactSealed: true, foundVia: "laawol",
+      sender: {name: "Fatou", phoneE164: "", uid: "cust1"}, ...extra});
+    docs.set("packageRequestContacts/r1", {businessId: "keren",
+      sender: {phoneE164: phone}, receiver: {phoneE164: ""}});
+  };
+  const start = (handlers, data = {businessId: "keren", requestId: "r1"},
+      uid = "staff1", token = {}) => handlers.startCustomerCall({
+    auth: uid === null ? undefined : {uid, token}, data});
+  const reasonOf = async (promise) => {
+    try {
+      await promise;
+    } catch (error) {
+      return `${error.code}:${error.details?.reason || ""}`;
+    }
+    return "no error";
+  };
+
+  it("the refusal table", async () => {
+    const cases = [
+      ["no auth", (d) => sealed(d), {uid: null},
+        "unauthenticated:sign_in_required"],
+      ["anonymous", (d) => sealed(d), {token: {firebase:
+        {sign_in_provider: "anonymous"}}},
+      "unauthenticated:sign_in_required"],
+      ["not staff", (d) => sealed(d), {uid: "cust1"},
+        "permission-denied:not_staff"],
+      ["other business's staff", (d) => sealed(d),
+        {data: {businessId: "other", requestId: "r1"}},
+        "permission-denied:not_staff"],
+      ["missing request", () => {}, {}, "not-found:request_not_found"],
+      ["request of another business",
+        (d) => sealed(d, {businessId: "other"}), {},
+        "not-found:request_not_found"],
+      ["switch off", (d) => sealed(d), {switchDoc: {enabled: false}},
+        "failed-precondition:calls_off"],
+      ["no switch", (d) => sealed(d), {switchDoc: null},
+        "failed-precondition:calls_off"],
+      ...["declined", "customer_declined", "cancelled", "expired",
+        "received"].map((status) => [`closed ${status}`,
+        (d) => sealed(d, {status}), {}, "failed-precondition:request_closed"]),
+      ["no phone anywhere", (d) => sealed(d, {sender: {name: "Fatou"}}, ""),
+        {}, "failed-precondition:no_customer_phone"],
+      ["international", (d) => sealed(d, {}, "+224620000000"), {},
+        "failed-precondition:international_number"],
+      ["minutes used", (d) => {
+        sealed(d);
+        d.set(`laawolCallUsage/b_keren_${DAY}`, {secondsUsed: 120 * 60 - 30});
+      }, {}, "resource-exhausted:minutes_used"],
+      ["a lower daily cap", (d) => {
+        sealed(d);
+        d.set(`laawolCallUsage/b_keren_${DAY}`, {secondsUsed: 600});
+      }, {switchDoc: {enabled: true, dailyMinutesPerBusiness: 10}},
+      "resource-exhausted:minutes_used"],
+    ];
+    for (const [name, seed, opts, wanted] of cases) {
+      const {handlers, docs} = world("switchDoc" in opts ? opts.switchDoc :
+        undefined);
+      seed(docs);
+      const got = await reasonOf(start(handlers, opts.data,
+        "uid" in opts ? opts.uid : "staff1", opts.token));
+      assert.equal(got, wanted, name);
+      assert.equal([...docs.keys()].some((k) => k.startsWith("laawolCalls/")),
+          false, `${name}: no call saved`);
+    }
+  });
+
+  it("opens all three open statuses; the cap leaves the rest of today",
+      async () => {
+        for (const status of ["new", "estimate_sent", "confirmed"]) {
+          const {handlers, docs} = world();
+          sealed(docs, {status});
+          docs.set(`laawolCallUsage/b_keren_${DAY}`,
+              {secondsUsed: 120 * 60 - 300});
+          const out = await start(handlers);
+          assert.equal(out.maxSeconds, 300, status);
+        }
+      });
+
+  it("saves the call with the hidden number; returns no phone", async () => {
+    const {handlers, docs} = world();
+    sealed(docs);
+    const out = await start(handlers);
+    assert.deepEqual(Object.keys(out).sort(),
+        ["callId", "identity", "maxSeconds", "token"]);
+    assert.equal(out.identity, "c_staff1");
+    assert.equal(out.maxSeconds, 900);
+    assert.doesNotMatch(JSON.stringify(out), /9175550111/);
+    const payload = JSON.parse(Buffer.from(out.token.split(".")[1],
+        "base64url").toString("utf8"));
+    assert.equal(payload.grants.identity, "c_staff1");
+    assert.equal(payload.exp - payload.iat, 600);
+    assert.deepEqual(docs.get(`laawolCalls/${out.callId}`), {
+      direction: "to_customer", callerUid: "staff1",
+      callerName: "Aminata Staff", businessId: "keren",
+      businessName: "Keren Auto Sales", requestId: "r1", askId: null,
+      customerUid: "cust1", customerName: "Fatou",
+      customerPhoneE164: CUSTOMER_US, status: "starting", seconds: 0,
+      maxSeconds: 900, createdAt: "ts", createdAtMs: NOW, test: false});
+  });
+
+  it("an ask child: the parent ask's number, no name shown", async () => {
+    const {handlers, docs} = world();
+    docs.set("packageRequests/r1", {businessId: "keren",
+      status: "estimate_sent", askId: "ask1",
+      sender: {name: "", phoneE164: ""}, submittedByUid: "cust1"});
+    docs.set("packageAsks/ask1", {sender: {name: "Fatou Diallo",
+      phoneE164: CUSTOMER_US, uid: "cust1"}});
+    const out = await start(handlers);
+    const row = docs.get(`laawolCalls/${out.callId}`);
+    assert.equal(row.customerPhoneE164, CUSTOMER_US);
+    assert.equal(row.askId, "ask1");
+    assert.equal(row.customerName, "");
+  });
+
+  it("last resort: the customer's verified profile phone", async () => {
+    const {handlers, docs} = world();
+    docs.set("packageRequests/r1", {businessId: "keren", status: "new",
+      askId: "ask1", sender: {name: "", phoneE164: ""},
+      submittedByUid: "cust1"});
+    docs.set("packageAsks/ask1", {sender: {name: "F", phoneE164: ""}});
+    docs.set("users/cust1", {phoneVerified: true, phone: CUSTOMER_US});
+    const out = await start(handlers);
+    assert.equal(docs.get(`laawolCalls/${out.callId}`).customerPhoneE164,
+        CUSTOMER_US);
+    docs.set("users/cust1", {phoneVerified: false, phone: CUSTOMER_US});
+    assert.equal(await reasonOf(start(handlers)),
+        "failed-precondition:no_customer_phone");
+  });
+
+  it("test mode: a tester rings testRingTo, the call is a test",
+      async () => {
+        const {handlers, docs} = world({enabled: false, testUids: ["staff1"],
+          testRingTo: RING_TO});
+        sealed(docs);
+        const out = await start(handlers);
+        const row = docs.get(`laawolCalls/${out.callId}`);
+        assert.equal(row.customerPhoneE164, RING_TO);
+        assert.equal(row.test, true);
+      });
+
+  const sign = (url, params) => crypto.createHmac("sha1", AUTH_TOKEN)
+      .update(Object.keys(params).sort().reduce((all, k) =>
+        all + k + params[k], url)).digest("base64");
+  const fakeRes = () => {
+    const res = {statusCode: 0, body: ""};
+    res.set = () => res;
+    res.status = (code) => {
+      res.statusCode = code;
+      return res;
+    };
+    res.send = (body) => {
+      res.body = body;
+      return res;
+    };
+    return res;
+  };
+  const hook = async (handlers, name, params, query) => {
+    const url = calls.functionUrl(PROJECT, name) + query;
+    const res = fakeRes();
+    const search = new URLSearchParams(query.replace(/^\?/, ""));
+    await handlers[name]({method: "POST", body: params,
+      query: Object.fromEntries(search.entries()),
+      headers: {"x-twilio-signature": sign(url, params)},
+      originalUrl: `/${query}`}, res);
+    return res;
+  };
+
+  it("TwiML: only the staff member's identity places it; rings the " +
+      "customer 30 s, no whisper", async () => {
+    const {handlers, docs} = world();
+    sealed(docs);
+    const {callId} = await start(handlers);
+    const query = `?callId=${callId}`;
+    // The customer's identity (customerUid) may not place it.
+    const wrong = await hook(handlers, "laawolCallTwiml",
+        {From: "client:c_cust1", CallSid: "CA9"}, query);
+    assert.match(wrong.body, /<Reject\/>/);
+    assert.equal(docs.get(`laawolCalls/${callId}`).status, "starting");
+    const res = await hook(handlers, "laawolCallTwiml",
+        {From: "client:c_staff1", CallSid: "CA1"}, query);
+    const base = `https://us-central1-${PROJECT}.cloudfunctions.net`;
+    assert.equal(res.body, calls.buildCustomerDialTwiml({
+      callerId: "+18885550100", customerE164: CUSTOMER_US,
+      timeLimitSeconds: 900,
+      actionUrl: `${base}/laawolCallStatus?callId=${callId}`}));
+    assert.doesNotMatch(res.body, /laawolCallWhisper|url=/);
+    const row = docs.get(`laawolCalls/${callId}`);
+    assert.equal(row.status, "ringing");
+    assert.equal(row.twilioCallSid, "CA1");
+    // Placed once only.
+    const again = await hook(handlers, "laawolCallTwiml",
+        {From: "client:c_staff1", CallSid: "CA2"}, query);
+    assert.match(again.body, /<Reject\/>/);
+  });
+
+  it("status: outcome + the business's minutes; no push, no fallback, " +
+      "no customer minutes", async () => {
+    const {handlers, docs, pushes} = world({enabled: true,
+      fallbackPhone: "+19175550123"});
+    sealed(docs);
+    const {callId} = await start(handlers);
+    await hook(handlers, "laawolCallTwiml",
+        {From: "client:c_staff1", CallSid: "CA1"}, `?callId=${callId}`);
+    const answered = {DialCallStatus: "completed", DialCallDuration: "95",
+      CallStatus: "in-progress", CallSid: "CA1"};
+    const res = await hook(handlers, "laawolCallStatus", answered,
+        `?callId=${callId}`);
+    assert.match(res.body, /<Response><Hangup\/><\/Response>$/);
+    const row = docs.get(`laawolCalls/${callId}`);
+    assert.equal(row.status, "answered");
+    assert.equal(row.seconds, 95);
+    assert.equal(row.endedAtMs, NOW);
+    assert.equal(row.fallback, undefined);
+    assert.equal(docs.get(`laawolCallUsage/b_keren_${DAY}`).secondsUsed, 95);
+    assert.equal(docs.get(`laawolCallUsage/staff1_${DAY}`), undefined);
+    assert.equal(docs.get(`laawolCallUsage/cust1_${DAY}`), undefined);
+    assert.equal(pushes.length, 0);
+    // Twilio retrying counts nothing twice.
+    await hook(handlers, "laawolCallStatus", answered, `?callId=${callId}`);
+    assert.equal(docs.get(`laawolCallUsage/b_keren_${DAY}`).secondsUsed, 95);
+
+    // Missed: no fallback leg even with a fallback phone set.
+    const w2 = world({enabled: true, fallbackPhone: "+19175550123"});
+    sealed(w2.docs);
+    const second = await start(w2.handlers);
+    await hook(w2.handlers, "laawolCallTwiml",
+        {From: "client:c_staff1", CallSid: "CA3"},
+        `?callId=${second.callId}`);
+    const missed = await hook(w2.handlers, "laawolCallStatus",
+        {DialCallStatus: "no-answer", DialCallDuration: "0",
+          CallStatus: "in-progress", CallSid: "CA3"},
+        `?callId=${second.callId}`);
+    assert.doesNotMatch(missed.body, /<Dial/);
+    assert.equal(w2.docs.get(`laawolCalls/${second.callId}`).status,
+        "missed");
+    assert.equal(w2.docs.get(`laawolCallUsage/b_keren_${DAY}`), undefined);
+    assert.equal(w2.pushes.length, 0);
+  });
+
+  it("get: the business's staff, never the phone; list skips it",
+      async () => {
+        const {handlers, docs} = world();
+        sealed(docs);
+        const {callId} = await start(handlers);
+        const got = await handlers.getLaawolCall({auth: {uid: "staff1"},
+          data: {callId}});
+        assert.deepEqual(got, {status: "starting", seconds: 0,
+          businessName: "Keren Auto Sales", customerName: "Fatou"});
+        assert.doesNotMatch(JSON.stringify(got), /9175550111/);
+        // Not even the customer whose number was rung reads it.
+        assert.equal(await reasonOf(handlers.getLaawolCall({
+          auth: {uid: "cust1"}, data: {callId}})),
+        "permission-denied:not_your_call");
+        // Nor attaches a voice message to it.
+        docs.set(`laawolCalls/${callId}`, {...docs.get(`laawolCalls/${callId}`),
+          status: "missed"});
+        assert.equal(await reasonOf(handlers.attachLaawolCallVoice({
+          auth: {uid: "cust1", token: {}},
+          data: {callId, storagePath: `laawolCalls/${callId}/v.m4a`}})),
+        "permission-denied:not_your_call");
+        // A customer's call to the business is still listed.
+        docs.set("laawolCalls/in1", {businessId: "keren", customerUid: "c9",
+          customerName: "Awa", customerPhone: "+19175550777",
+          status: "answered", seconds: 60, createdAtMs: NOW - 1000});
+        const list = await handlers.listLaawolCalls({auth: {uid: "staff1"},
+          data: {businessId: "keren"}});
+        assert.deepEqual(list.calls.map((c) => c.callId), ["in1"]);
+        assert.doesNotMatch(JSON.stringify(list), /9175550111/);
+      });
 });
