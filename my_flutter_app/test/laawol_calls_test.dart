@@ -1,7 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_flutter_app/l10n/app_localizations.dart';
 import 'package:my_flutter_app/screens/business_calls_screen.dart';
@@ -121,6 +120,36 @@ void main() {
       expect(LaawolCallSupport.sdkCanCall(26), isTrue);
       await LaawolCallSupport.load(platform: TargetPlatform.iOS);
       expect(LaawolCallSupport.deviceCanCall, isTrue);
+      LaawolCallSupport.deviceCanCall = true;
+    });
+
+    // 1.0.53 build 92 review: Wi-Fi tablets may have no Android call system
+    // (ConnectionService). The manifest no longer requires a SIM phone, so
+    // those tablets install the app; Call free must stay hidden there.
+    test('Android: Call free needs 8+ and the call system', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('com.laawoldigital.app/device');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      Future<bool> canCall(int? sdk, bool? callService) async {
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'sdkInt') return sdk;
+          if (call.method == 'hasCallService') return callService;
+          return null;
+        });
+        await LaawolCallSupport.load(
+          platform: TargetPlatform.android,
+          channel: channel,
+        );
+        return LaawolCallSupport.deviceCanCall;
+      }
+
+      expect(await canCall(30, true), isTrue);
+      expect(await canCall(30, false), isFalse, reason: 'Wi-Fi tablet');
+      expect(await canCall(30, null), isFalse, reason: 'bridge said nothing');
+      expect(await canCall(25, true), isFalse, reason: 'Android 7');
+      expect(await canCall(null, true), isFalse);
+      messenger.setMockMethodCallHandler(channel, null);
       LaawolCallSupport.deviceCanCall = true;
     });
 

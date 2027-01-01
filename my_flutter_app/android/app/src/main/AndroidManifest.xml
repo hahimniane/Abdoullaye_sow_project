@@ -23,6 +23,11 @@
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <!-- Calls through Laawol are internet calls. twilio_voice's CALL_PHONE
+         would otherwise make Play require a SIM phone and drop Wi-Fi tablets,
+         desktops and cars (1.0.53 build 92 review: -4,192 tablets). -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application
         android:label="Laawol"
         android:name="${applicationName}"

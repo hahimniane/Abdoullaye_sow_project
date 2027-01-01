@@ -20,7 +20,8 @@ import 'package:twilio_voice/twilio_voice.dart';
 abstract final class LaawolCallSupport {
   static bool _canCall = true;
 
-  /// False only on an Android phone older than 8.
+  /// False on an Android device older than 8, or one without Android's call
+  /// system (some Wi-Fi tablets): Call free is hidden there.
   static bool get deviceCanCall => _canCall;
 
   @visibleForTesting
@@ -43,7 +44,9 @@ abstract final class LaawolCallSupport {
     try {
       final sdk = await channel.invokeMethod<int>('sdkInt');
       // An older build's bridge answers nothing: no call, to be safe.
-      _canCall = sdk != null && sdkCanCall(sdk);
+      if (sdk == null || !sdkCanCall(sdk)) return;
+      final callService = await channel.invokeMethod<bool>('hasCallService');
+      _canCall = callService == true;
     } catch (_) {
       _canCall = false;
     }
