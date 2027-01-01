@@ -93,10 +93,11 @@ test("the button, the badge, the hint and the missed line read in both languages
   assert.ok(TEXT_TRANSLATIONS[en.requestClosed]);
 });
 
-test("the button sits under both lock lines of the opened request, and the calling screen is the shared one", () => {
+test("the button sits under the lock line of the opened request (not on open asks), and the calling screen is the shared one", () => {
   const panel = readFileSync(new URL("../components/business/package-requests-panel.tsx", import.meta.url), "utf8");
   assert.match(panel, /\{sealed && call && <CallCustomerButton businessId=\{call\.businessId\} onMessage=\{call\.onMessage\} row=\{row\} \/>\}/);
-  assert.match(panel, /<AskLockLine \/>\s*<CallCustomerButton businessId=\{businessId\} onMessage=\{showMessages\} row=\{row\} \/>/);
+  // An open ask: the customer has not picked anyone, so no call there (same as the app).
+  assert.doesNotMatch(panel, /<AskLockLine \/>\s*<CallCustomerButton/);
   // Never inside the clickable request card (a button in a button).
   assert.match(panel, /<button className=\{`pkq-card [^`]*`\} onClick=\{\(\) => setOpenId\(str\(row\.id\)\)\} type="button">\s*<RequestTitle row=\{row\} \/>\s*<PersonLines row=\{row\} \/>/);
   const button = readFileSync(new URL("../components/business/call-customer-button.tsx", import.meta.url), "utf8");

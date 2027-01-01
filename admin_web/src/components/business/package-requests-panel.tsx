@@ -1616,10 +1616,8 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
                   {isAsk && <CustomerLanguageTag language={requestLanguage(row)} />}
                 </span>
                 {isAsk ? (
-                  <>
-                    <AskLockLine />
-                    <CallCustomerButton businessId={businessId} onMessage={showMessages} row={row} />
-                  </>
+                  // An open ask: the customer has not picked anyone yet, so no call (same as the app).
+                  <AskLockLine />
                 ) : <PersonLines call={{ businessId, onMessage: showMessages }} row={row} withMessage />}
                 <WhenLine row={row} />
                 <ToUsCardLines row={row} />

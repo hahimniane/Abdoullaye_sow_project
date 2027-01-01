@@ -25,6 +25,11 @@ line `ContactLockLine` / `rctLockLine`) when ALL of these hold:
 A request whose number is visible keeps today's number + tel: link; no new
 button there.
 
+Not on an **open ask** card (sent to several companies, customer has not
+picked one; its lock line is `AskLockLine` / `askLockLine`): the customer
+could get a call from every company before choosing (decided 01/01/2027,
+web and app the same).
+
 ## Server (`my_flutter_app/functions/laawol_calls.js`, same module)
 
 ### Callable `startCustomerCall({businessId, requestId})`
