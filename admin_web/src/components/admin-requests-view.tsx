@@ -144,6 +144,7 @@ function RequestCard({ request, lang, onChanged }: { request: AdminRequest; lang
         </strong>
         <span className={`arq-stage arq-${request.stage}`}>{REQUEST_STAGE_LABELS[request.stage]}</span>
         {request.test && <span className="wr-tag">Test</span>}
+        {request.handled && <span className="wr-tag">Laawol handles it</span>}
       </div>
       <PhoneLine phone={request.phone} />
       <span className="wr-item-main" data-no-translate>{whatText(request, lang)}</span>
@@ -179,7 +180,7 @@ function RequestCard({ request, lang, onChanged }: { request: AdminRequest; lang
   );
 }
 
-export function AdminRequestsView({ previewMode }: { previewMode: boolean }) {
+export function AdminRequestsView({ previewMode, initialSearch = "" }: { previewMode: boolean; initialSearch?: string }) {
   const lang = currentLanguage() === "fr" ? "fr" : "en";
   const [list, setList] = useState<AdminRequest[] | null>(null);
   const [nextBeforeMs, setNextBeforeMs] = useState(0);
@@ -187,7 +188,7 @@ export function AdminRequestsView({ previewMode }: { previewMode: boolean }) {
   const [failed, setFailed] = useState(false);
   const [stage, setStage] = useState<RequestListFilter>("all");
   const [withTests, setWithTests] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
 
   const load = useCallback(async (beforeMs: number) => {
     setLoading(true);

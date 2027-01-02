@@ -10570,6 +10570,26 @@ Object.assign(ATTRIBUTE_TRANSLATIONS, {
   "Refresh calls": "Actualiser les appels",
 });
 
+// "Laawol gets my best price" and the Calls log (docs/LAAWOL_HANDLES.md). The other words of these screens are
+// built per language in lib/laawol-handles*.ts and lib/admin-calls.ts and rendered data-no-translate (short
+// words such as "Both" or "Sent" must not run through this dictionary).
+Object.assign(TEXT_TRANSLATIONS, {
+  "This is not available right now. Compare the prices yourself.": "Ce n'est pas disponible pour le moment. Comparez les prix vous-même.",
+  "Choose how you want your price.": "Choisissez comment vous voulez votre prix.",
+  "Your price is not ready yet.": "Votre prix n'est pas encore prêt.",
+  "Laawol already asked for the best price.": "Laawol a déjà demandé le meilleur prix.",
+  "There is no best-price question on this request.": "Il n'y a pas de demande de meilleur prix sur cette demande.",
+  "You already sent your best price.": "Vous avez déjà envoyé votre meilleur prix.",
+  "Enter a lower price, or tap This is my best price.": "Entrez un prix plus bas, ou touchez C'est mon meilleur prix.",
+  "Your price is final for this request.": "Votre prix est définitif pour cette demande.",
+  "This request was not found.": "Cette demande est introuvable.",
+  "The price was already sent to the customer.": "Le prix a déjà été envoyé au client.",
+  "Check the settings.": "Vérifiez les réglages.",
+  "Laawol handles it": "Laawol s'en occupe",
+  "Prices Laawol collects": "Les prix que Laawol réunit",
+  "Every call through Laawol": "Tous les appels par Laawol",
+});
+
 const englishDictionary = { ...TEXT_TRANSLATIONS, ...ATTRIBUTE_TRANSLATIONS };
 const frenchDictionary = buildReverseDictionary([
   TEXT_TRANSLATIONS,

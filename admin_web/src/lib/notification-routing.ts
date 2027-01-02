@@ -70,6 +70,8 @@ export type AdminNotificationTarget = {
   supportView?: "whatsapp";
   /** Businesses tab: the business to open ("" or absent = the list as it is). */
   businessId?: string;
+  /** "Laawol handles it": the ask the alert names. */
+  askId?: string;
 };
 
 const ORDER_TYPE_COLLECTIONS: Record<string, string> = {
@@ -431,6 +433,9 @@ export function adminTargetForNotification(
     // every business's.
     case "whatsapp_message":
       return {tab: "support", caseId, supportView: "whatsapp"};
+    // Laawol handles it: ready to check, needs a call, companies to call.
+    case "laawol_handles":
+      return {tab: "handles", askId: firstText(data.askId)};
     case "business_application":
     case "business_application_status":
     case "business_verification_document":

@@ -95,7 +95,7 @@ import { currentWebLanguage } from "@/lib/language";
 import { cleanHomeCountryId, homeCountryOptions } from "@/lib/home-country";
 import { SearchableSelect } from "@/components/searchable-select";
 import { UserText } from "@/components/user-text";
-import { MyPackages, useMyShipmentsFeed } from "@/components/my-packages";
+import { HandledAsks, MyPackages, useMyShipmentsFeed } from "@/components/my-packages";
 import { accountKeySet, pickInnerTab, toActivityMs, visiblePhoneItems, type ActivityAccountRecord } from "@/lib/customer-activity";
 import {
   LoginCodeEntry,
@@ -826,6 +826,8 @@ function OrdersView({
   return (
     <div className="stack">
       <PageVideo pageId="activity" row />
+      {/* Requests Laawol is pricing (docs/LAAWOL_HANDLES.md §6). */}
+      <HandledAsks />
       {tabs.length > 0 && (
         <div className="customer-orders-tabs" role="tablist">
           {tabs.map((tab) => (

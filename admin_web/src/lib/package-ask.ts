@@ -35,6 +35,7 @@ import {
   type RequestLocation,
   type WeekHours,
 } from "./package-requests.ts";
+import { readHandledView, type HandledView } from "./laawol-handles.ts";
 
 export const ASK_POLL_MS = 30_000;
 /** A customer's answer to a business's question (the server's limit). */
@@ -109,6 +110,8 @@ export type AskOffer = {
   /** "Arrives about 12/28 - 01/02" and the answer to "by my date" (docs/ARRIVE_BY.md); null on a price without a range. */
   arrival?: Arrival | null;
   canMeet?: CanMeet | null;
+  /** The days the company said it takes (docs/ARRIVE_BY.md), for "Arrives in about". */
+  transit?: { minDays: number; maxDays: number } | null;
   choosable: boolean;
   /** It only asked something: who it is stays unknown until it sends a price (docs/HIDE_BUSINESS_NAMES.md). */
   anonymous?: boolean;
@@ -183,6 +186,8 @@ export type AskView = {
   callsEnabled: boolean;
   /** The switch alone (optional on the server): a guest's sign-in line then reads "Sign in to call". */
   callsOn: boolean;
+  /** "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.3); absent on an ordinary ask. */
+  handling?: HandledView | null;
 };
 
 type Row = Record<string, unknown>;
@@ -252,6 +257,7 @@ function readOffer(value: unknown): AskOffer {
     sentAt: str(v.sentAt, 40),
     arrival: readArrival(v.arrival),
     canMeet: readCanMeet(v.canMeet),
+    transit: int(row(v.transit).minDays) !== null && int(row(v.transit).maxDays) !== null ? { minDays: row(v.transit).minDays as number, maxDays: row(v.transit).maxDays as number } : null,
     choosable: v.choosable === true,
     anonymous: v.anonymous === true,
     leftOut: v.leftOut === "cars" || v.leftOut === "packages" ? v.leftOut : "",
@@ -352,6 +358,7 @@ export function readAskView(value: unknown): AskView | null {
     phonesForAccount: v.phonesForAccount === true,
     callsEnabled: v.callsEnabled === true,
     callsOn: v.callsOn === true || v.callsEnabled === true,
+    handling: readHandledView(v.handling),
   };
 }
 

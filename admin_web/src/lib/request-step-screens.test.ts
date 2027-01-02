@@ -128,3 +128,10 @@ test("a picture tile's count adds lines of its kind and takes the last ones off"
   assert.deepEqual(setKindCount(one, isBox, 0, addBoxLine), start);
   assert.equal(setKindCount(start, isBox, Number.NaN, addBoxLine).length, 1);
 });
+
+test("the Laawol questions save as the hand-off step", () => {
+  for (const screen of ["how", "priority", "ready"] as const) assert.equal(draftStepOfScreen(screen), "handoff");
+  const path = { viaBusiness: false, handled: true };
+  assert.equal(progressOfScreen("priority", path)?.index, progressOf("how", path)?.index);
+  assert.ok(progressOfScreen("ready", path)!.fraction > progressOfScreen("priority", path)!.fraction);
+});

@@ -41,6 +41,8 @@ export type AdminRequest = {
   pieces: unknown[];
   stage: RequestStage;
   test: boolean;
+  /** "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.8). */
+  handled?: boolean;
   companies: AdminRequestCompany[];
 };
 
@@ -73,6 +75,7 @@ export function parseAdminRequests(data: unknown): AdminRequestPage {
       pieces: Array.isArray(row.pieces) ? row.pieces : [],
       stage: REQUEST_STAGES.find((stage) => stage === row.stage) ?? "ended",
       test: row.test === true,
+      ...(row.handledBy === "laawol" ? { handled: true } : {}),
       companies: rows(row.companies).map((company) => ({
         requestId: str(company.requestId, 160),
         code: str(company.code, 20),

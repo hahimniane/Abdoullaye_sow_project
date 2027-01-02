@@ -1,13 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { collection, getDocs, limit, query as firestoreQuery, where } from "firebase/firestore";
 import { Inbox, RefreshCw, ShieldCheck, Star } from "lucide-react";
 
 import { ReviewComposerDrawer, type ReviewResult } from "@/components/customer-review-composer";
 import { PhoneRefusalBox } from "@/components/phone-sign-in";
 import { confirmImportantAction } from "@/lib/action-confirmation";
 import { canReportNotMine, visiblePhoneItems, type ActivityAccountRecord } from "@/lib/customer-activity";
+import { auth, db } from "@/lib/firebase";
 import { currentLanguage, formatDateTime } from "@/lib/format";
+import { activityLine, handledAskRows, words as handledWords, type HandledAskRow } from "@/lib/laawol-handles";
+import { askQueryLink } from "@/lib/package-ask";
 import {
   GUEST_SHIPPING_FIELDS,
   guestPiecesText,
@@ -316,6 +320,38 @@ export function MyPackages({
         />
       )}
     </div>
+  );
+}
+
+/** The customer's requests Laawol is pricing (docs/LAAWOL_HANDLES.md §6); nothing when there are none or it fails. */
+export function HandledAsks() {
+  const lang = currentLanguage() === "fr" ? "fr" : "en";
+  const [rows, setRows] = useState<HandledAskRow[]>([]);
+  const uid = auth.currentUser?.uid ?? "";
+  useEffect(() => {
+    if (!uid) return;
+    let active = true;
+    getDocs(firestoreQuery(collection(db, "packageAsks"), where("sender.uid", "==", uid), limit(50)))
+      .then((snapshot) => {
+        if (active) setRows(handledAskRows(snapshot.docs.map((doc) => ({ id: doc.id, data: doc.data() }))));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [uid]);
+  if (rows.length === 0) return null;
+  return (
+    <ul className="lh-activity" data-no-translate>
+      {rows.map((row) => (
+        <li key={row.id}>
+          <a href={askQueryLink(row.token)}>
+            <strong>{row.sent ? handledWords(lang).priceReady : activityLine(row.deadlineMs, lang)}</strong>
+            <small>{[row.destination, row.code].filter(Boolean).join(" · ")}</small>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

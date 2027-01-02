@@ -18,9 +18,9 @@ import { LAAWOL_WHATSAPP_DIGITS } from "./package-photo-ask.ts";
 import { REQUEST_ERROR_STEP } from "./package-requests.ts";
 
 /** The screens in the order a customer meets them. "pickup" is part of the handoff step ("Step 3 of 6"). */
-export type RequestScreen = "where" | "items" | "handoff" | "pickup" | "compare" | "when" | "people";
+export type RequestScreen = "where" | "items" | "handoff" | "pickup" | "how" | "priority" | "ready" | "compare" | "when" | "people";
 
-export const REQUEST_SCREENS: readonly RequestScreen[] = ["where", "items", "handoff", "pickup", "compare", "when", "people"];
+export const REQUEST_SCREENS: readonly RequestScreen[] = ["where", "items", "handoff", "pickup", "how", "priority", "ready", "compare", "when", "people"];
 
 /**
  * The refusals "What are you sending?" shows itself, whoever ships it (the app's
@@ -138,8 +138,10 @@ export function handoffScreenFor(handoff: string): "handoff" | "pickup" {
 }
 
 /** The step a kept draft remembers for a screen (the pickup address is kept as the handoff step). */
-export function draftStepOfScreen<S extends string>(screen: S): Exclude<S, "pickup"> | "handoff" {
-  return (screen === "pickup" ? "handoff" : screen) as Exclude<S, "pickup"> | "handoff";
+export function draftStepOfScreen<S extends string>(screen: S): Exclude<S, "pickup" | "how" | "priority" | "ready"> | "handoff" {
+  // "How do you want your price?" and its two follow-ups are asked again from the hand-off.
+  const own = screen === "pickup" || screen === "how" || screen === "priority" || screen === "ready";
+  return (own ? "handoff" : screen) as Exclude<S, "pickup" | "how" | "priority" | "ready"> | "handoff";
 }
 
 /** The screen a kept draft opens on: its handoff step with "Collect from me" opens the pickup address. */

@@ -9,18 +9,21 @@
  */
 import type { Lang } from "./package-requests.ts";
 
-export type ProgressStep = "where" | "items" | "handoff" | "compare" | "when" | "people";
+export type ProgressStep = "where" | "items" | "handoff" | "how" | "compare" | "when" | "people";
 
 export type ProgressPath = {
   /** The form was opened from one business's own link: no comparison. */
   viaBusiness: boolean;
   /** Company names are hidden (docs/HIDE_BUSINESS_NAMES.md): nothing to compare, and the day comes after a price. */
   namesHidden?: boolean;
+  /** "Laawol gets my best price" is offered (docs/LAAWOL_HANDLES.md): its three screens are one step. */
+  handled?: boolean;
 };
 
 export function progressPath(path: ProgressPath): ProgressStep[] {
-  if (path.namesHidden && !path.viaBusiness) return ["where", "items", "handoff", "people"];
-  return ["where", "items", "handoff", ...(path.viaBusiness ? [] : (["compare"] as const)), "when", "people"];
+  const how = path.handled && !path.viaBusiness ? (["how"] as const) : [];
+  if (path.namesHidden && !path.viaBusiness) return ["where", "items", "handoff", ...how, "people"];
+  return ["where", "items", "handoff", ...how, ...(path.viaBusiness ? [] : (["compare"] as const)), "when", "people"];
 }
 
 export type Progress = { index: number; total: number; fraction: number };
@@ -38,6 +41,10 @@ export function progressOf(step: string, path: ProgressPath): Progress | null {
  * its own screen after "Collect from me", as in the app) is still the handoff step, with the bar half a step on.
  */
 export function progressOfScreen(screen: string, path: ProgressPath): Progress | null {
+  if (screen === "priority" || screen === "ready") {
+    const how = progressOf("how", path);
+    return how ? { ...how, fraction: (how.index + (screen === "priority" ? 1 : 2) / 3) / how.total } : null;
+  }
   if (screen !== "pickup") return progressOf(screen, path);
   const handoff = progressOf("handoff", path);
   return handoff ? { ...handoff, fraction: (handoff.index + 0.5) / handoff.total } : null;

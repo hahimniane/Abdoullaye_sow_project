@@ -1,5 +1,8 @@
 "use client";
 
+import { HandledCountdown } from "@/components/handled-countdown";
+import { HandledResult } from "@/components/handled-result";
+import { words as handledWords } from "@/lib/laawol-handles";
 import { OfferArrival } from "@/components/offer-arrival";
 import { PageVideo } from "@/components/page-video";
 import { AskPhotoUpload } from "@/components/ask-photo-upload";
@@ -147,6 +150,8 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [sort, setSort] = useState<OfferSort>("price");
+  // "Laawol gets my best price": the other prices stay folded under the one sent.
+  const [showOthers, setShowOthers] = useState(false);
   const [choosingId, setChoosingId] = useState("");
   const [when, setWhen] = useState<ChooseWhen>(EMPTY_WHEN);
   const [switching, setSwitching] = useState(false);
@@ -244,6 +249,8 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
   const sorted = useMemo(() => (view ? sortOffers(view.offers, sort) : []), [view, sort]);
   const badges = useMemo(() => (view ? offerBadges(view.offers) : {}), [view]);
   const perKgOffer = view?.offers.find((offer) => offer.perKg && offer.state === "priced")?.perKg;
+  // Server clock minus this device's, fixed per answer (so the countdown's timer is not restarted every render).
+  const offsetMs = useMemo(() => (view ? serverNowMs(view, fetchedAt, fetchedAt) - fetchedAt : 0), [view, fetchedAt]);
 
   async function run(action: Busy, work: () => Promise<void>) {
     setBusy(action);
@@ -570,12 +577,23 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
   // ---- Your prices -----------------------------------------------------------
   // Company names are hidden and none sent a price yet: nothing to sort or choose (docs/HIDE_BUSINESS_NAMES.md).
   const stillAsking = view.namesHidden === true && view.pricedCount <= 0;
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.3): a countdown, then one price.
+  const handling = view.handling && view.status === "open" && !switching ? view.handling : null;
+  const handledWaiting = handling?.phase === "waiting";
+  const handledOffer = handling?.phase === "result" && handling.result ? view.offers.find((offer) => offer.requestId === handling.result?.requestId) ?? null : null;
+  const listHidden = handledOffer !== null && !showOthers;
   return (
     <section className="pkr-card pkr-ask" aria-busy={loading}>
       {switching && (
         <button className="text-button pkr-back" onClick={() => { setSwitching(false); setError(""); }} type="button">Back</button>
       )}
-      <PageVideo pageId="prices" row />
+      {!handling && <PageVideo pageId="prices" row />}
+      {handling && (handledWaiting || handledOffer) ? (
+        <header className="pkr-ask-head">
+          <h1 className="pkr-ask-title" data-no-translate ref={headingRef} tabIndex={-1}>{handledWaiting ? handledWords(lang).waitingTitle : handledWords(lang).yourPrice}</h1>
+          <p className="pkr-hint" data-no-translate>{[itemsText(view, lang), country].filter(Boolean).join(" · ")}</p>
+        </header>
+      ) : (
       <header className="pkr-ask-head">
         <h1 className="pkr-ask-title" ref={headingRef} tabIndex={-1}>Your prices</h1>
         <p className="pkr-lede" data-no-translate>{answeredText(view, lang)}</p>
@@ -585,24 +603,52 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
           <p className="pkr-ask-left"><Clock3 aria-hidden="true" size={16} /> <span data-no-translate>{left}</span></p>
         )}
       </header>
+      )}
+      {handledWaiting && handling && (
+        <HandledCountdown
+          callPhoneE164={handling.callPhoneE164}
+          code={handling.code}
+          deadlineMs={handling.deadlineMs}
+          extended={handling.extended}
+          lang={lang}
+          offsetMs={offsetMs}
+          pausedKind={handling.pausedKind}
+          whatsappE164={handling.whatsappE164}
+        />
+      )}
+      {handledOffer && handling?.result && (
+        <HandledResult
+          canAccept={mayChoose(view, handledOffer)}
+          disabled={busy !== ""}
+          lang={lang}
+          neededDate={view.neededBy?.date}
+          offer={handledOffer}
+          onAccept={() => startChoosing(handledOffer)}
+          onToggleOthers={() => setShowOthers((open) => !open)}
+          otherCount={handling.result.otherCount}
+          showingOthers={showOthers}
+          tag={handling.result.tag}
+        />
+      )}
       {changed && <p className="pkr-banner warn" role="status">The price changed. See the new price below.</p>}
       {/* One price has no order to choose. */}
-      {view.pricedCount > 1 && (
+      {view.pricedCount > 1 && !listHidden && (
         <div aria-label="Sort prices" className="pkr-ask-sort" role="group">
           {OFFER_SORTS.map((key) => (
             <button aria-pressed={sort === key} className={sort === key ? "active" : ""} key={key} onClick={() => setSort(key)} type="button">{OFFER_SORT_LABELS[key]}</button>
           ))}
         </div>
       )}
-      {perKgOffer && <WeighNote known={perKgOffer.tenths !== null} />}
+      {perKgOffer && !listHidden && <WeighNote known={perKgOffer.tenths !== null} />}
       {/* Company phones are for the signed-in owner only (docs/BUSINESS_NUMBERS.md). */}
-      {showsPhoneSignIn(view, signedIn) && (
+      {!handling && showsPhoneSignIn(view, signedIn) && (
         <div className="pkr-phone-signin" data-no-translate>
           <Phone aria-hidden="true" size={16} />
           <span>{phoneSignInWords(lang, view.callsOn).line}</span>
           {onSignIn && <button className="secondary-button pkr-biz-phone-button" onClick={onSignIn} type="button">{phoneSignInWords(lang).button}</button>}
         </div>
       )}
+      {!listHidden && (
       <ul className="pkr-ask-cards">
         {sorted.map((offer) => {
           // "A company asks": it has no price yet, so no name and nothing else about it.
@@ -735,10 +781,11 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
           );
         })}
       </ul>
+      )}
       {/* Below the prices, never above them: the prices are why the visitor came. */}
       <GetAppBanner askToken={token} variant="prices" />
       <p className="pkr-hint" data-no-translate>{paymentNote(lang)}</p>
-      {!stillAsking && <p className="pkr-hint">When you choose, the other businesses are told for you.</p>}
+      {!stillAsking && !handling && <p className="pkr-hint">When you choose, the other businesses are told for you.</p>}
       {errorLine}
       {view.canCancel && !cancelling && (
         <div className="pkr-actions">

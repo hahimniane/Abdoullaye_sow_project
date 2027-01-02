@@ -58,6 +58,8 @@ import {
   Menu,
   Package,
   Globe2,
+  HandCoins,
+  PhoneCall,
   Lightbulb,
   Receipt,
   RefreshCw,
@@ -195,6 +197,8 @@ import { AdminBillsView } from "@/components/billing-views";
 import { AdminInsightsView } from "@/components/insights-view";
 import { AdminCountryWaitlistView } from "@/components/country-waitlist-view";
 import { AdminRequestsView } from "@/components/admin-requests-view";
+import { AdminCallsView } from "@/components/admin-calls-view";
+import { AdminHandlesView } from "@/components/admin-handles-view";
 import type { FirestoreRow, Role, UserProfile } from "@/types/admin";
 import {
   PEOPLE_ADDED_BY,
@@ -251,7 +255,7 @@ const tabs = adminAreaIds;
 type Tab = string;
 
 const navGroups: Array<{ label: string; tabs: Tab[] }> = [
-  { label: "Overview", tabs: ["today", "requests", "insights", "waiting"] },
+  { label: "Overview", tabs: ["today", "requests", "handles", "calls", "insights", "waiting"] },
   { label: "Network", tabs: ["businesses", "people"] },
   {
     label: "Queues",
@@ -1991,6 +1995,9 @@ export function AdminConsole() {
   const [notificationSupportView, setNotificationSupportView] = useState<"cases" | "whatsapp">("cases");
   // Bell -> Businesses: the business a platform activity alert names.
   const [notificationBusinessId, setNotificationBusinessId] = useState("");
+  // Bell -> "Laawol handles it": the ask it names. Calls -> Requests: the code to find.
+  const [notificationAskId, setNotificationAskId] = useState("");
+  const [requestSearch, setRequestSearch] = useState("");
   // Same bundle serves every subdomain, so the tab title has to be set here
   // rather than in layout metadata - otherwise all three consoles read alike.
   useConsoleDocumentTitle("admin", tabLabel(activeTab));
@@ -2622,6 +2629,7 @@ export function AdminConsole() {
               setNotificationCaseId(target.caseId ?? "");
               setNotificationSupportView(target.supportView ?? "cases");
               setNotificationBusinessId(target.businessId ?? "");
+              setNotificationAskId(target.askId ?? "");
             }}
             uid={firebaseUser?.uid ?? ""}
           />
@@ -2874,7 +2882,9 @@ export function AdminConsole() {
           )}
           {activeTab === "bills" && <AdminBillsView canPayOut={perms.can("finance")} previewMode={previewMode} />}
           {activeTab === "insights" && <AdminInsightsView previewMode={previewMode} />}
-          {activeTab === "requests" && <AdminRequestsView previewMode={previewMode} />}
+          {activeTab === "requests" && <AdminRequestsView initialSearch={requestSearch} previewMode={previewMode} />}
+          {activeTab === "handles" && <AdminHandlesView focusAskId={notificationAskId} previewMode={previewMode} />}
+          {activeTab === "calls" && <AdminCallsView onOpenRequest={(code) => { setRequestSearch(code); setActiveTab("requests"); }} previewMode={previewMode} />}
           {activeTab === "waiting" && <AdminCountryWaitlistView previewMode={previewMode} />}
           {activeTab === "support" && (
             <SupportCasesPanel
@@ -14512,6 +14522,8 @@ function tabLabel(tab: Tab) {
     bills: "Bills",
     insights: "Insights",
     requests: "Requests",
+    handles: "Laawol handles it",
+    calls: "Calls",
     waiting: "Waiting for a country",
     support: "Support",
     website: "Website",
@@ -14532,6 +14544,8 @@ function tabHint(tab: Tab) {
     bills: "What businesses owe Laawol",
     insights: "What works, worked out nightly",
     requests: "Who asked, and what happened",
+    handles: "Prices Laawol collects",
+    calls: "Every call through Laawol",
     waiting: "Asked to be told when we ship there",
     support: "Escalated cases",
     website: "Site content",
@@ -14553,6 +14567,8 @@ function tabIcon(tab: Tab) {
     bills: <Receipt {...props} />,
     insights: <Lightbulb {...props} />,
     requests: <Package {...props} />,
+    handles: <HandCoins {...props} />,
+    calls: <PhoneCall {...props} />,
     waiting: <Globe2 {...props} />,
     support: <LifeBuoy {...props} />,
     website: <Store {...props} />,

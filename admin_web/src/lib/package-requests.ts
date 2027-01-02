@@ -678,6 +678,19 @@ export const COMPRESSION_QUALITIES = [0.82, 0.72, 0.62, 0.52, 0.42] as const;
 // ---------------------------------------------------------------------------
 
 export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §6).
+  handling_off: "This is not available right now. Compare the prices yourself.",
+  handling_invalid: "Choose how you want your price.",
+  handled_not_ready: "Your price is not ready yet.",
+  bargain_laawol: "Laawol already asked for the best price.",
+  best_price_not_asked: "There is no best-price question on this request.",
+  best_price_answered: "You already sent your best price.",
+  best_price_closed: "This request is closed.",
+  best_price_not_lower: "Enter a lower price, or tap This is my best price.",
+  handled_price_final: "Your price is final for this request.",
+  handled_not_found: "This request was not found.",
+  handled_already_sent: "The price was already sent to the customer.",
+  handled_settings_invalid: "Check the settings.",
   per_kg_unavailable: "A price per kg works only for things sent by plane that go on the scale.",
   per_kg_invalid: "Enter your price per kg: numbers only, up to $1,000.",
   per_kg_lower_invalid: "Enter from how many kilos, and the lower price per kg.",

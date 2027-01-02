@@ -66,6 +66,10 @@ export const adminAreas: AdminArea[] = [
   // Every request customers sent, with their numbers (requestMessages
   // adminRequests, super admins only: docs/ADMIN_REQUESTS.md).
   {id: "requests", label: "Requests", governance: "superAdmin"},
+  // Requests Laawol prices for the customer, and every call through Laawol
+  // (super admins only: docs/LAAWOL_HANDLES.md).
+  {id: "handles", label: "Laawol handles it", governance: "superAdmin"},
+  {id: "calls", label: "Calls", governance: "superAdmin"},
   // People who left a number for a country nobody ships to yet
   // (listCountryWaitlist, super admins only).
   {id: "waiting", label: "Waiting for a country", governance: "superAdmin"},

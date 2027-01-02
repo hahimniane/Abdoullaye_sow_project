@@ -32,6 +32,8 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { BestPriceDialog, BestPriceForm } from "@/components/business/best-price-dialog";
+import { bestPriceOpen, bestSentText, childHandlingOf, words as handledWords, type BestPriceAsk } from "@/lib/laawol-handles";
 import { BusinessMessagesBlock } from "@/components/request-messages";
 import { ToUsCardLines, ToUsHandoverBlock } from "@/components/business/to-us-request";
 import { readMessageSummary } from "@/lib/request-messages";
@@ -464,6 +466,10 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
   const shown = filterRequests(rows, filter);
   const uid = auth.currentUser?.uid ?? "";
   const open = rows.find((row) => str(row.id) === openId) ?? null;
+  // "Send your best price" (docs/LAAWOL_HANDLES.md §4.7): open ones whatever the filter, and the sheet right after Send price.
+  const [bestFor, setBestFor] = useState<{ requestId: string; ask: BestPriceAsk } | null>(null);
+  const bestOpen = useMemo(() => rows.filter((row) => bestPriceOpen(childHandlingOf(row)) && ["new", "estimate_sent"].includes(requestStatus(row))), [rows]);
+  const bestRow = bestFor ? rows.find((row) => str(row.id) === bestFor.requestId) ?? null : null;
 
   // A notification opens its request - once. The rows are a live listener
   // (opening a request writes its ring stop), so without this the dialog
@@ -522,6 +528,20 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
           : <p className="pkq-banner" role="status">You are not taking new requests. Turn them on in Request settings; open requests continue either way.</p>
       )}
       {error && <div className="lst-form-error" role="alert">{error}</div>}
+      {bestOpen.length > 0 && (
+        <div className="pkq-cards">
+          {bestOpen.map((row) => {
+            const ask = childHandlingOf(row)?.bestPriceAsk;
+            return ask ? (
+              <div className="pkq-card bargain" key={`best-${str(row.id)}`}>
+                <RequestTitle row={row} />
+                <HandlingTags row={row} />
+                <BestPriceForm answerByMs={Number(asRow(row.ask).answerByMs) || 0} ask={ask} businessId={businessId} enabled={enabled} onSent={onFlash} requestId={str(row.id)} />
+              </div>
+            ) : null;
+          })}
+        </div>
+      )}
       {loading && rows.length === 0 ? (
         <div className="empty-state"><RefreshCw className="spin" size={16} aria-hidden="true" /> Loading…</div>
       ) : shown.length === 0 ? (
@@ -553,6 +573,7 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
               {bargainCard}
               <button className={`pkq-card ${str(row.id) === focusId ? "focus" : ""}`} onClick={() => setOpenId(str(row.id))} type="button">
                 <RequestTitle row={row} />
+                <HandlingTags row={row} />
                 <PersonLines row={row} />
                 <WhenLine row={row} />
                 <ToUsCardLines row={row} />
@@ -582,7 +603,19 @@ export function PackageRequestsPanel({ businessId, business, rows, loading, erro
         </div>
       )}
       {open && (
-        <EstimateDialog businessId={businessId} canRefund={canRefund} oneTotalByDefault={packagePriceModeOf(business) === PRICE_MODE.PACKAGE} onClose={() => setOpenId("")} onFlash={onFlash} row={open} />
+        <EstimateDialog businessId={businessId} canRefund={canRefund} onBestPrice={(ask) => setBestFor({ requestId: str(open.id), ask })} oneTotalByDefault={packagePriceModeOf(business) === PRICE_MODE.PACKAGE} onClose={() => setOpenId("")} onFlash={onFlash} row={open} />
+      )}
+      {bestFor && (
+        <BestPriceDialog
+          answerByMs={Number(asRow(bestRow?.ask).answerByMs) || 0}
+          ask={childHandlingOf(bestRow)?.bestPriceAsk ?? bestFor.ask}
+          businessId={businessId}
+          code={str(bestRow?.code)}
+          enabled={enabled}
+          onClose={() => setBestFor(null)}
+          onSent={(message) => { setBestFor(null); onFlash(message); }}
+          requestId={bestFor.requestId}
+        />
       )}
       {declining && (
         <CloseRequestDialog businessId={businessId} kind="decline" onClose={() => setDeclining("")} onDone={(message) => { onFlash(message); setDeclining(""); }} optionalReason requestId={declining} />
@@ -785,6 +818,7 @@ function AskRequestCard({ row, timeZone, enabled, focus, onPrice, onDecline, onA
         <RequestTitle row={row} />
         <span className="status-pill muted" data-no-translate>{openToText(row, l)}</span>
       </span>
+      <HandlingTags row={row} />
       <WhenLine row={row} />
       <RequestPhotos paths={requestPhotoPaths(requestPieces(row))} />
       {auto ? (
@@ -805,7 +839,7 @@ function AskRequestCard({ row, timeZone, enabled, focus, onPrice, onDecline, onA
       <AskLockLine />
       <AskQuestions row={row} />
       <span className="pkq-actions">
-        <button className="lst-add" disabled={!enabled} onClick={onPrice} type="button">{waiting ? "Change my price" : "Send price"}</button>
+        {!childHandlingOf(row)?.final && <button className="lst-add" disabled={!enabled} onClick={onPrice} type="button">{waiting ? "Change my price" : "Send price"}</button>}
         {!waiting && <button className="lst-btn ghost" disabled={!enabled} onClick={onDecline} type="button">Not for us</button>}
       </span>
       {mayAskQuestion(row) && (
@@ -815,6 +849,25 @@ function AskRequestCard({ row, timeZone, enabled, focus, onPrice, onDecline, onA
         </>
       )}
     </div>
+  );
+}
+
+/** "Ready to send now", "Customer needs it fast", and what became of the best price (docs/LAAWOL_HANDLES.md §6). */
+function HandlingTags({ row }: { row: Row }) {
+  const handling = childHandlingOf(row);
+  if (!handling) return null;
+  const l = lang();
+  const w = handledWords(l);
+  const ask = handling.bestPriceAsk;
+  const sent = ask && ask.answer !== "" && ask.priceCents !== null ? bestSentText(ask.priceCents, l) : "";
+  if (!handling.ready && !handling.fast && !sent && !handling.final) return null;
+  return (
+    <span className="lh-tags" data-no-translate>
+      {handling.ready && <span className="lh-pill">{w.readyToSend}</span>}
+      {handling.fast && <span className="lh-pill fast">{w.needsFast}</span>}
+      {sent && <small className="lh-muted">{sent}</small>}
+      {handling.final && <small className="lh-muted">{w.bestFinal}</small>}
+    </span>
   );
 }
 
@@ -1168,7 +1221,7 @@ function ClosedSummaryDialog({ row, onClose }: { row: Row; onClose: () => void }
   );
 }
 
-function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose, onFlash }: { businessId: string; row: Row; canRefund: boolean; oneTotalByDefault: boolean; onClose: () => void; onFlash: (m: string) => void }) {
+function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose, onFlash, onBestPrice }: { businessId: string; row: Row; canRefund: boolean; oneTotalByDefault: boolean; onClose: () => void; onFlash: (m: string) => void; onBestPrice?: (ask: BestPriceAsk) => void }) {
   const l = lang();
   const requestId = str(row.id);
   // A quoted line of several ("3 × Large box") is typed per box or for the
@@ -1401,8 +1454,11 @@ function EstimateDialog({ businessId, row, canRefund, oneTotalByDefault, onClose
     setBusy("send");
     setError("");
     try {
-      const result = await callRequest<{ version: number; status: string; reconfirmRequired: boolean; priceDropped: boolean }>("sendPackageEstimate", payload);
+      const result = await callRequest<{ version: number; status: string; reconfirmRequired: boolean; priceDropped: boolean; bestPriceAsk?: unknown }>("sendPackageEstimate", payload);
       held.current = false;
+      // Laawol's request: the best-price sheet opens at once.
+      const asked = childHandlingOf({ handling: { by: "laawol", bestPriceAsk: result.bestPriceAsk } })?.bestPriceAsk;
+      if (asked && asked.answer === "") onBestPrice?.(asked);
       onFlash(isAsk ? "Price sent. We tell you as soon as the customer chooses." : result.reconfirmRequired ? "Estimate sent. The price went up, so the customer confirms again." : result.priceDropped ? "Estimate sent. The customer is told the price went down." : "Estimate sent on WhatsApp.");
       onClose();
     } catch (err) {

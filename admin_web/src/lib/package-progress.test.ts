@@ -40,3 +40,9 @@ test("the sent screen has no progress; the text is in both languages", () => {
   assert.equal(progressText(two, "en"), "Step 2 of 6");
   assert.equal(progressText(two, "fr"), "Étape 2 sur 6");
 });
+
+test("with the Laawol choice, its questions are one step and the totals stay put", () => {
+  assert.deepEqual(progressPath({ viaBusiness: false, handled: true }), ["where", "items", "handoff", "how", "compare", "when", "people"]);
+  assert.deepEqual(progressPath({ viaBusiness: false, handled: true, namesHidden: true }), ["where", "items", "handoff", "how", "people"]);
+  assert.deepEqual(progressPath({ viaBusiness: true, handled: true }), progressPath(OWN_LINK));
+});
