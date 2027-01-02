@@ -5,7 +5,7 @@
  */
 
 import { dateTimeText, dayText, tagText, words, type HandledTag, type Priority } from "./laawol-handles.ts";
-import { moneyText, type Lang } from "./package-requests.ts";
+import { countryName, moneyText, type Lang } from "./package-requests.ts";
 
 type Row = Record<string, unknown>;
 const row = (value: unknown): Row => (value && typeof value === "object" ? (value as Row) : {});
@@ -31,6 +31,8 @@ export type HandledRow = {
   ready: boolean;
   shipMode: "sea" | "air";
   destination: string;
+  /** The destination country id ("guinea"), for its French name. */
+  destinationId: string;
   customerName: string;
   customerPhone: string;
   deadlineMs: number;
@@ -68,6 +70,7 @@ export function readHandledRow(value: unknown): HandledRow | null {
     ready: v.ready === true,
     shipMode: v.shipMode === "air" ? "air" : "sea",
     destination: str(row(v.destination).name, 120),
+    destinationId: str(row(v.destination).id, 80),
     customerName: str(v.customerName, 120),
     customerPhone: str(v.customerPhoneE164, 30),
     deadlineMs: num(v.deadlineMs),
@@ -203,6 +206,7 @@ const EN = {
   send: "Send to customer",
   sendConfirm: "Send this price to the customer?",
   hold: "Hold",
+  held: "Held",
   release: "Release",
   agreed: "Customer agreed on the phone",
   channelApp: "app",
@@ -253,6 +257,7 @@ const FR: AdminWords = {
   send: "Envoyer au client",
   sendConfirm: "Envoyer ce prix au client ?",
   hold: "Retenir",
+  held: "Retenu",
   release: "Libérer",
   agreed: "Le client a accepté au téléphone",
   channelApp: "appli",
@@ -312,6 +317,12 @@ export function sentByText(ask: { sentAuto: boolean; sentByName: string; sentAtM
   const time = dateTimeText(ask.sentAtMs, lang);
   if (ask.sentAuto) return lang === "fr" ? `Envoyé automatiquement, ${time}` : `Sent automatically, ${time}`;
   return lang === "fr" ? `Envoyé par ${ask.sentByName}, ${time}` : `Sent by ${ask.sentByName}, ${time}`;
+}
+
+/** The destination in the page's language ("Guinée" in French); the page is data-no-translate. */
+export function destinationText(item: { destination: string; destinationId: string }, lang: Lang): string {
+  if (!item.destination && !item.destinationId) return "";
+  return countryName({ id: item.destinationId, name: item.destination }, lang);
 }
 
 export function heldByText(name: string, lang: Lang): string {

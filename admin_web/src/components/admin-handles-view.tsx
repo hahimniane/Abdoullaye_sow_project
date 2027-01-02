@@ -23,6 +23,7 @@ import {
   callCompanyText,
   chooseConfirmText,
   deadlineText,
+  destinationText,
   groupByTab,
   HANDLED_TABS,
   heldByText,
@@ -76,18 +77,18 @@ function Card({ item, lang, onOpen }: { item: HandledRow; lang: Lang; onOpen: ()
     <li className="lh-admin-card">
       <button className="lh-admin-open" onClick={onOpen} type="button">
         <span className="lh-admin-line">
-          <ShipModeLabel mode={item.shipMode} />
+          <ShipModeLabel lang={lang} mode={item.shipMode} />
           <strong>{item.customerName || item.customerPhone}</strong>
           <span className="lh-muted">{item.code}</span>
         </span>
-        <span className="lh-muted">{[item.destination, priorityText(item.priority, lang), item.ready ? w.readyNow : ""].filter(Boolean).join(" · ")}</span>
+        <span className="lh-muted">{[destinationText(item, lang), priorityText(item.priority, lang), item.ready ? w.readyNow : ""].filter(Boolean).join(" · ")}</span>
         <span className="lh-muted">{item.sentAtMs ? `${item.sentAuto ? sentByText({ sentAuto: true, sentByName: "", sentAtMs: item.sentAtMs }, lang) : `${w.sent}, ${dateTimeText(item.sentAtMs, lang)}`}` : deadlineText(item, lang)}</span>
         {item.result && (
           <span>
             <strong>{item.result.businessName}</strong> {item.result.totalCents !== null && moneyText(item.result.totalCents, lang)} <span className="lh-pill">{tagText(item.result.tag, lang)}</span>
           </span>
         )}
-        {item.held && <span className="lh-warn">{w.hold}</span>}
+        {item.held && <span className="lh-warn">{w.held}</span>}
         {item.chosen && <span className="lh-pill">{w.chosen}</span>}
         {item.tab === "needs_call" && <span className="lh-warn">{w.noPriceCall}</span>}
         {item.tab === "sent" && !item.chosen && item.reached && <span className={reachedText(item.reached, lang) === w.notReached ? "lh-warn" : "lh-muted"}>{reachedText(item.reached, lang)}</span>}
@@ -169,11 +170,11 @@ function Detail({ askId, lang, onBack, onChanged }: { askId: string; lang: Lang;
         <>
           <div className="lh-admin-card">
             <span className="lh-admin-line">
-              <ShipModeLabel mode={ask.shipMode} />
+              <ShipModeLabel lang={lang} mode={ask.shipMode} />
               <strong>{ask.customerName}</strong>
               <span className="lh-muted">{ask.code}</span>
             </span>
-            <span>{[ask.destination, `${w.priority}: ${priorityText(ask.priority, lang)}`, ask.ready ? w.readyNow : ""].filter(Boolean).join(" · ")}</span>
+            <span>{[destinationText(ask, lang), `${w.priority}: ${priorityText(ask.priority, lang)}`, ask.ready ? w.readyNow : ""].filter(Boolean).join(" · ")}</span>
             <span>{whatText(ask, lang)}</span>
             {pieceLines(ask, lang).map((line) => <span className="lh-muted" key={line}>{line}</span>)}
             {ask.neededBy && <span className="lh-muted">{dayText(ask.neededBy, lang)}</span>}

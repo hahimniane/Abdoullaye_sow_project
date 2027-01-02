@@ -83,3 +83,18 @@ test("the server's list row and detail read the same way (held / agreed as boole
   assert.equal(agreed.ask.agreed, true);
   assert.equal(agreed.ask.agreedByName, "Hashim");
 });
+
+// E2E 01/02/2027: the page is data-no-translate, so french-dom.ts never
+// reached the country name or the held badge; the badge showed the action
+// word "Retenir" / "Hold" instead of a state.
+test("the destination reads in the page's language and a held ask says Held", async () => {
+  const { adminWords, destinationText } = await import("./laawol-handles-admin.ts");
+  const [row] = parseHandledList({ asks: [{ askId: "g1", tab: "ready", createdAtMs: 1, destination: { id: "guinea", name: "Guinea" }, held: true }] });
+  assert.equal(row.destinationId, "guinea");
+  assert.equal(destinationText(row, "en"), "Guinea");
+  assert.equal(destinationText(row, "fr"), "Guinée");
+  assert.equal(destinationText({ destination: "", destinationId: "" }, "fr"), "");
+  assert.equal(adminWords("en").held, "Held");
+  assert.equal(adminWords("fr").held, "Retenu");
+  assert.notEqual(adminWords("fr").held, adminWords("fr").hold);
+});

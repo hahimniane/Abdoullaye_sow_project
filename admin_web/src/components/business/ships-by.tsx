@@ -3,7 +3,7 @@
 import { Plane, Ship } from "lucide-react";
 
 import type { PackageShipMode } from "@/lib/package-proof";
-import { requestTravelMode, SHIP_MODE_LABEL } from "@/lib/ship-mode-label";
+import { requestTravelMode, shipModeWords } from "@/lib/ship-mode-label";
 
 /**
  * "Ships by: Sea · Air" at the top of a package form (docs/AIR_PACKAGES.md
@@ -68,11 +68,12 @@ export function AirPackageBadge() {
  * (docs/REQUEST_REMINDERS.md §3): the request list rows, the top of the
  * request window, the waiting pop-up and the Laawol admin Requests page.
  * Give it the request (`row`) or an already-known `mode`. Customers' screens
- * never show it.
+ * never show it. Pass `lang` on a data-no-translate page (french-dom.ts
+ * cannot reach it); elsewhere the English words are translated on the page.
  */
-export function ShipModeLabel({ row, mode }: { row?: unknown; mode?: PackageShipMode }) {
+export function ShipModeLabel({ row, mode, lang }: { row?: unknown; mode?: PackageShipMode; lang?: "en" | "fr" }) {
   const travel: PackageShipMode = mode ?? requestTravelMode(row);
-  const words = SHIP_MODE_LABEL[travel];
+  const words = shipModeWords(travel, lang);
   return (
     <span aria-label={words.aria} className={`smode-label smode-${travel}`} role="img" title={words.aria}>
       {travel === "air" ? <Plane aria-hidden="true" size={16} strokeWidth={2.5} /> : <Ship aria-hidden="true" size={16} strokeWidth={2.5} />}

@@ -99,7 +99,7 @@ test("the button sits under the lock line of the opened request (not on open ask
   // An open ask: the customer has not picked anyone, so no call there (same as the app).
   assert.doesNotMatch(panel, /<AskLockLine \/>\s*<CallCustomerButton/);
   // Never inside the clickable request card (a button in a button).
-  assert.match(panel, /<button className=\{`pkq-card [^`]*`\} onClick=\{\(\) => setOpenId\(str\(row\.id\)\)\} type="button">\s*<RequestTitle row=\{row\} \/>\s*<PersonLines row=\{row\} \/>/);
+  assert.match(panel, /<button className=\{`pkq-card [^`]*`\} onClick=\{\(\) => setOpenId\(str\(row\.id\)\)\} type="button">\s*<RequestTitle row=\{row\} \/>\s*(?:<HandlingTags row=\{row\} \/>\s*)?<PersonLines row=\{row\} \/>/);
   const button = readFileSync(new URL("../components/business/call-customer-button.tsx", import.meta.url), "utf8");
   assert.match(button, /import \{ LaawolCallOverlay \} from "@\/components\/laawol-call-overlay";/);
   assert.match(button, /createCallController\(liveCustomerCallDeps\(/);

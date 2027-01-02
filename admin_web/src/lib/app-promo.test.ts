@@ -119,9 +119,11 @@ test("the app moments sit where they should: after Send, under the prices, under
   const form = read("../components/package-request-form.tsx");
   // Nothing is added to the form before Send: the app card appears only on the sent screens. No top bar (owner 12/19).
   const cards = [...form.matchAll(/<GetAppBanner variant="sent"/g)].map((m) => m.index ?? 0);
-  assert.equal(cards.length, 2, "both sent screens offer the app");
+  // Three sent screens: "Laawol is getting your price" (docs/LAAWOL_HANDLES.md §6), the ask, the one business.
+  assert.equal(cards.length, 3, "every sent screen offers the app");
   assert.ok(!/AppTopBar/.test(form));
-  const firstSent = form.indexOf('if (step === "sent" && askSent)');
+  const firstSent = form.indexOf('if (step === "sent" && askSent && handlingSent)');
+  assert.ok(firstSent > 0 && firstSent < form.indexOf('if (step === "sent" && askSent)'), "the handled sent screen comes first");
   const afterSent = form.indexOf('if (step === "where")');
   for (const at of cards) assert.ok(at > firstSent && at < afterSent, "only inside the sent screens");
   // The one-business sent screen: the code box first, the app card, then "See your request".

@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { parseAdminRequests } from "./admin-requests.ts";
 import { translateValue } from "./french-dom.ts";
 import { REQUEST_SOUND_URL, requestNotificationTag } from "./request-ring.ts";
-import { requestTravelMode, SHIP_MODE_LABEL } from "./ship-mode-label.ts";
+import { requestTravelMode, SHIP_MODE_LABEL, SHIP_MODE_LABEL_FR, shipModeWords } from "./ship-mode-label.ts";
 import { waitingItems } from "./waiting-requests.ts";
 
 // docs/REQUEST_REMINDERS.md §1 and §3 (owner 12/30/2026): a big SEA / AIR
@@ -105,5 +105,19 @@ describe("the new-request sound", () => {
   it("keeps the old chime on the server for old cached pages", () => {
     assert.ok(existsSync(new URL("../../public/sounds/request_ding.mp3", import.meta.url)));
     assert.ok(existsSync(new URL("../../public/sounds/new_request.mp3", import.meta.url)));
+  });
+});
+
+// E2E 01/02/2027: on a data-no-translate page (Laawol handles it) the label
+// stayed "SEA" in French. The French words must match french-dom.ts.
+describe("the label's own French words", () => {
+  it("match the french-dom.ts words and fall back to English", () => {
+    for (const mode of ["sea", "air"] as const) {
+      assert.equal(SHIP_MODE_LABEL_FR[mode].text, translateValue(SHIP_MODE_LABEL[mode].text, "fr"));
+      assert.equal(SHIP_MODE_LABEL_FR[mode].aria, translateValue(SHIP_MODE_LABEL[mode].aria, "fr"));
+      assert.deepEqual(shipModeWords(mode, "fr"), SHIP_MODE_LABEL_FR[mode]);
+      assert.deepEqual(shipModeWords(mode, "en"), SHIP_MODE_LABEL[mode]);
+      assert.deepEqual(shipModeWords(mode), SHIP_MODE_LABEL[mode]);
+    }
   });
 });

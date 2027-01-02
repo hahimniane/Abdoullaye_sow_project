@@ -29,3 +29,18 @@ export const SHIP_MODE_LABEL: Record<PackageShipMode, { text: string; aria: stri
   sea: { text: "SEA", aria: "Travels by sea" },
   air: { text: "AIR", aria: "Travels by air" },
 };
+
+/**
+ * The French words, for pages marked data-no-translate (french-dom.ts skips
+ * them): the Laawol admin "Laawol handles it" page. Same words as the
+ * french-dom.ts entries.
+ */
+export const SHIP_MODE_LABEL_FR: Record<PackageShipMode, { text: string; aria: string }> = {
+  sea: { text: "MER", aria: "Voyage par bateau" },
+  air: { text: "AVION", aria: "Voyage par avion" },
+};
+
+/** The label's words in a language: English unless `lang` is "fr". */
+export function shipModeWords(mode: PackageShipMode, lang?: "en" | "fr"): { text: string; aria: string } {
+  return (lang === "fr" ? SHIP_MODE_LABEL_FR : SHIP_MODE_LABEL)[mode === "air" ? "air" : "sea"];
+}
