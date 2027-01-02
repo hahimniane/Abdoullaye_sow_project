@@ -285,6 +285,20 @@ Route<dynamic>? _customerTabRoute(RouteSettings settings) {
 Route<dynamic>? customerTabRouteForTest(RouteSettings settings) =>
     _customerTabRoute(settings);
 
+/// Whether every tab must go back to its first page because the account on
+/// this phone changed: a signed-in account signed out, or another account
+/// signed in. The next person must never see the last one's requests still
+/// open in a tab. A guest who signs in part-way through a flow keeps it.
+bool shouldResetTabsOnAccountChange({
+  required String? previousAccountUid,
+  required String? uid,
+  required bool isAnonymous,
+}) {
+  if (previousAccountUid == null) return false;
+  final nowAccount = uid != null && !isAnonymous ? uid : null;
+  return nowAccount != previousAccountUid;
+}
+
 /// The customer shell: a persistent bottom navbar over five tabs, each with its
 /// own nested navigator so opening a service never hides the bar. Services of
 /// the same nature are grouped under one tab (Shipping, Cars, Activity).
@@ -322,6 +336,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   /// launch (and again when a guest signs in: their done flag moves to the
   /// account).
   String? _tourCheckedFor;
+
+  /// The signed-in (not guest) account the tabs were last opened for.
+  String? _tabsAccountUid;
   bool _tourRunning = false;
   Timer? _tourWait;
   TourSpotlights? _spotlights;
@@ -442,6 +459,25 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
+  /// Signed out, or someone else signed in: every tab back to its first
+  /// page, Home in front.
+  void _resetTabsIfAccountChanged(String? uid, bool isAnonymous) {
+    final reset = shouldResetTabsOnAccountChange(
+      previousAccountUid: _tabsAccountUid,
+      uid: uid,
+      isAnonymous: isAnonymous,
+    );
+    _tabsAccountUid = uid != null && !isAnonymous ? uid : null;
+    if (!reset) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final key in _navKeys) {
+        key.currentState?.popUntil((route) => route.isFirst);
+      }
+      if (_index != 0) setState(() => _index = 0);
+    });
+  }
+
   /// Settings > "Show me how the app works": back to Home, then the tour.
   void _replayTour() {
     if (_tourRunning) return;
@@ -551,6 +587,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       ),
     );
     _scheduleTourCheck(context.read<AuthProvider>());
+    final (uidNow, anonNow) = context.select<AuthProvider, (String?, bool)>(
+      (auth) => (auth.user?.uid, auth.user?.isAnonymous ?? false),
+    );
+    _resetTabsIfAccountChanged(uidNow, anonNow);
     // Invitations waiting for a signed-in customer: asked once per sign-in.
     final (inviteUid, inviteEligible, phoneOnly) = context
         .select<AuthProvider, (String?, bool, bool)>((auth) {
