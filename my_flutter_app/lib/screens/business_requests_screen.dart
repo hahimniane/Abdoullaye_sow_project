@@ -860,7 +860,11 @@ class BusinessRequestCard extends StatelessWidget {
               if (priced)
                 AskListPriceBlock(
                   request: request,
-                  onChange: busy ? null : onTap,
+                  // A final handled price can no longer be changed
+                  // (handled_price_final), as on the website.
+                  onChange: busy || (request.handling?.isFinal ?? false)
+                      ? null
+                      : onTap,
                   busy: busy,
                 ),
               Padding(

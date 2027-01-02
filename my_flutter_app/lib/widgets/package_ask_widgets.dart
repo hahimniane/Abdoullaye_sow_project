@@ -262,7 +262,9 @@ class AskListPriceBlock extends StatelessWidget {
               color: AppColors.cobaltDeep,
             ),
           ),
-        if (ends != null)
+        // "You can still send a lower one" is untrue once a handled price
+        // is final (docs/LAAWOL_HANDLES.md §2 Finality).
+        if (ends != null && !(request.handling?.isFinal ?? false))
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(

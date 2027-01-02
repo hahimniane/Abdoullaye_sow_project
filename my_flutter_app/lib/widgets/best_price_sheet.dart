@@ -67,8 +67,9 @@ class HandledRequestTags extends StatelessWidget {
               fontWeight: FontWeight.w700,
               color: AppColors.sage,
             ),
-          )
-        else if (handling.isFinal)
+          ),
+        // Said with the best price too, as on the website.
+        if (handling.isFinal)
           Text(
             l10n.lhBestFinal,
             key: const Key('handled-final'),

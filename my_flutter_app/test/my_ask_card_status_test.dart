@@ -50,4 +50,37 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  // LAAWOL_HANDLES simulator test 2027-01-02: the handled ask card showed no
+  // "L-" code while the website's row does ("Guinea · L-KVRZH4").
+  for (final lang in ['en', 'fr']) {
+    testWidgets('[$lang] a handled ask card shows its L- code', (tester) async {
+      final l10n = lookupAppLocalizations(Locale(lang));
+      final data = {
+        ...ask(),
+        'handling': {
+          'by': 'laawol',
+          'code': 'L-KVRZH4',
+          'deadlineMs': 1767546000000,
+          'sentAtMs': 0,
+        },
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: Locale(lang),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: MyAskCard(ask: AskSummary.fromMap('a1', data), onTap: () {}),
+          ),
+        ),
+      );
+      expect(AskSummary.fromMap('a1', data).handledCode, 'L-KVRZH4');
+      expect(find.text(l10n.lhWaitingTitle), findsOneWidget);
+      final where = tester.widget<Text>(find.byKey(const Key('my-ask-where:a1')));
+      expect(where.data, endsWith(' · L-KVRZH4'));
+      // An ordinary ask never shows a code.
+      expect(AskSummary.fromMap('a2', ask()).handledCode, '');
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

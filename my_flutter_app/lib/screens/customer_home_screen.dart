@@ -32,6 +32,7 @@ import 'tracking_screen.dart';
 import 'my_purchases_screen.dart';
 import 'orders_screen.dart';
 import 'my_package_requests_screen.dart';
+import 'package_ask_screen.dart';
 import 'package_request_detail_screen.dart';
 import 'package_request_form_screen.dart';
 import 'freight_quote_details_screen.dart';
@@ -210,6 +211,17 @@ Route<dynamic>? _customerTabRoute(RouteSettings settings) {
         token: detailArgs is PackageRequestDetailArguments
             ? detailArgs.token
             : '',
+      );
+      break;
+    // An ask sent to several businesses, or the one price Laawol found
+    // (docs/LAAWOL_HANDLES.md §4.10). The bell's "Your price is ready" is
+    // pushed from the Home tab's navigator: without this case the
+    // unknown-route fallback below pushed a second Home, so the tap did
+    // nothing visible (and duplicated Home's tour GlobalKey).
+    case '/package-ask':
+      final askArgs = settings.arguments;
+      page = PackageAskScreen(
+        token: askArgs is PackageAskArguments ? askArgs.token : '',
       );
       break;
     case '/account-profile':

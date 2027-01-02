@@ -415,4 +415,54 @@ void main() {
     expect(find.text(l10n.hbnPriceRequest), findsOneWidget);
     expect(find.text(l10n.askOpenTo(3)), findsNothing);
   });
+  // Simulator test 2027-01-02: a company's card offered "Change my price" and
+  // "You can still send a lower one" on a FINAL handled price (the server
+  // refuses handled_price_final; the website hides both).
+  for (final locale in const [Locale('en'), Locale('fr')]) {
+    testWidgets('a final handled price, $locale: no lower-price promise', (
+      tester,
+    ) async {
+      final request = PackageRequest.fromMap('r1', {
+        'code': 'R-ABCDE',
+        'askId': 'ask1',
+        'status': 'estimate_sent',
+        'handledBy': 'laawol',
+        'handling': {
+          'by': 'laawol',
+          'ready': true,
+          'final': true,
+          'bestPriceAsk': {
+            'askedAtMs': 1,
+            'fromCents': 27000,
+            'floorCents': 24300,
+            'answer': 'best',
+            'priceCents': 27000,
+            'answeredAtMs': 2,
+          },
+        },
+        'estimate': {'totalCents': 27000, 'version': 1},
+        'ask': {'state': 'open', 'count': 3, 'endsAtMs': 1799280000000},
+      });
+      await _pump(
+        tester,
+        Scaffold(
+          body: Column(
+            children: [
+              HandledRequestTags(request: request),
+              AskListPriceBlock(request: request),
+            ],
+          ),
+        ),
+        locale: locale,
+      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(AskListPriceBlock)),
+      )!;
+      expect(find.byKey(const Key('handled-best-sent')), findsOneWidget);
+      expect(find.text(l10n.lhBestFinal), findsOneWidget);
+      expect(find.byKey(const Key('ask-list-price-hint')), findsNothing);
+      expect(find.byKey(const Key('ask-change-price')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

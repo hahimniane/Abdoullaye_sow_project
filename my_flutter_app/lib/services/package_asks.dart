@@ -1411,6 +1411,7 @@ class AskSummary {
     this.handled = false,
     this.handledSent = false,
     this.handledDeadlineMs,
+    this.handledCode = '',
   });
 
   factory AskSummary.fromMap(String id, Map<String, dynamic> d) {
@@ -1435,6 +1436,7 @@ class AskSummary {
       handled: _text(_map(d['handling'])['by']) == 'laawol',
       handledSent: (_intOrNull(_map(d['handling'])['sentAtMs']) ?? 0) > 0,
       handledDeadlineMs: _intOrNull(_map(d['handling'])['deadlineMs']),
+      handledCode: _text(_map(d['handling'])['code']),
     );
   }
 
@@ -1457,6 +1459,10 @@ class AskSummary {
   final bool handled;
   final bool handledSent;
   final int? handledDeadlineMs;
+
+  /// The handled ask's "L-" code, shown on its card as on the website's
+  /// "My packages" row (display only, never a lookup key).
+  final String handledCode;
 
   DateTime? get createdAt => createdAtMs == null
       ? null

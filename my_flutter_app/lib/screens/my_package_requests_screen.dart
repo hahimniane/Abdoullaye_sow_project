@@ -300,15 +300,23 @@ class MyAskCard extends StatelessWidget {
                   ),
               ],
             ),
-            if (ask.destinationName.isNotEmpty)
+            if (ask.destinationName.isNotEmpty ||
+                (ask.handled && ask.handledCode.isNotEmpty))
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  localizedCountryNameById(
-                    ask.destinationId,
-                    ask.destinationName,
-                    Localizations.localeOf(context),
-                  ),
+                  [
+                    if (ask.destinationName.isNotEmpty)
+                      localizedCountryNameById(
+                        ask.destinationId,
+                        ask.destinationName,
+                        Localizations.localeOf(context),
+                      ),
+                    // Laawol's request code, as on the website's row.
+                    if (ask.handled && ask.handledCode.isNotEmpty)
+                      ask.handledCode,
+                  ].join(' · '),
+                  key: Key('my-ask-where:${ask.id}'),
                   style: const TextStyle(fontSize: 13, color: AppColors.muted),
                 ),
               ),
