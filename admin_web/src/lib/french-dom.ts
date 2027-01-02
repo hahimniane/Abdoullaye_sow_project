@@ -10585,6 +10585,7 @@ Object.assign(TEXT_TRANSLATIONS, {
   "This request was not found.": "Cette demande est introuvable.",
   "The price was already sent to the customer.": "Le prix a déjà été envoyé au client.",
   "Check the settings.": "Vérifiez les réglages.",
+  "That is below your lowest price.": "C'est sous votre prix le plus bas.",
   "Laawol handles it": "Laawol s'en occupe",
   "Prices Laawol collects": "Les prix que Laawol réunit",
   "Every call through Laawol": "Tous les appels par Laawol",

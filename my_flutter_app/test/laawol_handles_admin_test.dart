@@ -59,6 +59,74 @@ const _detail = {
   },
 };
 
+// Copied from the server: laawol_handles.js adminDetail (docs/LAAWOL_HANDLES.md
+// §4.8). The list row sends `held` / `agreed` as booleans; the detail
+// replaces them with who did it ({byName, atMs}) or null.
+const _serverDetail = {
+  'ask': {
+    'askId': 'ask1',
+    'code': 'L-7K3QXA',
+    'createdAtMs': 1799244000000,
+    'tab': 'ready',
+    'state': 'ready',
+    'priority': 'both',
+    'ready': true,
+    'shipMode': 'sea',
+    'destination': {'id': 'gn', 'name': 'Guinea'},
+    'handoff': 'bring_in',
+    'customerName': 'Mariama Diallo',
+    'customerPhoneE164': '+19175550100',
+    'deadlineMs': 1799319600000,
+    'extended': false,
+    'held': {'byUid': 'u9', 'byName': 'Hashim', 'atMs': 1799247540000},
+    'result': {'businessName': 'Keren', 'totalCents': 50000, 'tag': 'both'},
+    'sentAtMs': 0,
+    'sentAuto': false,
+    'chosen': false,
+    'agreed': null,
+    'reached': null,
+    'companyCalls': <Object>[],
+    'counts': {'asked': 2, 'priced': 2, 'final': 2},
+    'receiver': {'name': 'Alpha Bah', 'phoneE164': '+224620000000'},
+    'pieces': [
+      {'kind': 'barrel'},
+    ],
+    'neededBy': null,
+    'pickupAddress': '',
+    'token': 'tok1',
+    'sentBy': null,
+  },
+  'companies': [
+    {
+      'requestId': 'r-a',
+      'code': 'R-r-a',
+      'businessId': 'b-r-a',
+      'businessName': 'Keren',
+      'businessPhoneE164': '+19145989154',
+      'status': 'estimate_sent',
+      'state': 'priced',
+      'firstCents': 50000,
+      'totalCents': 50000,
+      'bestPrice': {
+        'answer': 'best',
+        'priceCents': 50000,
+        'answeredAtMs': 1799244000000,
+      },
+      'final': true,
+      'transit': {'minDays': 28, 'maxDays': 42},
+      'canMeet': null,
+      'arrival': null,
+      'partial': false,
+      'isResult': true,
+    },
+  ],
+  'result': {
+    'requestId': 'r-a',
+    'tag': 'both',
+    'why': {'code': 'cheapest', 'of': 2, 'days': 0, 'percent': 0, 'date': ''},
+  },
+};
+
 class _Fake implements LaawolHandlesAdminApi {
   final calls = <String>[];
   HandledSettings stored = const HandledSettings();
@@ -129,13 +197,45 @@ void main() {
     expect(const HandledSettings(callPhoneE164: '917').valid, isFalse);
   });
 
+  test('the server detail: held and agreed come as who did it', () {
+    final detail = HandledDetail.fromResponse(_serverDetail);
+    expect(detail.row.held, isTrue);
+    expect(detail.heldByName, 'Hashim');
+    expect(detail.row.agreed, isFalse);
+    expect(detail.row.destinationName, 'Guinea');
+    expect(detail.receiverPhone, '+224620000000');
+    expect(detail.neededBy, isNull);
+    expect(detail.companies.single.hasFinalPrice, isTrue);
+    expect(detail.companies.single.transit?.maxDays, 42);
+    expect(detail.resultRequestId, 'r-a');
+    expect(detail.why?.of, 2);
+    final ask =
+        Map<String, Object?>.of(_serverDetail['ask']! as Map<String, Object?>)
+          ..['held'] = null
+          ..['chosen'] = true
+          ..['agreed'] = {
+            'byUid': 'u9',
+            'byName': 'Hashim',
+            'atMs': 1799247600000,
+            'requestId': 'r-a',
+          };
+    final agreed = HandledDetail.fromResponse({..._serverDetail, 'ask': ask});
+    expect(agreed.row.held, isFalse);
+    expect(agreed.row.agreed, isTrue);
+    expect(agreed.agreedByName, 'Hashim');
+    expect(agreed.agreedAt, isNotNull);
+  });
+
   test('the actions and their payloads', () async {
     final sent = <Map<String, Object?>>[];
     final api = FirebaseLaawolHandlesAdminApi(
       caller: (name, payload) async {
         expect(name, 'requestMessages');
         sent.add(payload);
-        return {'asks': <Object>[], 'told': {'sms': true}};
+        return {
+          'asks': <Object>[],
+          'told': {'sms': true},
+        };
       },
       readConfig: () async => null,
     );

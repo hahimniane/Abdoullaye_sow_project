@@ -687,6 +687,7 @@ export const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   best_price_answered: "You already sent your best price.",
   best_price_closed: "This request is closed.",
   best_price_not_lower: "Enter a lower price, or tap This is my best price.",
+  best_price_too_low: "That is below your lowest price.",
   handled_price_final: "Your price is final for this request.",
   handled_not_found: "This request was not found.",
   handled_already_sent: "The price was already sent to the customer.",

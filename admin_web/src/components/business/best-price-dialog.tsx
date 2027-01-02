@@ -10,7 +10,7 @@ import { X } from "lucide-react";
 
 import { functions } from "@/lib/firebase";
 import { currentLanguage } from "@/lib/format";
-import { answerByLine, bestPriceCheck, bestPricePayload, bestSentText, tooLowText, words, type BestPriceAsk } from "@/lib/laawol-handles";
+import { answerByLine, bestPriceCheck, bestPricePayload, bestSentText, handledRefusalText, tooLowText, words, type BestPriceAsk } from "@/lib/laawol-handles";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
 import { moneyText, requestFailure } from "@/lib/package-requests";
 
@@ -54,7 +54,8 @@ export function BestPriceForm({ businessId, requestId, code = "", ask, answerByM
     } catch (err) {
       const failure = requestFailure(err);
       const floor = Number(failure.details.floorCents);
-      setError(failure.reason === "best_price_too_low" ? tooLowText(Number.isInteger(floor) ? floor : ask.floorCents, lang) : failure.message);
+      // The sheet is data-no-translate: this feature's refusals carry their own French.
+      setError(failure.reason === "best_price_too_low" ? tooLowText(Number.isInteger(floor) ? floor : ask.floorCents, lang) : handledRefusalText(failure.reason, lang) || (lang === "en" ? failure.message : words(lang).failed));
     } finally {
       setBusy("");
     }

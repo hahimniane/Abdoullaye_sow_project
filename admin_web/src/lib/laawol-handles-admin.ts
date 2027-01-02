@@ -72,12 +72,13 @@ export function readHandledRow(value: unknown): HandledRow | null {
     customerPhone: str(v.customerPhoneE164, 30),
     deadlineMs: num(v.deadlineMs),
     extended: v.extended === true,
-    held: v.held === true,
+    // The list sends booleans; the detail sends who held / agreed ({byName, atMs}) or null.
+    held: v.held === true || (Boolean(v.held) && typeof v.held === "object"),
     result: result ? { businessName: str(result.businessName, 160), totalCents: cents(result.totalCents), tag: tagOf(result.tag) } : null,
     sentAtMs: num(v.sentAtMs),
     sentAuto: v.sentAuto === true,
     chosen: v.chosen === true,
-    agreed: v.agreed === true,
+    agreed: v.agreed === true || (Boolean(v.agreed) && typeof v.agreed === "object"),
     reached: readReached(v.reached),
     companyCalls: rows(v.companyCalls).map((call) => ({
       requestId: str(call.requestId),

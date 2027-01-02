@@ -149,14 +149,16 @@ class HandledRow {
       customerPhone: _text(m['customerPhoneE164']),
       deadline: handledTime(m['deadlineMs']),
       extended: m['extended'] == true,
-      held: m['held'] == true,
+      // The list sends booleans; the detail sends who held / agreed
+      // ({byName, atMs}) or null in the same fields.
+      held: m['held'] == true || m['held'] is Map,
       resultBusiness: _text(result['businessName']),
       resultCents: _intOrNull(result['totalCents']),
       resultTag: HandlingPriority.of(_text(result['tag'])),
       sentAt: handledTime(m['sentAtMs']),
       sentAuto: m['sentAuto'] == true,
       chosen: m['chosen'] == true,
-      agreed: m['agreed'] == true,
+      agreed: m['agreed'] == true || m['agreed'] is Map,
       reach: HandledReach.fromMap(m['reached']),
       companyCalls: [
         for (final c in _list(m['companyCalls'])) HandledCompanyCall.fromMap(c),

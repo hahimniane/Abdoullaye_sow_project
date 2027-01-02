@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   NO_CHOICE, NO_GATE, arrivesAbout, arrivesBy, bestPriceCheck, bestPriceOpen, bestPricePayload, childHandlingOf,
   countdownParts, handledAskRows, handlingPayload, lastScreenLine, loadChoice, mergedKeyOptions, offersHandling,
-  readHandledView, readHandlesGate, saveChoice, seeOthersText, words,
+  handledRefusalText, readHandledView, readHandlesGate, readHandlingSent, saveChoice, seeOthersText, words,
 } from "./laawol-handles.ts";
 
 const ny = (iso: string) => Date.parse(`${iso}-05:00`);
@@ -88,4 +88,38 @@ test("My activity lists only Laawol's open asks", () => {
     { id: "c", data: { handledBy: "laawol", status: "chosen", token: "v".repeat(24) } },
   ]);
   assert.deepEqual(rows.map((r) => [r.id, r.sent]), [["a", true]]);
+});
+
+// Copied from the server: laawol_handles.js optionsBlock / submitAnswerHandling / customerHandlingView on
+// Sat 01/02/2027 11:00 New York (docs/LAAWOL_HANDLES.md §4.1-§4.3).
+test("the server's options, submit answer and ask view read as sent", () => {
+  const options = readHandlesGate({ laawolHandles: { enabled: true, windowHours: 24, fastWindowHours: 6,
+    closedDays: ["2027-01-02", "2027-01-03", "2027-01-09", "2027-01-10", "2027-01-16", "2027-01-17", "2027-01-18", "2027-01-23", "2027-01-24", "2027-01-30", "2027-01-31"],
+    callPhoneE164: "", whatsappE164: "+13475596214" } });
+  assert.equal(options.enabled, true);
+  assert.equal(options.closedDays.length, 11);
+  // The server's deadline for a Fastest request sent then: Mon 01/04 06:00 New York.
+  const sentAt = Date.UTC(2027, 0, 2, 16, 0, 0);
+  assert.equal(lastScreenLine(options, "fast", sentAt, "en"), "Weekend: your price by Monday 6:00 AM.");
+  const submit = readHandlingSent({ success: true, ask: true, askId: "ask1", token: "tok1", pricedCount: 0, lowestCents: null,
+    handling: { code: "L-7K3QXA", priority: "fast", ready: true, deadline: "2027-01-04T11:00:00.000Z", pausedKind: "weekend" } });
+  assert.deepEqual(submit, { code: "L-7K3QXA", priority: "fast", ready: true, deadlineMs: Date.UTC(2027, 0, 4, 11), pausedKind: "weekend" });
+  const view = readHandledView({ priority: "fast", ready: true, code: "L-7K3QXA", phase: "result", deadline: "2027-01-04T11:00:00.000Z",
+    extended: false, pausedKind: "weekend", callPhoneE164: "+13475550000", whatsappE164: "+13475596214",
+    result: { requestId: "r-a", tag: "fast", otherCount: 1 } });
+  assert.equal(view?.deadlineMs, Date.UTC(2027, 0, 4, 11));
+  assert.deepEqual(view?.result, { requestId: "r-a", tag: "fast", otherCount: 1 });
+  assert.equal(view?.callPhoneE164, "+13475550000");
+});
+
+test("every refusal of the feature has its own words in both languages", () => {
+  for (const code of ["handling_off", "handling_invalid", "handled_not_ready", "bargain_laawol", "best_price_not_asked", "best_price_answered",
+    "best_price_closed", "best_price_not_lower", "best_price_too_low", "handled_price_final", "handled_not_found", "handled_already_sent",
+    "handled_settings_invalid"]) {
+    assert.ok(handledRefusalText(code, "en"), code);
+    assert.ok(handledRefusalText(code, "fr"), code);
+    assert.notEqual(handledRefusalText(code, "fr"), handledRefusalText(code, "en"), code);
+  }
+  assert.equal(handledRefusalText("best_price_too_low", "en", { floorCents: 45000 }), "That is below your lowest price ($450.00).");
+  assert.equal(handledRefusalText("bargain_too_low", "en"), "");
 });

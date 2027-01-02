@@ -79,15 +79,12 @@ void main() {
       cents: 16000,
       reason: null,
     ));
-    expect(
-      bestPricePayload(businessId: 'b', requestId: 'r', answer: 'best'),
-      {
-        'action': 'best_price',
-        'businessId': 'b',
-        'requestId': 'r',
-        'answer': 'best',
-      },
-    );
+    expect(bestPricePayload(businessId: 'b', requestId: 'r', answer: 'best'), {
+      'action': 'best_price',
+      'businessId': 'b',
+      'requestId': 'r',
+      'answer': 'best',
+    });
   });
 
   test('a final price closes the best price question', () {
@@ -97,5 +94,53 @@ void main() {
     })!;
     expect(child.bestPriceOpen, isFalse);
     expect(ChildHandling.fromMap(null), isNull);
+  });
+
+  // Copied from the server: laawol_handles.js optionsBlock and
+  // customerHandlingView on Sat 01/02/2027 11:00 New York (§4.1, §4.3).
+  test('the server options and ask view agree with the app clock', () {
+    final options = LaawolHandlesConfig.fromMap({
+      'enabled': true,
+      'windowHours': 24,
+      'fastWindowHours': 6,
+      'closedDays': [
+        '2027-01-02',
+        '2027-01-03',
+        '2027-01-09',
+        '2027-01-10',
+        '2027-01-16',
+        '2027-01-17',
+        '2027-01-18',
+        '2027-01-23',
+        '2027-01-24',
+        '2027-01-30',
+        '2027-01-31',
+      ],
+      'callPhoneE164': '',
+      'whatsappE164': '+13475596214',
+    });
+    final sentAt = DateTime.utc(2027, 1, 2, 16);
+    final fast = options.answerBy(sentAt, HandlingPriority.fast);
+    // The server's deadline for the same request: "2027-01-04T11:00:00.000Z".
+    expect(fast.deadline, DateTime.utc(2027, 1, 4, 11));
+    expect(fast.paused, 'weekend');
+    final view = HandledAskView.fromMap({
+      'priority': 'fast',
+      'ready': true,
+      'code': 'L-7K3QXA',
+      'phase': 'result',
+      'deadline': '2027-01-04T11:00:00.000Z',
+      'extended': false,
+      'pausedKind': 'weekend',
+      'callPhoneE164': '+13475550000',
+      'whatsappE164': '+13475596214',
+      'result': {'requestId': 'r-a', 'tag': 'fast', 'otherCount': 1},
+    })!;
+    expect(view.deadline, fast.deadline);
+    expect(view.ready, isTrue);
+    expect(view.code, 'L-7K3QXA');
+    expect(view.pausedKind, 'weekend');
+    expect(view.result!.tag, HandlingPriority.fast);
+    expect(view.whatsappE164, '+13475596214');
   });
 }

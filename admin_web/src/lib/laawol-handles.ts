@@ -275,6 +275,7 @@ const EN = {
   bestFinal: "Your price is final for this request.",
   answerBy: "Answer by",
   close: "Close",
+  failed: "That did not work. Try again.",
 };
 
 export type Words = typeof EN;
@@ -326,6 +327,7 @@ const FR: Words = {
   bestFinal: "Votre prix est définitif pour cette demande.",
   answerBy: "Répondez avant",
   close: "Fermer",
+  failed: "Cela n'a pas marché. Réessayez.",
 };
 
 export function words(lang: Lang): Words {
@@ -374,6 +376,38 @@ export function activityLine(deadlineMs: number, lang: Lang): string {
 export function laawolWhatsAppUrl(whatsappE164: string): string {
   const digits = whatsappE164.replace(/\D/g, "") || LAAWOL_WHATSAPP_DIGITS;
   return `https://wa.me/${digits}`;
+}
+
+// ---------------------------------------------------------------------------
+// Refusals (§6 "Refusals"). The screens that show them are data-no-translate, so the French is here, not in
+// the DOM dictionary.
+// ---------------------------------------------------------------------------
+
+const REFUSALS: Record<string, { en: string; fr: string }> = {
+  handling_off: { en: "This is not available right now. Compare the prices yourself.", fr: "Ce n'est pas disponible pour le moment. Comparez les prix vous-même." },
+  handling_invalid: { en: "Choose how you want your price.", fr: "Choisissez comment vous voulez votre prix." },
+  handled_not_ready: { en: "Your price is not ready yet.", fr: "Votre prix n'est pas encore prêt." },
+  bargain_laawol: { en: "Laawol already asked for the best price.", fr: "Laawol a déjà demandé le meilleur prix." },
+  best_price_not_asked: { en: "There is no best-price question on this request.", fr: "Il n'y a pas de demande de meilleur prix sur cette demande." },
+  best_price_answered: { en: "You already sent your best price.", fr: "Vous avez déjà envoyé votre meilleur prix." },
+  best_price_closed: { en: "This request is closed.", fr: "Cette demande est fermée." },
+  best_price_not_lower: { en: "Enter a lower price, or tap This is my best price.", fr: "Entrez un prix plus bas, ou touchez C'est mon meilleur prix." },
+  handled_price_final: { en: "Your price is final for this request.", fr: "Votre prix est définitif pour cette demande." },
+  handled_not_found: { en: "This request was not found.", fr: "Cette demande est introuvable." },
+  handled_already_sent: { en: "The price was already sent to the customer.", fr: "Le prix a déjà été envoyé au client." },
+  handled_settings_invalid: { en: "Check the settings.", fr: "Vérifiez les réglages." },
+  // Existing code, also refused on "Send this price" (§4.7).
+  estimate_locked: { en: "Someone else is writing the estimate.", fr: "Quelqu’un d’autre rédige l’estimation." },
+};
+
+/** The sentence for one of this feature's refusal codes in `lang`; "" for any other code. */
+export function handledRefusalText(reason: string, lang: Lang, details: Record<string, unknown> = {}): string {
+  if (reason === "best_price_too_low") {
+    const floor = Number(details.floorCents);
+    return Number.isInteger(floor) && floor > 0 ? tooLowText(floor, lang) : lang === "fr" ? "C'est sous votre prix le plus bas." : "That is below your lowest price.";
+  }
+  const words = REFUSALS[reason];
+  return words ? words[lang === "fr" ? "fr" : "en"] : "";
 }
 
 // ---------------------------------------------------------------------------

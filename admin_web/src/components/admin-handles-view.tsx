@@ -15,7 +15,7 @@ import { confirmImportantAction } from "@/lib/action-confirmation";
 import { pieceLines, telHref, whatText } from "@/lib/admin-requests";
 import { db, functions } from "@/lib/firebase";
 import { currentLanguage } from "@/lib/format";
-import { arrivesAbout, dateTimeText, dayText, tagText } from "@/lib/laawol-handles";
+import { arrivesAbout, dateTimeText, dayText, handledRefusalText, tagText } from "@/lib/laawol-handles";
 import {
   adminWords,
   agreedByText,
@@ -122,9 +122,9 @@ function Detail({ askId, lang, onBack, onChanged }: { askId: string; lang: Lang;
       else setFailed(w.loadFailed);
     } catch (err) {
       const failure = requestFailure(err);
-      setFailed(failure.reason === "handled_not_found" ? failure.message : w.loadFailed);
+      setFailed(failure.reason === "handled_not_found" ? handledRefusalText(failure.reason, lang) : w.loadFailed);
     }
-  }, [askId, w.loadFailed]);
+  }, [askId, lang, w.loadFailed]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -138,7 +138,8 @@ function Detail({ askId, lang, onBack, onChanged }: { askId: string; lang: Lang;
       onChanged();
     } catch (err) {
       const failure = requestFailure(err);
-      setError(failure.reason ? failure.message : w.actionFailed);
+      // The page is data-no-translate: this feature's refusals carry their own French.
+      setError(handledRefusalText(failure.reason, lang) || (failure.reason && lang === "en" ? failure.message : w.actionFailed));
     } finally {
       setBusy("");
     }
@@ -281,7 +282,7 @@ function SettingsCard({ lang }: { lang: Lang }) {
       setMessage(w.saved);
     } catch (err) {
       const failure = requestFailure(err);
-      setMessage(failure.reason ? failure.message : w.actionFailed);
+      setMessage(handledRefusalText(failure.reason, lang) || (failure.reason && lang === "en" ? failure.message : w.actionFailed));
     } finally {
       setBusy(false);
     }

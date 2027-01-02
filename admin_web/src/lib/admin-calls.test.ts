@@ -40,3 +40,36 @@ test("date ranges are New York days, at most 31", () => {
   const long = callRange("custom", now, "2026-01-01", "2027-01-01")!;
   assert.ok(long.toMs - long.fromMs < 31 * 86_400_000);
 });
+
+// Copied from the server: call_log.js callLogRow / tapLogRow / totalsOf (docs/LAAWOL_HANDLES.md §12).
+test("the server's rows and totals read as sent", () => {
+  const server = parseCalls({
+    rows: [
+      { rowId: "c2", kind: "call", atMs: 1798905000000, direction: "to_customer", from: { kind: "business", name: "Keren", businessId: "b1", staffName: "Yao" },
+        to: { kind: "customer", name: "Mariama D." }, customer: { uid: "", name: "Mariama Diallo", phoneE164: "" }, businessId: "b1", businessName: "Keren",
+        outcome: "missed", tapKind: "", talkSeconds: 0, ringSeconds: 30, requestId: "", requestCode: "", askToken: "", voiceMessage: false,
+        requestAfter: false, followUp: null, test: false, needsFollowUp: false },
+      { rowId: "tap_t1", kind: "tap", atMs: 1798902000000, direction: "to_business", from: { kind: "customer", name: "Mariama D." },
+        to: { kind: "business", name: "Keren", businessId: "b1" }, customer: { uid: "u1", name: "Mariama Diallo", phoneE164: "+19175550100" },
+        businessId: "b1", businessName: "Keren", outcome: "", tapKind: "whatsapp", talkSeconds: null, ringSeconds: null, requestId: "", requestCode: "",
+        askToken: "", voiceMessage: false, requestAfter: false, followUp: null, test: false, needsFollowUp: true },
+      { rowId: "c1", kind: "call", atMs: 1798812000000, direction: "to_business", from: { kind: "customer", name: "Mariama D." },
+        to: { kind: "business", name: "Keren", businessId: "b1" }, customer: { uid: "u1", name: "Mariama Diallo", phoneE164: "+19175550100" },
+        businessId: "b1", businessName: "Keren", outcome: "answered", tapKind: "", talkSeconds: 125, ringSeconds: 8, requestId: "", requestCode: "R-ABC12",
+        askToken: "", voiceMessage: false, requestAfter: false, followUp: { byName: "Hashim", note: "Called back", atMs: 1798905600000 }, test: false,
+        needsFollowUp: false },
+    ],
+    totals: { today: 1, week: 2, answeredPercent: 50, talkMinutes: 2 },
+    nextCursor: null,
+    nowMs: 1798905600000,
+  });
+  assert.equal(whoText(server.rows[0]), "Keren (Yao) → Mariama D.");
+  assert.equal(resultText(server.rows[0], "en"), "Missed");
+  assert.equal(resultText(server.rows[1], "fr"), "A touché WhatsApp");
+  assert.equal(server.rows[1].needsFollowUp, true);
+  assert.equal(resultText(server.rows[2], "en"), "2:05");
+  assert.equal(server.rows[2].followUp?.note, "Called back");
+  assert.equal(server.rows[2].requestCode, "R-ABC12");
+  assert.deepEqual(totalsText(server.totals, "en"), ["Calls today 1", "This week 2", "Answered 50%", "Talk time 2 min"]);
+  assert.equal(server.nextCursor, null);
+});
