@@ -69,20 +69,25 @@ export function titlesList(titles: readonly string[], lang: Lang): string {
 
 export type PhotoReminderCopy = { title: string; body: string; addPhoto: string; sendWithout: string };
 
-/** The dialog's words, both languages (the owner's exact copy). */
-export function photoReminderCopy(titles: readonly string[], lang: Lang): PhotoReminderCopy {
+/** The dialog's words, both languages (the owner's exact copy). `handled`: the customer chose "Laawol gets my best price". */
+export function photoReminderCopy(titles: readonly string[], lang: Lang, handled = false): PhotoReminderCopy {
   const list = titlesList(titles, lang);
   if (lang === "fr") {
     return {
       title: "Ajouter une photo d’abord ?",
-      body: `Pas de photo de : ${list}. Avec une photo, l’entreprise peut vous envoyer votre prix tout de suite. Sans photo, elle devra peut-être vous le demander d’abord.`,
+      // "Laawol gets my best price": nothing about how the companies work (owner, 2027-01-02).
+      body: handled
+        ? `Pas de photo de : ${list}. Une photo aide à obtenir votre prix.`
+        : `Pas de photo de : ${list}. Avec une photo, l’entreprise peut vous envoyer votre prix tout de suite. Sans photo, elle devra peut-être vous le demander d’abord.`,
       addPhoto: "Ajouter une photo",
       sendWithout: "Envoyer sans photo",
     };
   }
   return {
     title: "Add a photo first?",
-    body: `No photo of: ${list}. With a photo, the business can send your price right away. Without one, it may have to ask you for it first.`,
+    body: handled
+      ? `No photo of: ${list}. A photo helps get your price.`
+      : `No photo of: ${list}. With a photo, the business can send your price right away. Without one, it may have to ask you for it first.`,
     addPhoto: "Add a photo",
     sendWithout: "Send without a photo",
   };

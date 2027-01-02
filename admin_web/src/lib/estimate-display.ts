@@ -110,6 +110,21 @@ export function sendLessCount(options: SendLessOptions, kept: Record<string, num
 }
 
 /** The `clarity` the server puts on a customer view, read defensively. */
+/**
+ * The same price with no "normal price / you save" (docs/LAAWOL_HANDLES.md, owner 2027-01-02): on an ask Laawol
+ * handles the customer sees each company's final price only, never what it was before.
+ */
+export function withoutSavings(clarity: Clarity | null): Clarity | null {
+  if (!clarity) return null;
+  return {
+    ...clarity,
+    normalItemsCents: null,
+    savedCents: 0,
+    forAll: false,
+    lines: clarity.lines.map((line) => ({ ...line, normalCents: null, savedCents: 0 })),
+  };
+}
+
 export function clarityOf(raw: unknown): Clarity | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Row;

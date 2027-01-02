@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:my_flutter_app/services/laawol_handles.dart';
+import 'package:my_flutter_app/services/package_asks.dart';
+import 'package:my_flutter_app/services/package_requests.dart';
 
 /// "Laawol gets my best price": the pure parts (docs/LAAWOL_HANDLES.md).
 void main() {
@@ -25,13 +27,19 @@ void main() {
     expect(on.windowHours, 24);
     expect(on.hoursFor(HandlingPriority.fast), 4);
     expect(on.hoursFor(HandlingPriority.price), 24);
-    // Saturday 11 AM New York: Tuesday 00:00, over a weekend.
+    // Saturday 11 AM New York: the next open day at 6:00 PM, over a weekend
+    // ("Weekend: your price by Monday 6:00 PM.").
     final answer = on.answerBy(
       DateTime.utc(2027, 1, 2, 16),
       HandlingPriority.both,
     );
-    expect(answer.deadline, DateTime.utc(2027, 1, 5, 5));
+    expect(answer.deadline, DateTime.utc(2027, 1, 4, 23));
     expect(answer.paused, 'weekend');
+    // Fastest: Monday 12:00 PM.
+    expect(
+      on.answerBy(DateTime.utc(2027, 1, 2, 16), HandlingPriority.fast).deadline,
+      DateTime.utc(2027, 1, 4, 17),
+    );
   });
 
   test('time words, New York, in both languages', () {
@@ -121,15 +129,16 @@ void main() {
     });
     final sentAt = DateTime.utc(2027, 1, 2, 16);
     final fast = options.answerBy(sentAt, HandlingPriority.fast);
-    // The server's deadline for the same request: "2027-01-04T11:00:00.000Z".
-    expect(fast.deadline, DateTime.utc(2027, 1, 4, 11));
+    // The server's deadline for the same request: "2027-01-04T17:00:00.000Z"
+    // (Monday 12:00 PM New York: the window started on a closed day).
+    expect(fast.deadline, DateTime.utc(2027, 1, 4, 17));
     expect(fast.paused, 'weekend');
     final view = HandledAskView.fromMap({
       'priority': 'fast',
       'ready': true,
       'code': 'L-7K3QXA',
       'phase': 'result',
-      'deadline': '2027-01-04T11:00:00.000Z',
+      'deadline': '2027-01-04T17:00:00.000Z',
       'extended': false,
       'pausedKind': 'weekend',
       'callPhoneE164': '+13475550000',
@@ -142,5 +151,103 @@ void main() {
     expect(view.pausedKind, 'weekend');
     expect(view.result!.tag, HandlingPriority.fast);
     expect(view.whatsappE164, '+13475596214');
+  });
+
+  test('one line says when the price comes, never two', () {
+    expect(
+      handledDeadlineLine(extended: false, pausedKind: 'weekend'),
+      HandledDeadlineLine.weekend,
+    );
+    expect(
+      handledDeadlineLine(extended: false, pausedKind: 'holiday'),
+      HandledDeadlineLine.holiday,
+    );
+    expect(
+      handledDeadlineLine(extended: false, pausedKind: ''),
+      HandledDeadlineLine.by,
+    );
+    // Taking longer: "Your price will come by …" alone.
+    expect(
+      handledDeadlineLine(extended: true, pausedKind: 'weekend'),
+      HandledDeadlineLine.later,
+    );
+  });
+
+  test('the L- code is the server\'s handlingCode', () {
+    // node -e 'require("./functions/laawol_handles").handlingCode("ask123")'
+    expect(handledCodeOf('ask123'), 'L-SCWN7P');
+    expect(handledCodeOf('Zq9PackageAskId'), 'L-97YWH8');
+    expect(
+      customerRequestCode(
+        code: 'R-ABCDE',
+        handledBy: 'laawol',
+        askId: 'ask123',
+      ),
+      'L-SCWN7P',
+    );
+    expect(
+      customerRequestCode(code: 'R-ABCDE', handledBy: '', askId: 'ask123'),
+      'R-ABCDE',
+    );
+  });
+
+  Map<String, Object?> ask({Map<String, Object?>? handling}) => {
+    'id': 'ask123',
+    'token': 'tok',
+    'status': 'chosen',
+    'handling': ?handling,
+    'offers': [
+      {
+        'requestId': 'r-a',
+        'state': 'priced',
+        'totalCents': 12800,
+        'clarity': {
+          'oneTotal': true,
+          'normalItemsCents': 14000,
+          'savedCents': 1200,
+          'forAll': true,
+          'pieces': [
+            {'id': 'p1', 'cents': 12800, 'normalCents': 14000, 'savedCents': 0},
+          ],
+        },
+      },
+    ],
+    'chosen': {'requestId': 'r-a', 'code': 'R-ABCDE'},
+  };
+
+  test('a handled ask shows each final price alone, with its L- code', () {
+    final handled = PackageAsk.fromMap(
+      ask(handling: {'phase': 'closed', 'code': 'L-SCWN7P'}),
+    );
+    final clarity = handled.offers.single.clarity!;
+    expect(clarity.savedCents, 0);
+    expect(clarity.normalItemsCents, isNull);
+    expect(clarity.forAll, isFalse);
+    expect(clarity.lines.single.normalCents, isNull);
+    expect(clarity.lines.single.cents, 12800);
+    expect(handled.chosenCode, 'L-SCWN7P');
+    // An ordinary ask keeps its saving and the company's code.
+    final plain = PackageAsk.fromMap(ask());
+    expect(plain.offers.single.clarity!.savedCents, 1200);
+    expect(plain.chosenCode, 'R-ABCDE');
+  });
+
+  test('a company never reads its rank on a handled request', () {
+    Map<String, dynamic> child({bool handled = false}) => {
+      'code': 'R-ABCDE',
+      'askId': 'ask123',
+      if (handled) 'handledBy': 'laawol',
+      'ask': {
+        'state': 'lost',
+        'count': 3,
+        'rank': {'position': 1, 'of': 3},
+      },
+    };
+    final handled = PackageRequest.fromMap('r1', child(handled: true));
+    expect(handled.isHandled, isTrue);
+    expect(handled.ask!.rank, isNull);
+    final plain = PackageRequest.fromMap('r2', child());
+    expect(plain.isHandled, isFalse);
+    expect(plain.ask!.rank!.position, 1);
   });
 }

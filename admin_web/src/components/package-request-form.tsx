@@ -2125,7 +2125,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
           pausedKind={handlingSent.pausedKind}
           whatsappE164={gate.whatsappE164}
         />
-        {askSent.photoLater && <PhotoLaterBlock askToken={askSent.sent.token} code="" lang={lang} token={null} />}
+        {askSent.photoLater && <PhotoLaterBlock askToken={askSent.sent.token} code="" handled lang={lang} token={null} />}
         <a className="secondary-button" data-no-translate href={`/a/${askSent.sent.token}`}>{handledWords(lang).link}</a>
         <GetAppBanner variant="sent" />
       </section>
@@ -3029,7 +3029,8 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         {peopleFields}
         <FieldError codes={shownPeople} show={["text_too_long"]} />
         {error && <p className="customer-field-error" role="alert">{error}</p>}
-        <p className="pkr-hint pkr-trust" data-no-translate><Lock aria-hidden="true" size={16} /> {trustLine(true, lang)}</p>
+        {/* Laawol gets the price: nothing about how the companies answer (owner, 2027-01-02). */}
+        {!laawol && <p className="pkr-hint pkr-trust" data-no-translate><Lock aria-hidden="true" size={16} /> {trustLine(true, lang)}</p>}
         {aiReady && <ReadyFixLines disabled={sending} fixes={fixRecords} onUndo={undoFix} />}
         {laawol && weekendLine && <p className="lh-weekend" data-no-translate role="status">{weekendLine}</p>}
         {readyShown ? (
@@ -3267,7 +3268,7 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
   );
   };
 
-  const photoCopy = photoReminder ? photoReminderCopy(photoReminder.titles, lang) : null;
+  const photoCopy = photoReminder ? photoReminderCopy(photoReminder.titles, lang, laawol) : null;
   const anyPhoto = draft.lines.some((line) => hasPhotos(line) && line.photos.length > 0);
   // Which way the package goes: asked first when the route exists, until the customer started the other form.
   const startedFromUs = fromUsStarted({ countryId: draft.countryId, filledCountry, step, resuming: resume !== null });

@@ -28,6 +28,12 @@ export function askOf(request: unknown): Row {
   return row(row(request).ask);
 }
 
+/** A request Laawol collects prices for (docs/LAAWOL_HANDLES.md): the company is told no count and no rank. */
+export function isHandledChild(request: unknown): boolean {
+  const v = row(request);
+  return v.handledBy === "laawol" || row(v.handling).by === "laawol";
+}
+
 /** A request that is a business's share of an ask. */
 export function isAskChild(request: unknown): boolean {
   return Boolean(str(row(request).askId, 80)) && Object.keys(askOf(request)).length > 0;
@@ -49,6 +55,7 @@ export function isChosenAsk(request: unknown): boolean {
 
 /** "Open to 4 businesses". */
 export function openToText(request: unknown, lang: Lang): string {
+  if (isHandledChild(request)) return lang === "fr" ? "Demande de prix" : "Price request";
   const count = int(askOf(request).count) ?? 0;
   if (count <= 0) return lang === "fr" ? "Ouvert à plusieurs entreprises" : "Open to several businesses";
   // One company alone (docs/HIDE_BUSINESS_NAMES.md): never "1 businesses", and not told that it is alone.
@@ -59,7 +66,7 @@ export function openToText(request: unknown, lang: Lang): string {
 /** "Open to 3" (the short form beside a price already sent). */
 export function openToShortText(request: unknown, lang: Lang): string {
   const count = int(askOf(request).count) ?? 0;
-  if (count === 1) return openToText(request, lang);
+  if (count === 1 || isHandledChild(request)) return openToText(request, lang);
   return lang === "fr" ? `Ouvert à ${count}` : `Open to ${count}`;
 }
 
@@ -292,6 +299,7 @@ function ordinal(n: number, lang: Lang): string {
 
 /** "Your price was the lowest of 3." / "Your price was 2nd lowest of 3."; "" without a rank or with one price. */
 export function rankText(request: unknown, lang: Lang): string {
+  if (isHandledChild(request)) return "";
   const rank = row(askOf(request).rank);
   const position = int(rank.position);
   const of = int(rank.of);

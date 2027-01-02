@@ -76,6 +76,21 @@ export function addBusinessHours(startMs: number, hours: number, closedDays: rea
   return t + remaining;
 }
 
+/**
+ * The deadline of a window that starts at `startMs` (docs/LAAWOL_HANDLES.md §5, owner 2027-01-02): started on an
+ * open day, `hours` of open time; started on a closed day, the next open day at 6:00 PM New York time (12:00 PM for
+ * Fastest), plus whatever the window is longer than its usual 24 h (6 h).
+ */
+export function windowDeadline(startMs: number, hours: number, fast: boolean, closedDays: readonly string[]): number {
+  const closed = closedSet(closedDays);
+  let key = nyDayKey(startMs);
+  if (!closed.has(key)) return addBusinessHours(startMs, hours, closedDays);
+  for (let guard = 0; guard < 60 && closed.has(key); guard += 1) key = nextDayKey(key);
+  const anchor = nyMidnight(key) + (fast ? 12 : 18) * HOUR_MS;
+  const extra = hours - (fast ? 6 : 24);
+  return extra > 0 ? addBusinessHours(anchor, extra, closedDays) : anchor;
+}
+
 export type PausedKind = "" | "weekend" | "holiday";
 
 function isWeekend(key: string): boolean {

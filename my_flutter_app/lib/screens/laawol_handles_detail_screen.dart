@@ -23,11 +23,7 @@ import '../widgets/ship_mode_choice.dart' show RequestModeLabel;
 import 'laawol_handles_admin_screen.dart';
 
 /// "Cheapest of 3", "7 days sooner for 8% more", ...
-String handledWhyText(
-  AppLocalizations l10n,
-  HandledWhy why,
-  String locale,
-) {
+String handledWhyText(AppLocalizations l10n, HandledWhy why, String locale) {
   final date = parseDayKey(why.date);
   return switch (why.code) {
     'cheapest' => l10n.lhWhyCheapest(why.of),
@@ -57,8 +53,7 @@ class LaawolHandlesDetailScreen extends StatefulWidget {
       _LaawolHandlesDetailScreenState();
 }
 
-class _LaawolHandlesDetailScreenState
-    extends State<LaawolHandlesDetailScreen> {
+class _LaawolHandlesDetailScreenState extends State<LaawolHandlesDetailScreen> {
   late final LaawolHandlesAdminApi _api =
       widget.api ?? FirebaseLaawolHandlesAdminApi();
 
@@ -128,10 +123,7 @@ class _LaawolHandlesDetailScreenState
       ),
     );
     if (yes != true || !mounted) return;
-    await _run(
-      'agreed',
-      () => _api.agreed(widget.askId, company.requestId),
-    );
+    await _run('agreed', () => _api.agreed(widget.askId, company.requestId));
   }
 
   @override
@@ -208,7 +200,7 @@ class _LaawolHandlesDetailScreenState
             if (d.receiverName.isNotEmpty)
               Text('${d.receiverName} · ${d.receiverPhone}', style: small),
             Text(
-              '${l10n.lhPriority}: ${handledTagText(l10n, row.priority)}'
+              '${l10n.lhPriorityLine(handledTagText(l10n, row.priority))}'
               '${row.ready ? ' · ${l10n.lhReadyNow}' : ''}',
               style: small,
             ),
@@ -225,8 +217,7 @@ class _LaawolHandlesDetailScreenState
                 l10n.lhWhyMeets(displayDate(d.neededBy!.date, locale)),
                 style: small,
               ),
-            if (d.pickupAddress.isNotEmpty)
-              Text(d.pickupAddress, style: small),
+            if (d.pickupAddress.isNotEmpty) Text(d.pickupAddress, style: small),
             if (row.deadline case final deadline?)
               Text(
                 row.extended
@@ -320,10 +311,7 @@ class _LaawolHandlesDetailScreenState
           key: const Key('handled-hold'),
           style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
           onPressed: _busy.isEmpty
-              ? () => _run(
-                  'hold',
-                  () => _api.hold(widget.askId, !row.held),
-                )
+              ? () => _run('hold', () => _api.hold(widget.askId, !row.held))
               : null,
           child: Text(row.held ? l10n.lhRelease : l10n.lhHold),
         ),
@@ -331,11 +319,7 @@ class _LaawolHandlesDetailScreenState
     ];
   }
 
-  Widget _companyCard(
-    AppLocalizations l10n,
-    HandledCompany c,
-    HandledRow row,
-  ) {
+  Widget _companyCard(AppLocalizations l10n, HandledCompany c, HandledRow row) {
     const small = TextStyle(fontSize: 13.5, height: 1.4, color: AppColors.ink);
     final state = switch (c.state) {
       'declined' => l10n.lhDeclined,

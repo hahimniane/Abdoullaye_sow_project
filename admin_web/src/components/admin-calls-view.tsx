@@ -11,6 +11,7 @@ import { Mic, Phone, RefreshCw } from "lucide-react";
 import { telHref } from "@/lib/admin-requests";
 import {
   callRange,
+  rangeTooLong,
   callsWords,
   callTimeText,
   companiesIn,
@@ -104,7 +105,7 @@ function CallCard({ item, lang, onSaved, onOpenRequest }: { item: CallRow; lang:
         <span className="stack">
           <label className="pkr-field">
             <span>{w.note}</span>
-            <textarea maxLength={NOTE_MAX} onChange={(event) => setNote(event.target.value)} rows={2} value={note} />
+            <textarea className="calls-note" maxLength={NOTE_MAX} onChange={(event) => setNote(event.target.value)} rows={2} value={note} />
           </label>
           <span className="lh-admin-line">
             <button className="primary-button lh-action" data-loading={busy} disabled={busy} onClick={() => void save()} type="button">{w.save}</button>
@@ -133,7 +134,7 @@ export function AdminCallsView({ previewMode, onOpenRequest }: { previewMode: bo
 
   const load = useCallback(async (cursor: number | null = null) => {
     // "Needs follow-up" looks at the last 14 days whatever the dates.
-    const dates = needsOnly ? {} : callRange(range, Date.now(), from, to);
+    const dates = needsOnly ? {} : range === "custom" && rangeTooLong(from, to) ? null : callRange(range, Date.now(), from, to);
     if (!dates) {
       setLoading(false);
       return;
@@ -211,6 +212,7 @@ export function AdminCallsView({ previewMode, onOpenRequest }: { previewMode: bo
             <>
               <label><span>{w.fromDate}</span><input onChange={(event) => setFrom(event.target.value)} type="date" value={from} /></label>
               <label><span>{w.toDate}</span><input onChange={(event) => setTo(event.target.value)} type="date" value={to} /></label>
+              {rangeTooLong(from, to) && <p className="customer-field-error" role="alert">{w.rangeTooLong}</p>}
             </>
           )}
           <label className="arq-check">

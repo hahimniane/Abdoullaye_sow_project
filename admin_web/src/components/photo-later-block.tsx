@@ -23,7 +23,7 @@ const LOAD_TIMEOUT_MS = 8_000;
  * whose reply the server hands to every business of the ask. Both get the
  * "Send the photo on WhatsApp" button (Laawol's number, the request's code).
  */
-export function PhotoLaterBlock({ token, code, lang, askToken }: { token: string | null; code: string; lang: Lang; askToken?: string }) {
+export function PhotoLaterBlock({ token, code, lang, askToken, handled = false }: { token: string | null; code: string; lang: Lang; askToken?: string; handled?: boolean }) {
   const copy = photoLaterCopy(lang);
   const [request, setRequest] = useState<PublicRequest | null>(null);
   const [failed, setFailed] = useState(false);
@@ -61,7 +61,8 @@ export function PhotoLaterBlock({ token, code, lang, askToken }: { token: string
           <MessageCircle aria-hidden="true" size={16} /> {copy.whatsapp}
         </a>
       )}
-      {!token && <small className="pkr-hint" data-no-translate>{copy.askHint}</small>}
+      {/* "Laawol gets my best price": the customer is not told who the photo reaches. */}
+      {!token && !handled && <small className="pkr-hint" data-no-translate>{copy.askHint}</small>}
     </section>
   );
 }

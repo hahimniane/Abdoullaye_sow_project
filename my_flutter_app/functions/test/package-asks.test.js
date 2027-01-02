@@ -1498,3 +1498,94 @@ describe("a raised price, on the customer's page and in messages", () => {
         {photo: true}).body.startsWith("Photo ajoutée"), true);
   });
 });
+
+// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md): the customer and the
+// companies never see how Laawol works inside (e2e findings 2027-01-02).
+describe("a handled ask says less", () => {
+  const lh = require("../laawol_handles");
+  const handling = (state, extra = {}) => ({by: "laawol", priority: "both",
+    ready: true, code: lh.handlingCode("ask1"), state, deadlineMs: ENDS,
+    sentAtMs: state === "sent" || state === "chosen" ? T0 + 2 * HOUR : 0,
+    result: {requestId: "a", tag: "both"}, ...extra});
+  const handledAsk = (state, extra = {}) => ask({handledBy: "laawol",
+    handling: handling(state), businessIds: ["a", "b"], count: 2, ...extra});
+  // A best-price round lowered A from 140 to 128: "was" 140 on its lines.
+  const lowered = (id, extra = {}) => priced(id, 12800, T0 + HOUR, {
+    handledBy: "laawol", askId: "ask1",
+    handling: {by: "laawol", ready: true, final: true},
+    estimate: {version: 2, totalCents: 12800, sentAtMs: T0 + HOUR,
+      oneTotal: true, pieces: [{id: "p1", cents: 6400, normalCents: 7000},
+        {id: "p2", cents: 6400, normalCents: 7000}], pickupFeeCents: 0,
+      note: ""}, ...extra});
+
+  it("the other prices show the final price only: no normal, no saving",
+      () => {
+        const v = asks.askView(handledAsk("sent"), [lowered("a"),
+          priced("b", 15000, T0 + HOUR, {handledBy: "laawol",
+            askId: "ask1"})], {}, T0 + 3 * HOUR);
+        const a = v.offers.find((o) => o.requestId === "a");
+        assert.equal(a.totalCents, 12800);
+        assert.equal(a.clarity.savedCents, 0);
+        assert.equal(a.clarity.normalItemsCents, null);
+        assert.equal(a.clarity.forAll, false);
+        assert.ok(a.clarity.pieces.every((p) => p.normalCents === null &&
+          p.savedCents === 0));
+        // An ordinary ask keeps its saving.
+        const plain = asks.askView(ask(), [priced("a", 12800, T0 + HOUR, {
+          estimate: lowered("a").estimate})], {}, T0 + 3 * HOUR);
+        assert.equal(plain.offers[0].clarity.savedCents, 1200);
+      });
+
+  it("the chosen request is shown with the L- code", () => {
+    const v = asks.askView(handledAsk("chosen", {status: "chosen",
+      chosenRequestId: "a"}), [withState(lowered("a"), "chosen",
+        "confirmed")], {}, T0 + 3 * HOUR);
+    assert.equal(v.chosen.code, lh.handlingCode("ask1"));
+    assert.match(v.chosen.code, /^L-/);
+    assert.equal(lh.customerCode(lowered("a")), lh.handlingCode("ask1"));
+    assert.equal(lh.customerCode(child("b")), "R-B1234");
+  });
+
+  it("no rank is written or told on a handled ask", () => {
+    const list = [lowered("a"), priced("b", 15000)];
+    assert.deepEqual(asks.ranksFor(handledAsk("sent"), list), {});
+    assert.deepEqual(Object.keys(asks.ranksFor(ask(), list)).sort(),
+        ["a", "b"]);
+    const lost = {...lowered("a"), ask: {...lowered("a").ask, state: "lost",
+      rank: {position: 1, of: 3}}};
+    const text = asks.askNotificationText("ask_lost", lost, "en");
+    assert.doesNotMatch(`${text.title} ${text.body}`, /lowest/);
+    const plainText = asks.askNotificationText("ask_lost",
+        {...child("b"), ask: {...child("b").ask, rank: {position: 1, of: 3}}},
+        "en");
+    assert.match(plainText.body, /lowest of 3/);
+  });
+
+  it("a company is not told how many companies were asked", () => {
+    assert.equal(asks.askNotificationText("ask_new", lowered("a"), "en")
+        .title, "New price request");
+    assert.equal(asks.askNotificationText("ask_new", lowered("a"), "fr")
+        .title, "Nouvelle demande de prix");
+    assert.match(asks.askNotificationText("ask_new", child("b"), "en").title,
+        /open to 3 businesses/);
+  });
+});
+
+describe("a handled request's customer page says less", () => {
+  const lh = require("../laawol_handles");
+  it("L- code and no saving on the /e/ page", () => {
+    const request = {code: "R-A1234", handledBy: "laawol", askId: "ask1",
+      status: "confirmed", handoff: "bring_in", pieces: PIECES,
+      estimate: {version: 2, totalCents: 12800, oneTotal: true,
+        pieces: [{id: "p1", cents: 6400, normalCents: 7000},
+          {id: "p2", cents: 6400, normalCents: 7000}], pickupFeeCents: 0}};
+    const v = pr.publicRequestView("a", request, {}, {nowMs: T0});
+    assert.equal(v.code, lh.handlingCode("ask1"));
+    assert.equal(v.estimate.clarity.savedCents, 0);
+    assert.equal(v.estimate.clarity.normalItemsCents, null);
+    const plain = pr.publicRequestView("a", {...request, handledBy: ""}, {},
+        {nowMs: T0});
+    assert.equal(plain.code, "R-A1234");
+    assert.equal(plain.estimate.clarity.savedCents, 1200);
+  });
+});

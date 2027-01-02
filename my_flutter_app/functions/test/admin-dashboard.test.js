@@ -192,6 +192,25 @@ describe("requests", () => {
             [0, 0, 0, 0, 0, 1, 0]);
       });
 
+  it("Laawol gets my best price: a held price is no price for the customer",
+      () => {
+        const created = NOW - 5 * HOUR;
+        const child = (id, businessId) => req({id, businessId, askId: "H1",
+          handledBy: "laawol", submittedByUid: "guest",
+          sender: {name: "", phoneE164: ""}, createdAtMs: created,
+          ...priced(created, 30, 12000), ask: {state: "open"}});
+        const held = build({requests: [child("h1", "b1"), child("h2", "b2")],
+          asks: {H1: {handledBy: "laawol", handling: {state: "ready",
+            sentAtMs: 0}}}});
+        assert.deepEqual(held.funnel,
+            {sent: 1, priced: 0, accepted: 0, received: 0});
+        const sent = build({requests: [child("h1", "b1"), child("h2", "b2")],
+          asks: {H1: {handledBy: "laawol", handling: {state: "sent",
+            sentAtMs: NOW - HOUR}}}});
+        assert.deepEqual(sent.funnel,
+            {sent: 1, priced: 1, accepted: 0, received: 0});
+      });
+
   it("a deal called off is not a deal; its price was still sent", () => {
     const answer = build({requests: [req({...priced(NOW - 5 * HOUR, 5),
       status: "cancelled", confirmedAtMs: NOW - 4 * HOUR,

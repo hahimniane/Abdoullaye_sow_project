@@ -87,6 +87,21 @@ describe("the choice and the handling block", () => {
     assert.equal(fast.windowHours, 6);
     assert.equal(fast.deadlineMs, ny("2027-01-11", 3));
   });
+  it("newHandling sent on a Saturday: Monday 6:00 PM, Fastest 12:00 PM",
+      () => {
+        const sat = ny("2027-01-02", 11);
+        const h = lh.newHandling({priority: "both", ready: true, nowMs: sat,
+          settings: {}, askId: "a"});
+        assert.equal(h.deadlineMs, ny("2027-01-04", 18));
+        assert.equal(h.halfwayAtMs, ny("2027-01-04", 9));
+        const fast = lh.newHandling({priority: "fast", ready: true,
+          nowMs: sat, settings: {}, askId: "a"});
+        assert.equal(fast.deadlineMs, ny("2027-01-04", 12));
+        // MLK Monday: Tuesday.
+        assert.equal(lh.newHandling({priority: "price", ready: false,
+          nowMs: ny("2027-01-18", 9), settings: {}, askId: "a"}).deadlineMs,
+        ny("2027-01-19", 18));
+      });
   it("childHandling says ready and fast, never price/both", () => {
     assert.deepEqual(lh.childHandling({ready: true, priority: "fast"}),
         {by: "laawol", ready: true, fast: true, bestPriceAsk: null,
@@ -649,6 +664,14 @@ describe("the time line before Send (WhatsApp form)", () => {
     assert.equal(holiday.kind, "holiday");
     assert.equal(holiday.deadlineMs, ny("2027-11-26", 4));
     assert.match(holiday.text, /^Holiday: your price by Fri/);
+    // Sent on a Saturday: the owner's line.
+    const sat = lh.priceByLine({priority: "both", settings: {},
+      nowMs: ny("2027-01-02", 11), lang: "en"});
+    assert.equal(sat.text, "Weekend: your price by Mon, Jan 4, 6:00 PM.");
+    assert.equal(sat.deadlineMs, ny("2027-01-04", 18));
+    assert.equal(lh.priceByLine({priority: "fast", settings: {},
+      nowMs: ny("2027-01-02", 11), lang: "en"}).deadlineMs,
+    ny("2027-01-04", 12));
     // A known deadline is kept.
     assert.equal(lh.priceByLine({lang: "en", nowMs: T0,
       deadlineMs: T0 + HOUR}).deadlineMs, T0 + HOUR);

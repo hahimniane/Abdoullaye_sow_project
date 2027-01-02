@@ -45,14 +45,17 @@ class LaawolCallLogScreen extends StatefulWidget {
 }
 
 class _LaawolCallLogScreenState extends State<LaawolCallLogScreen> {
-  late final LaawolCallLogApi _api =
-      widget.api ?? FirebaseLaawolCallLogApi();
+  late final LaawolCallLogApi _api = widget.api ?? FirebaseLaawolCallLogApi();
 
   CallLogPage? _page;
   Object? _error;
   CallFilters _filters = const CallFilters();
   _Range _range = _Range.week;
   DateTimeRange? _custom;
+
+  /// The custom range picked was wider than 31 days: its last 31 are shown
+  /// and the screen says so.
+  bool _customCut = false;
   bool _tests = false;
   int _ticket = 0;
 
@@ -109,6 +112,7 @@ class _LaawolCallLogScreenState extends State<LaawolCallLogScreen> {
       );
       if (picked == null || !mounted) return;
       _custom = picked;
+      _customCut = callRangeTooLong(picked.start, picked.end);
     }
     setState(() => _range = range);
     await _load();
@@ -210,6 +214,19 @@ class _LaawolCallLogScreenState extends State<LaawolCallLogScreen> {
             ),
         ],
       ),
+      if (_range == _Range.custom && _customCut)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            l10n.clRangeMax,
+            key: const Key('call-range-too-long'),
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.warn,
+            ),
+          ),
+        ),
       const SizedBox(height: AppSpacing.sm),
       DropdownButtonFormField<String>(
         key: const Key('call-company'),
@@ -226,9 +243,8 @@ class _LaawolCallLogScreenState extends State<LaawolCallLogScreen> {
               child: Text(c.name, overflow: TextOverflow.ellipsis),
             ),
         ],
-        onChanged: (id) => setState(
-          () => _filters = _filters.copyWith(businessId: id ?? ''),
-        ),
+        onChanged: (id) =>
+            setState(() => _filters = _filters.copyWith(businessId: id ?? '')),
       ),
       const SizedBox(height: AppSpacing.sm),
       Wrap(
@@ -296,10 +312,7 @@ class _LaawolCallLogScreenState extends State<LaawolCallLogScreen> {
           child: Center(
             child: _error == null
                 ? const CircularProgressIndicator()
-                : RequestLoadFailed(
-                    message: l10n.clLoadFailed,
-                    onRetry: _load,
-                  ),
+                : RequestLoadFailed(message: l10n.clLoadFailed, onRetry: _load),
           ),
         )
       else if (rows.isEmpty)
@@ -461,7 +474,12 @@ class _NoteDialogState extends State<_NoteDialog> {
         controller: _note,
         maxLength: callNoteMax,
         maxLines: 3,
-        decoration: InputDecoration(labelText: l10n.clNote),
+        // Typed words never touch the box's edge.
+        decoration: InputDecoration(
+          labelText: l10n.clNote,
+          border: const OutlineInputBorder(),
+          contentPadding: const EdgeInsets.all(14),
+        ),
       ),
       actions: [
         TextButton(

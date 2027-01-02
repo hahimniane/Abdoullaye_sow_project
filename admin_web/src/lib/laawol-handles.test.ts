@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   NO_CHOICE, NO_GATE, arrivesAbout, arrivesBy, bestPriceCheck, bestPriceOpen, bestPricePayload, childHandlingOf,
-  countdownParts, handledAskRows, handlingPayload, lastScreenLine, loadChoice, mergedKeyOptions, offersHandling,
+  countdownParts, deadlineLine, handledAskRows, labelled, handlingPayload, lastScreenLine, loadChoice, mergedKeyOptions, offersHandling,
   handledRefusalText, readHandledView, readHandlesGate, readHandlingSent, saveChoice, seeOthersText, words,
 } from "./laawol-handles.ts";
 
@@ -98,9 +98,9 @@ test("the server's options, submit answer and ask view read as sent", () => {
     callPhoneE164: "", whatsappE164: "+13475596214" } });
   assert.equal(options.enabled, true);
   assert.equal(options.closedDays.length, 11);
-  // The server's deadline for a Fastest request sent then: Mon 01/04 06:00 New York.
+  // Sent on a Saturday: a Fastest price comes Mon 01/04 12:00 PM New York (the server's windowDeadline).
   const sentAt = Date.UTC(2027, 0, 2, 16, 0, 0);
-  assert.equal(lastScreenLine(options, "fast", sentAt, "en"), "Weekend: your price by Monday 6:00 AM.");
+  assert.equal(lastScreenLine(options, "fast", sentAt, "en"), "Weekend: your price by Monday 12:00 PM.");
   const submit = readHandlingSent({ success: true, ask: true, askId: "ask1", token: "tok1", pricedCount: 0, lowestCents: null,
     handling: { code: "L-7K3QXA", priority: "fast", ready: true, deadline: "2027-01-04T11:00:00.000Z", pausedKind: "weekend" } });
   assert.deepEqual(submit, { code: "L-7K3QXA", priority: "fast", ready: true, deadlineMs: Date.UTC(2027, 0, 4, 11), pausedKind: "weekend" });
@@ -122,4 +122,25 @@ test("every refusal of the feature has its own words in both languages", () => {
   }
   assert.equal(handledRefusalText("best_price_too_low", "en", { floorCents: 45000 }), "That is below your lowest price ($450.00).");
   assert.equal(handledRefusalText("bargain_too_low", "en"), "");
+});
+
+test("sent on a Saturday: the price comes Monday 6:00 PM", () => {
+  const closed = { ...gate, closedDays: ["2027-01-02", "2027-01-03"] };
+  assert.equal(lastScreenLine(closed, "both", ny("2027-01-02T11:00:00"), "en"), "Weekend: your price by Monday 6:00 PM.");
+  assert.equal(lastScreenLine(closed, "fast", ny("2027-01-02T11:00:00"), "en"), "Weekend: your price by Monday 12:00 PM.");
+  assert.equal(lastScreenLine(closed, "both", ny("2027-01-02T11:00:00"), "fr"), "Week-end : votre prix d'ici lundi 18:00.");
+});
+
+test("one deadline line under the countdown, never the weekend line and By together", () => {
+  const at = ny("2027-01-04T18:00:00");
+  assert.equal(deadlineLine("weekend", at, false, "en"), "Weekend: your price by Monday 6:00 PM.");
+  assert.equal(deadlineLine("", at, false, "en"), "By Mon, Jan 4, 6:00 PM");
+  assert.equal(deadlineLine("weekend", at, true, "en"), "Your price will come by Mon, Jan 4, 6:00 PM");
+  assert.equal(deadlineLine("", 0, false, "en"), "");
+});
+
+test("French puts a space before the colon", () => {
+  assert.equal(labelled(words("fr").yourPrice, "140,00 $", "fr"), "Votre prix : 140,00 $");
+  assert.equal(labelled(words("en").yourPrice, "$140.00", "en"), "Your price: $140.00");
+  assert.equal(labelled("Priorité", words("fr").fast, "fr"), "Priorité : Le plus rapide");
 });

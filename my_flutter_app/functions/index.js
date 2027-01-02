@@ -53523,7 +53523,7 @@ async function processPackageAsk(db, askId, nowMs = Date.now()) {
     const childExtra = new Map((hstep?.childPatches || []).map((p) =>
       [p.id, p.fields]));
     const expiring = new Map(step.expireChildren.map((e) => [e.id, e.state]));
-    const rankOf = step.end ? packageAsks.ranks(children) : {};
+    const rankOf = step.end ? packageAsks.ranksFor(ask, children) : {};
     const missed = [];
     const noChoice = [];
     const closed = [];
@@ -54433,7 +54433,8 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs, opts = {}) {
         address: ask.pickup?.address || ""}} : input,
       {option, handoff, nowMs});
     if (when.errors.length > 0) throw requestInvalid(when.errors);
-    const ranks = packageAsks.ranks(children);
+    // Laawol handles it: no company is told where its price ranked.
+    const ranks = packageAsks.ranksFor(ask, children);
     const total = Number(chosen.estimate?.totalCents) || 0;
     const version = packageRequests.estimateVersion(chosen);
     // A price that leaves items out: those items go off this business's
@@ -54601,8 +54602,8 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs, opts = {}) {
   });
   if (result.already) {
     return {success: true, status: "chosen", requestId,
-      token: String(result.chosen.token), code: String(result.chosen.code),
-      switched: false};
+      token: String(result.chosen.token),
+      code: laawolHandles.customerCode(result.chosen), switched: false};
   }
   await Promise.all([
     notifyPackageAskBusiness(db, result.handled ? "handled_won" : "ask_won",
@@ -54616,7 +54617,8 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs, opts = {}) {
   await packagePayNowHandlers.syncRequest(requestId);
   await phoneAccounts.afterRecordWrite(PACKAGE_REQUESTS, requestId);
   return {success: true, status: "chosen", requestId,
-    token: String(result.chosen.token), code: String(result.chosen.code),
+    token: String(result.chosen.token),
+    code: laawolHandles.customerCode(result.chosen),
     switched: result.switched};
 }
 

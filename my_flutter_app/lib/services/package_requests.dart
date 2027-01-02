@@ -1192,7 +1192,13 @@ class PackageRequest {
       plannedWindow: RequestTimeWindow.fromMap(d['plannedWindow']),
       payNow: RequestPayNow.fromMap(d['payNow']),
       askId: _text(d['askId']),
-      ask: RequestAskInfo.fromMap(d['ask'], closedAtMs: d['closedAtMs']),
+      ask: RequestAskInfo.fromMap(
+        d['ask'],
+        closedAtMs: d['closedAtMs'],
+        handled:
+            _text(d['handledBy']) == 'laawol' ||
+            _text(_map(d['handling'])['by']) == 'laawol',
+      ),
       // The customer's page sends `lines`; the business's request holds
       // `receivedLines`.
       lines: receivedLinesFrom(d['lines'] ?? d['receivedLines']),
@@ -1336,6 +1342,9 @@ class PackageRequest {
   /// (docs/LAAWOL_HANDLES.md); '' otherwise.
   final String handledBy;
   final ChildHandling? handling;
+
+  /// Laawol collects the prices for this request.
+  bool get isHandled => handledBy == 'laawol' || handling != null;
 
   /// Open to several businesses and not chosen yet: the customer's name,
   /// number and street stay hidden.
@@ -1494,7 +1503,13 @@ class RequestAskInfo {
     this.closedAtMs,
   });
 
-  static RequestAskInfo? fromMap(Object? value, {Object? closedAtMs}) {
+  /// [handled]: Laawol collects the prices, so the company is never told
+  /// where its price ranked (docs/LAAWOL_HANDLES.md: say less).
+  static RequestAskInfo? fromMap(
+    Object? value, {
+    Object? closedAtMs,
+    bool handled = false,
+  }) {
     if (value is! Map) return null;
     final m = _map(value);
     return RequestAskInfo(
@@ -1504,7 +1519,7 @@ class RequestAskInfo {
       endsAtMs: _intOrNull(m['endsAtMs']),
       listPriceAuto: _bool(m['listPriceAuto']),
       areaLabel: _text(m['areaLabel']),
-      rank: RequestAskRank.fromMap(m['rank']),
+      rank: handled ? null : RequestAskRank.fromMap(m['rank']),
       questions: [
         for (final q in _list(m['questions']))
           if (RequestAskQuestion.fromMap(q) case final RequestAskQuestion x) x,

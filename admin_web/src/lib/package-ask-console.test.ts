@@ -23,6 +23,7 @@ import {
   QUESTION_ASK_LABELS,
   monthKeyIn,
   notForUsPayload,
+  openToShortText,
   openToText,
   priceNoteProblem,
   priceWasText,
@@ -209,4 +210,16 @@ test("the month key is the business's own month", () => {
   const lateEve = Date.UTC(2027, 0, 1, 4, 30, 0);
   assert.equal(monthKeyIn("America/New_York", lateEve), "2026-12");
   assert.equal(monthKeyIn("UTC", lateEve), "2027-01");
+});
+
+// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md, e2e fixes 2027-01-02): no count, no rank for the company.
+test("a request Laawol handles says no count and no rank", () => {
+  const handled = (ask: Record<string, unknown> = {}) => child({ handledBy: "laawol", handling: { by: "laawol", ready: true } }, ask);
+  assert.equal(openToText(handled(), "en"), "Price request");
+  assert.equal(openToText(handled(), "fr"), "Demande de prix");
+  assert.equal(openToShortText(handled(), "en"), "Price request");
+  assert.equal(rankText(handled({ state: "lost", rank: { position: 1, of: 3 } }), "en"), "");
+  assert.equal(rankText(child({ handling: { by: "laawol" } }, { state: "lost", rank: { position: 1, of: 3 } }), "fr"), "");
+  // An ordinary ask is unchanged.
+  assert.equal(openToShortText(child(), "en"), "Open to 4");
 });

@@ -51,6 +51,29 @@ class Clarity {
   }
 }
 
+/// The same price with no normal price and no saving: on a request Laawol
+/// handles each company's FINAL price shows alone, never a "was" from the
+/// best-price round (docs/LAAWOL_HANDLES.md: say less).
+Clarity? withoutSavings(Clarity? clarity) => clarity == null
+    ? null
+    : Clarity(
+        oneTotal: clarity.oneTotal,
+        itemsCents: clarity.itemsCents,
+        lines: [
+          for (final l in clarity.lines)
+            ClarityLine(
+              id: l.id,
+              cents: l.cents,
+              free: l.free,
+              quoted: l.quoted,
+              normalCents: null,
+              savedCents: 0,
+            ),
+        ],
+        normalItemsCents: null,
+        savedCents: 0,
+      );
+
 bool _isCents(Object? v) => v is num && v == v.truncate() && v >= 0;
 
 int? _centsOrNull(Object? v) => _isCents(v) ? (v as num).toInt() : null;

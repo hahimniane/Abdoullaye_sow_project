@@ -226,6 +226,21 @@ function isHandled(doc) {
 }
 
 /**
+ * The code the customer knows a request by: the ask's L- code on a request
+ * Laawol handles (every child of the ask has it, worked out from `askId`),
+ * else the request's own code.
+ *
+ * @param {object} request A child request (or any request).
+ * @return {string} "L-7K3QXA" or "R-…".
+ */
+function customerCode(request) {
+  if (isHandled(request) && text(request?.askId, 128)) {
+    return handlingCode(text(request.askId, 128));
+  }
+  return text(request?.code, 20);
+}
+
+/**
  * The ask's `handling` block at submit. The windows are fixed here: a later
  * settings change never moves them.
  *
@@ -236,7 +251,10 @@ function newHandling({priority, ready, nowMs, settings, askId}) {
   const s = settingsOf(settings);
   const windowHours = priority === "fast" ? s.fastWindowHours :
     s.windowHours;
-  const deadlineMs = clock.addBusinessHours(nowMs, windowHours);
+  const fast = priority === "fast";
+  // A window started on a closed day ends the next open day at 6:00 PM
+  // (Fastest 12:00 PM): business_clock.windowDeadline.
+  const deadlineMs = clock.windowDeadline(nowMs, windowHours, fast);
   return {
     by: HANDLES.BY,
     priority,
@@ -245,7 +263,7 @@ function newHandling({priority, ready, nowMs, settings, askId}) {
     windowHours,
     firstDeadlineMs: deadlineMs,
     deadlineMs,
-    halfwayAtMs: clock.addBusinessHours(nowMs, windowHours / 2),
+    halfwayAtMs: clock.windowHalfway(nowMs, windowHours, fast),
     extendedAtMs: 0,
     state: STATE.WAITING,
     readyAtMs: 0,
@@ -1052,7 +1070,7 @@ function priceByLine({priority, settings, nowMs, lang, deadlineMs = 0}) {
   const fr = lang === "fr";
   const hours = priority === "fast" ? s.fastWindowHours : s.windowHours;
   const due = Number(deadlineMs) > 0 ? Number(deadlineMs) :
-    clock.addBusinessHours(nowMs, hours);
+    clock.windowDeadline(nowMs, hours, priority === "fast");
   const kind = clock.pausedKindBetween(nowMs, due);
   const time = timeText(due, fr ? "fr" : "en");
   const text = kind === "weekend" ? (fr ?
@@ -1246,6 +1264,7 @@ module.exports = {
   validateSettings,
   cleanHandling,
   handlingCode,
+  customerCode,
   isHandled,
   newHandling,
   dueAtOf,

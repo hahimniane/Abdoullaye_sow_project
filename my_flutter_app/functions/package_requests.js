@@ -33,6 +33,12 @@ const {requestCustomerLanguage} = require("./customer_language");
 const requestMessages = require("./request_messages");
 const arriveBy = require("./arrive_by");
 const {PHOTO_KEPT, cleanAutoFixed} = require("./request_ai_check");
+// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md); loaded when used:
+// laawol_handles.js loads this module itself.
+const handledOf = (request) => require("./laawol_handles").isHandled(request);
+const customerCodeOf = (request) =>
+  require("./laawol_handles").customerCode(request);
+
 
 const STATUS = Object.freeze({
   NEW: "new",
@@ -3472,7 +3478,7 @@ function requestMessageValues(request, args = {}) {
       text(args.destinationFr || request.destinationCountryName, 80),
     hoursEn: slot ? slotText("en") : (hours ? hoursText(hours, "en") : ""),
     hoursFr: slot ? slotText("fr") : (hours ? hoursText(hours, "fr") : ""),
-    requestCode: text(request.code, 20),
+    requestCode: text(customerCodeOf(request), 20),
     token: text(request.token, 80),
   };
 }
@@ -3502,7 +3508,8 @@ function publicRequestView(id, request, business = {}, extra = {}) {
     request.estimate : null;
   return {
     id,
-    code: text(request.code, 20),
+    // A request Laawol handles is known to the customer by its L- code.
+    code: text(customerCodeOf(request), 20),
     status: text(request.status, 40),
     handoff: text(request.handoff, 20),
     language: text(request.language, 5) || "en",
@@ -3588,7 +3595,11 @@ function publicRequestView(id, request, business = {}, extra = {}) {
       raises: raisesOf(request),
       // docs/PRICE_CLARITY.md: Free lines, quoted lines, the normal price
       // and what the customer saves; one total hides the line prices.
-      clarity: estimateDisplay.estimateClarityView(estimate),
+      // "Laawol gets my best price": the final price only.
+      clarity: handledOf(request) ?
+        estimateDisplay.withoutSavings(
+            estimateDisplay.estimateClarityView(estimate)) :
+        estimateDisplay.estimateClarityView(estimate),
       // docs/DISCOUNT_FOR_EVERYTHING.md: what "I will send less" may keep
       // (null: not offered), and the change the customer already made.
       sendLess: sendLessOptions(request),

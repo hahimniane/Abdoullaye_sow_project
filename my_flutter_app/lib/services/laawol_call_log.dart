@@ -145,8 +145,7 @@ class CallLogRow {
   final bool needsFollowUp;
   final CallFollowUp? followUp;
 
-  bool get answered =>
-      outcome == 'answered' || outcome == 'fallback_answered';
+  bool get answered => outcome == 'answered' || outcome == 'fallback_answered';
 
   /// "Mariama D. → Keren".
   String get who => '${from.shown} → ${to.shown}';
@@ -243,6 +242,15 @@ List<({String id, String name})> companiesInRows(Iterable<CallLogRow> rows) {
   }
   return [for (final e in seen.entries) (id: e.key, name: e.value)]
     ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+}
+
+/// Whether [from]..[to] (both days counted) is wider than the server takes:
+/// the screen then says "Up to 31 days at a time." (it is never cut
+/// silently).
+bool callRangeTooLong(DateTime from, DateTime to) {
+  final first = DateTime.utc(from.year, from.month, from.day);
+  final last = DateTime.utc(to.year, to.month, to.day);
+  return last.difference(first).inDays + 1 > callRangeMaxDays;
 }
 
 /// From New York midnight of [from] to the end of New York's day [to]; a

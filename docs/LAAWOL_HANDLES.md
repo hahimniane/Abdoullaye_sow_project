@@ -536,6 +536,12 @@ closedKind(dateKey) -> "" | "weekend" | "holiday"
 isClockPaused(ms) -> boolean
 nextOpenTime(ms) -> ms            ms itself when open, else NY midnight of the next open day
 addBusinessHours(startMs, hours) -> ms
+windowDeadline(startMs, hours, fast) -> ms   the deadline of a handled ask (owner 2027-01-02):
+   a window that STARTS on a closed day ends the next open day at 6:00 PM NY
+   (Fastest: 12:00 PM), plus any hours beyond 24 (6); one that starts on an
+   open day is addBusinessHours. Twins: admin_web/src/lib/business-clock.ts,
+   lib/services/business_clock.dart (same cases in all three tests).
+windowHalfway(startMs, hours, fast) -> ms    half the open hours from where the clock runs
 pausedKindBetween(startMs, endMs) -> "" | "weekend" | "holiday"   (holiday only when no weekend day is crossed)
 closedDays(fromMs, days) -> ["YYYY-MM-DD", ...]
 ```
@@ -552,6 +558,9 @@ Cases:
   the closed Sunday). Same for Fri 11/05/2027.
 - Thu 12/23/2027 12:00 + 24 h = Mon 12/27 12:00 (Fri 12/24 closed).
 - `isClockPaused` true on Sat/Sun/observed holiday, false Fri 23:59.
+- `windowDeadline`: Sat 01/02/2027 11:00 -> Mon 01/04 18:00 (Fastest Mon
+  12:00); MLK Mon 01/18/2027 09:00 -> Tue 01/19 18:00 (Fastest 12:00); Fri
+  01/08 21:00 (open start) -> Mon 01/11 21:00 (Fastest Mon 03:00).
 - `closedDays` from Sat 01/02/2027, 30 days: 01-02, 01-03, 01-09, 01-10,
   01-16, 01-17, 01-18, 01-23, 01-24, 01-30, 01-31.
 

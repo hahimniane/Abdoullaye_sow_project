@@ -150,19 +150,26 @@ enum PhotoReminderChoice { addPhoto, sendWithout, sendLater }
 
 /// "Add a photo first?": a box or a "something else" has no photo and no
 /// price of its own, so the business can only price it once it sees it.
-/// Null when the sheet is dismissed (nothing is sent).
-Future<PhotoReminderChoice?> showPhotoReminderSheet(BuildContext context) {
+/// Null when the sheet is dismissed (nothing is sent). [handled]: Laawol
+/// collects the prices, so the words name no company's behaviour
+/// (docs/LAAWOL_HANDLES.md: say less).
+Future<PhotoReminderChoice?> showPhotoReminderSheet(
+  BuildContext context, {
+  bool handled = false,
+}) {
   return showModalBottomSheet<PhotoReminderChoice>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (sheetContext) => const _PhotoReminderSheet(),
+    builder: (sheetContext) => PhotoReminderSheet(handled: handled),
   );
 }
 
-class _PhotoReminderSheet extends StatelessWidget {
-  const _PhotoReminderSheet();
+class PhotoReminderSheet extends StatelessWidget {
+  const PhotoReminderSheet({super.key, this.handled = false});
+
+  final bool handled;
 
   @override
   Widget build(BuildContext context) {
@@ -203,7 +210,8 @@ class _PhotoReminderSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              l10n.pfcPhotoFirstBody,
+              handled ? l10n.lhPhotoHelps : l10n.pfcPhotoFirstBody,
+              key: const Key('photo-reminder-body'),
               style: const TextStyle(
                 fontSize: 14,
                 height: 1.4,

@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { MessageCircle, Phone } from "lucide-react";
 
-import { byText, countdownParts, laawolWhatsAppUrl, laterText, pausedLine, words } from "@/lib/laawol-handles";
+import { countdownParts, deadlineLine, laawolWhatsAppUrl, words } from "@/lib/laawol-handles";
 import type { PausedKind } from "@/lib/business-clock";
 import type { Lang } from "@/lib/package-requests";
 
@@ -37,7 +37,7 @@ export function HandledCountdown({ deadlineMs, offsetMs = 0, extended = false, p
   }, [deadlineMs, offsetMs]);
 
   const left = countdownParts(deadlineMs, now);
-  const line = pausedLine(pausedKind, deadlineMs, lang);
+  const line = deadlineLine(pausedKind, deadlineMs, extended, lang);
   return (
     <div className="lh-wait" data-no-translate>
       {!deadlineMs || left.done ? (
@@ -50,8 +50,7 @@ export function HandledCountdown({ deadlineMs, offsetMs = 0, extended = false, p
             <span className="lh-box"><b>{left.minutes}</b><small>{w.minutes}</small></span>
             <span className="lh-box"><b>{left.seconds}</b><small>{w.seconds}</small></span>
           </div>
-          <p className="lh-by">{extended ? laterText(deadlineMs, lang) : byText(deadlineMs, lang)}</p>
-          {line && <p className="lh-paused">{line}</p>}
+          {line && <p className={pausedKind && !extended ? "lh-paused" : "lh-by"}>{line}</p>}
         </>
       )}
       <div className="lh-contact">

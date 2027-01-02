@@ -49865,6 +49865,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This call was not found.'**
   String get clNotFound;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'A photo helps get your price.'**
+  String get lhPhotoHelps;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Time left: {time}'**
+  String lhTimeLeftLabel(String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Priority: {priority}'**
+  String lhPriorityLine(String priority);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 31 days at a time.'**
+  String get clRangeMax;
 }
 
 class _AppLocalizationsDelegate

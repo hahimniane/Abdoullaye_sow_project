@@ -3,6 +3,9 @@
 /// over it (`test/laawol_handles_test.dart`). The server is the authority.
 library;
 
+import 'dart:convert' show utf8;
+
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:intl/intl.dart';
 
 import 'business_clock.dart';
@@ -94,7 +97,12 @@ class LaawolHandlesConfig {
     DateTime now,
     HandlingPriority priority,
   ) {
-    final end = addBusinessHours(now, hoursFor(priority), closedDays);
+    final end = windowDeadline(
+      now,
+      hoursFor(priority),
+      priority == HandlingPriority.fast,
+      closedDays,
+    );
     return (deadline: end, paused: pausedKindBetween(now, end, closedDays));
   }
 }
@@ -133,6 +141,32 @@ List<Object?> keyedPieces(List<Object?> pieces, Iterable<Object?> routeItems) {
         piece,
   ];
 }
+
+// ---------------------------------------------------------------------------
+// The customer's request code.
+// ---------------------------------------------------------------------------
+
+const _codeAlphabet = '23456789BCDFGHJKMNPQRSTVWXYZ';
+
+/// The customer's "L-" code of a handled ask, exactly the server's
+/// `handlingCode(askId)` (6 letters from a SHA-256 of the ask id). Display
+/// only, never a lookup key.
+String handledCodeOf(String askId) {
+  final bytes = sha256.convert(utf8.encode(askId)).bytes;
+  final body = StringBuffer();
+  for (var i = 0; i < 6; i++) {
+    body.write(_codeAlphabet[bytes[i] % _codeAlphabet.length]);
+  }
+  return 'L-$body';
+}
+
+/// The code the customer sees for one of its requests: on a request Laawol
+/// handles, the ask's L- code (never the company's R- code); else [code].
+String customerRequestCode({
+  required String code,
+  required String handledBy,
+  required String askId,
+}) => handledBy == 'laawol' && askId.isNotEmpty ? handledCodeOf(askId) : code;
 
 // ---------------------------------------------------------------------------
 // The customer's view of a handled ask (§4.3).
@@ -222,6 +256,20 @@ class HandledAskView {
     minutes: two((total % 3600) ~/ 60),
     seconds: two(total % 60),
   );
+}
+
+/// Which ONE line says when the price comes on the waiting screen: the
+/// weekend/holiday line and "By …" name the same time, so never both.
+enum HandledDeadlineLine { later, weekend, holiday, by }
+
+HandledDeadlineLine handledDeadlineLine({
+  required bool extended,
+  required String pausedKind,
+}) {
+  if (extended) return HandledDeadlineLine.later;
+  if (pausedKind == 'weekend') return HandledDeadlineLine.weekend;
+  if (pausedKind == 'holiday') return HandledDeadlineLine.holiday;
+  return HandledDeadlineLine.by;
 }
 
 String _clockText(DateTime wall, String locale) => locale.startsWith('fr')

@@ -12,7 +12,7 @@
 
 import { readArrival, readCanMeet, readNeededBy, type Arrival, type CanMeet, type NeededBy } from "./arrive-by.ts";
 import { EXAMPLE_TENTHS, SECOND_EXAMPLE_TENTHS, perKgUnknownText, readPerKgView, totalAt, type PerKgView } from "./package-per-kg.ts";
-import { clarityOf, type Clarity } from "./estimate-display.ts";
+import { clarityOf, withoutSavings, type Clarity } from "./estimate-display.ts";
 import { readCarDetails, type CarDetails } from "./package-cars.ts";
 import { pieceKindLabel } from "./piece-drafts.ts";
 import { readBargainInfo, type BargainInfo } from "./package-bargain.ts";
@@ -317,6 +317,10 @@ export function readAskView(value: unknown): AskView | null {
   const status = v.status as AskView["status"];
   if (!str(v.token, 60) || !["open", "chosen", "ended", "cancelled"].includes(status)) return null;
   const destination = row(v.destination);
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md): each company's final price only, and the Laawol code.
+  const handling = readHandledView(v.handling);
+  const offers = list(v.offers).map(readOffer).filter((offer) => offer.requestId);
+  const chosen = readChosen(v.chosen);
   return {
     id: str(v.id, 80),
     token: str(v.token, 60),
@@ -346,9 +350,9 @@ export function readAskView(value: unknown): AskView | null {
     answerBy: str(v.answerBy, 40),
     endsAt: str(v.endsAt, 40),
     now: str(v.now, 40),
-    offers: list(v.offers).map(readOffer).filter((offer) => offer.requestId),
+    offers: handling ? offers.map((offer) => ({ ...offer, clarity: withoutSavings(offer.clarity) })) : offers,
     neededBy: readNeededBy(v.neededBy),
-    chosen: readChosen(v.chosen),
+    chosen: chosen && handling?.code ? { ...chosen, code: handling.code } : chosen,
     photoAskOpen: v.photoAskOpen === true,
     canChoose: v.canChoose === true,
     canSwitch: v.canSwitch === true,
@@ -358,7 +362,7 @@ export function readAskView(value: unknown): AskView | null {
     phonesForAccount: v.phonesForAccount === true,
     callsEnabled: v.callsEnabled === true,
     callsOn: v.callsOn === true || v.callsEnabled === true,
-    handling: readHandledView(v.handling),
+    handling,
   };
 }
 

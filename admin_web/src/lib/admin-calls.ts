@@ -126,6 +126,16 @@ export function callRange(kind: RangeKind, nowMs: number, from = "", to = ""): {
   return { fromMs: Math.max(nyMidnight(first), toMs - 31 * 24 * 60 * 60 * 1000 + 1), toMs };
 }
 
+/** The most days one custom range may cover (the server reads at most 31). */
+export const MAX_RANGE_DAYS = 31;
+
+/** A custom range from `from` to `to` (both "YYYY-MM-DD", both counted) longer than 31 days: the page says so and loads nothing. */
+export function rangeTooLong(from: string, to: string): boolean {
+  const day = (key: string) => (/^\d{4}-\d{2}-\d{2}$/.test(key) ? Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10))) : NaN);
+  const days = (day(to) - day(from)) / 86_400_000 + 1;
+  return Number.isFinite(days) && days > MAX_RANGE_DAYS;
+}
+
 /** "01/06/2027, 10:00 AM" / "6 janv. 2027, 10:00". */
 export function callTimeText(ms: number, lang: Lang): string {
   if (!ms) return "";
@@ -172,6 +182,7 @@ const EN = {
   dates: "Dates",
   fromDate: "From",
   toDate: "To",
+  rangeTooLong: "Up to 31 days at a time.",
   tests: "Show our tests",
   empty: "No calls here.",
   loadFailed: "Could not load. Try again.",
@@ -216,6 +227,7 @@ const FR: CallWordList = {
   dates: "Dates",
   fromDate: "Du",
   toDate: "Au",
+  rangeTooLong: "31 jours au maximum.",
   tests: "Voir nos tests",
   empty: "Aucun appel ici.",
   loadFailed: "Chargement impossible. Réessayez.",

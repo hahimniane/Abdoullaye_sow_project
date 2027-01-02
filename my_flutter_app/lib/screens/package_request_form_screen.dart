@@ -2375,7 +2375,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (_photoReminderSkipped) return (send: true, later: false);
     final gaps = _photoGaps(options);
     if (gaps.isEmpty) return (send: true, later: false);
-    final choice = await showPhotoReminderSheet(context);
+    final choice = await showPhotoReminderSheet(
+      context,
+      handled: _handledChosen,
+    );
     if (!mounted || choice == null) return stop;
     switch (choice) {
       case PhotoReminderChoice.addPhoto:
@@ -6188,7 +6191,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           icon: Icons.error_outline,
           color: AppColors.errorRed,
         ),
-      RequestTrustLine(several: asking),
+      // Laawol collects the prices: nothing about how companies answer.
+      if (!_handledChosen) RequestTrustLine(several: asking),
       if (_handledChosen)
         HandledWeekendLine(
           config: _handles,

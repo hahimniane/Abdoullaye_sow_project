@@ -9,8 +9,7 @@ import '../services/arrive_by.dart';
 import '../services/business_phone.dart';
 import '../services/eastern_clock.dart' show easternWall, shopToday;
 import '../services/laawol_handles.dart';
-import '../services/laawol_calls.dart'
-    show LaawolCallSetup, LaawolCallSource;
+import '../services/laawol_calls.dart' show LaawolCallSetup, LaawolCallSource;
 import '../services/package_asks.dart';
 import '../services/package_bargain.dart';
 import '../services/package_per_kg.dart' show perKgMoney;
@@ -1037,9 +1036,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
       body: Column(
         children: [
           RequestPageHeader(
-            title: ask?.handling != null
-                ? l10n.lhYourPrice
-                : l10n.askPageTitle,
+            title: ask?.handling != null ? l10n.lhYourPrice : l10n.askPageTitle,
             subtitle: ask != null && ask.destinationName.isNotEmpty
                 ? localizedCountryNameById(
                     ask.destinationId,
@@ -1409,7 +1406,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
                   ),
                 ),
                 SelectableText(
-                  chosen.code,
+                  ask.chosenCode,
                   key: const Key('ask-chosen-code'),
                   style: const TextStyle(
                     fontSize: 16,

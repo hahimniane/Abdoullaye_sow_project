@@ -29709,4 +29709,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clNotFound => 'This call was not found.';
+
+  @override
+  String get lhPhotoHelps => 'A photo helps get your price.';
+
+  @override
+  String lhTimeLeftLabel(String time) {
+    return 'Time left: $time';
+  }
+
+  @override
+  String lhPriorityLine(String priority) {
+    return 'Priority: $priority';
+  }
+
+  @override
+  String get clRangeMax => 'Up to 31 days at a time.';
 }

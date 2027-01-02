@@ -15,7 +15,7 @@ import { confirmImportantAction } from "@/lib/action-confirmation";
 import { pieceLines, telHref, whatText } from "@/lib/admin-requests";
 import { db, functions } from "@/lib/firebase";
 import { currentLanguage } from "@/lib/format";
-import { arrivesAbout, dateTimeText, dayText, handledRefusalText, tagText } from "@/lib/laawol-handles";
+import { arrivesAbout, dateTimeText, dayText, handledRefusalText, labelled, tagText } from "@/lib/laawol-handles";
 import {
   adminWords,
   agreedByText,
@@ -174,11 +174,11 @@ function Detail({ askId, lang, onBack, onChanged }: { askId: string; lang: Lang;
               <strong>{ask.customerName}</strong>
               <span className="lh-muted">{ask.code}</span>
             </span>
-            <span>{[destinationText(ask, lang), `${w.priority}: ${priorityText(ask.priority, lang)}`, ask.ready ? w.readyNow : ""].filter(Boolean).join(" · ")}</span>
+            <span>{[destinationText(ask, lang), labelled(w.priority, priorityText(ask.priority, lang), lang), ask.ready ? w.readyNow : ""].filter(Boolean).join(" · ")}</span>
             <span>{whatText(ask, lang)}</span>
             {pieceLines(ask, lang).map((line) => <span className="lh-muted" key={line}>{line}</span>)}
             {ask.neededBy && <span className="lh-muted">{dayText(ask.neededBy, lang)}</span>}
-            {ask.pickupAddress && <span className="lh-muted">{w.pickup}: {ask.pickupAddress}</span>}
+            {ask.pickupAddress && <span className="lh-muted">{labelled(w.pickup, ask.pickupAddress, lang)}</span>}
             <span className="lh-muted">{deadlineText(ask, lang)}</span>
             <span className="lh-admin-line">
               {ask.customerPhone || w.noNumber}

@@ -286,18 +286,18 @@ class MyAskCard extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 if (!ask.handled)
-                Flexible(
-                  child: RequestBadge(
-                    key: Key('my-ask-status:${ask.id}'),
-                    icon: ask.pricesIn
-                        ? Icons.local_offer_outlined
-                        : Icons.groups_outlined,
-                    label: ask.pricesIn
-                        ? l10n.askMinePricesIn
-                        : l10n.askMineStatus,
-                    color: ask.pricesIn ? AppColors.sage : AppColors.cobalt,
+                  Flexible(
+                    child: RequestBadge(
+                      key: Key('my-ask-status:${ask.id}'),
+                      icon: ask.pricesIn
+                          ? Icons.local_offer_outlined
+                          : Icons.groups_outlined,
+                      label: ask.pricesIn
+                          ? l10n.askMinePricesIn
+                          : l10n.askMineStatus,
+                      color: ask.pricesIn ? AppColors.sage : AppColors.cobalt,
+                    ),
                   ),
-                ),
               ],
             ),
             if (ask.destinationName.isNotEmpty)
@@ -403,7 +403,11 @@ class MyRequestCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               [
-                request.code,
+                customerRequestCode(
+                  code: request.code,
+                  handledBy: request.handledBy,
+                  askId: request.askId,
+                ),
                 requestPiecesSummary(l10n, countRequestPieces(request)),
                 // The route's badge says where it goes.
                 if (request.toUsView == null &&

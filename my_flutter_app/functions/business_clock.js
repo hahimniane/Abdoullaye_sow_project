@@ -207,6 +207,57 @@ function addBusinessHours(startMs, hours) {
 }
 
 /**
+ * Where a window that starts on a closed day ends (owner 2027-01-02): the
+ * next open day at 6:00 PM New York for the 24 h window, at 12:00 PM for
+ * Fastest (6 h). A longer window adds its extra open hours after that.
+ *
+ * @param {boolean} fast Fastest.
+ * @param {number} hours The window.
+ * @return {{anchorHours: number, extra: number}} The hour of the open day
+ *   and the open hours still to add.
+ */
+function closedStartParts(fast, hours) {
+  const anchorHours = fast ? 12 : 18;
+  const base = fast ? 6 : 24;
+  return {anchorHours, extra: Math.max(0, (Number(hours) || 0) - base)};
+}
+
+/**
+ * The deadline of a window. One that starts on an open day keeps
+ * addBusinessHours (the clock pauses over the closed days it runs into);
+ * one that starts on a closed day ends the next open day at 6:00 PM
+ * (Fastest: 12:00 PM).
+ *
+ * @param {number} startMs Where the window starts.
+ * @param {number} hours The window's length.
+ * @param {boolean} fast Fastest.
+ * @return {number} The deadline.
+ */
+function windowDeadline(startMs, hours, fast) {
+  const start = Number(startMs) || 0;
+  if (!isClockPaused(start)) return addBusinessHours(start, hours);
+  const {anchorHours, extra} = closedStartParts(fast === true, hours);
+  const anchor = nextOpenTime(start) + anchorHours * HOUR_MS;
+  return extra > 0 ? addBusinessHours(anchor, extra) : anchor;
+}
+
+/**
+ * Halfway through a window (the "Call <Company>" rows): half its open
+ * hours, counted from where the clock first runs.
+ *
+ * @param {number} startMs Where the window starts.
+ * @param {number} hours The window's length.
+ * @param {boolean} fast Fastest.
+ * @return {number} The instant.
+ */
+function windowHalfway(startMs, hours, fast) {
+  const start = Number(startMs) || 0;
+  if (!isClockPaused(start)) return addBusinessHours(start, hours / 2);
+  const {anchorHours, extra} = closedStartParts(fast === true, hours);
+  return addBusinessHours(nextOpenTime(start), (anchorHours + extra) / 2);
+}
+
+/**
  * @param {number} fromMs Start (first day counted).
  * @param {number} toMs End (its day counted when the end is after that
  *   day's midnight).
@@ -272,6 +323,8 @@ module.exports = {
   isClockPaused,
   nextOpenTime,
   addBusinessHours,
+  windowDeadline,
+  windowHalfway,
   pausedKindBetween,
   closedDays,
 };

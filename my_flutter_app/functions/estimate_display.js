@@ -113,6 +113,21 @@ function estimateClarityView(estimate) {
 }
 
 /**
+ * A clarity view with no normal price and no saving: "Laawol gets my best
+ * price" shows each company's final price only (owner 2027-01-02), never a
+ * "was" from the best-price round.
+ *
+ * @param {?object} view estimateClarityView's answer.
+ * @return {?object} The same view, every normal price and saving cleared.
+ */
+function withoutSavings(view) {
+  if (!view || typeof view !== "object") return view ?? null;
+  return {...view, normalItemsCents: null, savedCents: 0, forAll: false,
+    pieces: (Array.isArray(view.pieces) ? view.pieces : []).map((line) =>
+      ({...line, normalCents: null, savedCents: 0}))};
+}
+
+/**
  * Whether the estimate's discount holds only while the customer sends
  * everything on the list (docs/DISCOUNT_FOR_EVERYTHING.md, owner
  * 2026-12-16): the business ticked it AND the customer really is shown a
@@ -148,6 +163,7 @@ module.exports = {
   normalCentsOf,
   estimateSavings,
   estimateClarityView,
+  withoutSavings,
   discountIsForAll,
   normalPriceOfRow,
 };

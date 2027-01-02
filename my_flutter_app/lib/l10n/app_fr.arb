@@ -17199,5 +17199,13 @@
   "clNoteTooLong": "La note est trop longue.",
   "@clNoteTooLong": {"description": "Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)"},
   "clNotFound": "Cet appel est introuvable.",
-  "@clNotFound": {"description": "Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)"}
+  "@clNotFound": {"description": "Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)"},
+  "lhPhotoHelps": "Une photo aide à obtenir votre prix.",
+  "@lhPhotoHelps": {"description": "Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)"},
+  "lhTimeLeftLabel": "Temps restant : {time}",
+  "@lhTimeLeftLabel": {"description": "Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)", "placeholders": {"time": {"type": "String"}}},
+  "lhPriorityLine": "Priorité : {priority}",
+  "@lhPriorityLine": {"description": "Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)", "placeholders": {"priority": {"type": "String"}}},
+  "clRangeMax": "31 jours au maximum.",
+  "@clRangeMax": {"description": "Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)"}
 }

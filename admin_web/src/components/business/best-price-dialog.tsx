@@ -10,7 +10,7 @@ import { X } from "lucide-react";
 
 import { functions } from "@/lib/firebase";
 import { currentLanguage } from "@/lib/format";
-import { answerByLine, bestPriceCheck, bestPricePayload, bestSentText, handledRefusalText, tooLowText, words, type BestPriceAsk } from "@/lib/laawol-handles";
+import { answerByLine, bestPriceCheck, bestPricePayload, bestSentText, handledRefusalText, labelled, tooLowText, words, type BestPriceAsk } from "@/lib/laawol-handles";
 import { overlayDismiss } from "@/lib/overlay-dismiss";
 import { moneyText, requestFailure } from "@/lib/package-requests";
 
@@ -65,10 +65,19 @@ export function BestPriceForm({ businessId, requestId, code = "", ask, answerByM
     <div className="lh-best">
       <strong data-no-translate>{w.bestTitle}</strong>
       <p className="lh-muted" data-no-translate>{w.bestLine}</p>
-      <p data-no-translate>{[code, `${w.yourPrice}: ${moneyText(ask.fromCents, lang)}`].filter(Boolean).join(" · ")}</p>
+      <p data-no-translate>{[code, labelled(w.yourPrice, moneyText(ask.fromCents, lang), lang)].filter(Boolean).join(" · ")}</p>
       <label className="pkr-field">
         <span data-no-translate>{`${w.yourPrice} ($)`}</span>
-        <input data-no-translate inputMode="decimal" onChange={(event) => setTyped(event.target.value)} value={typed} />
+        <input
+          data-no-translate
+          inputMode="decimal"
+          onChange={(event) => {
+            setTyped(event.target.value);
+            // An old "too low" / "not lower" line goes as soon as the amount changes.
+            setError("");
+          }}
+          value={typed}
+        />
       </label>
       {error && <p className="customer-field-error" data-no-translate role="alert">{error}</p>}
       <button className="primary-button" data-loading={busy === "lower"} disabled={!enabled || busy !== ""} onClick={() => void answer("lower")} type="button">

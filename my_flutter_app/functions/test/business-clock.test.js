@@ -7,6 +7,8 @@ const clock = require("../business_clock");
 // 10:00 on a New York date (no test day here changes its clocks).
 const ny = (key, hh = 0, mm = 0) => clock.midnightOf(key) +
   (hh * 60 + mm) * 60 * 1000;
+const pausedKindOf = (key, hh, hours) => clock.pausedKindBetween(
+    ny(key, hh), clock.windowDeadline(ny(key, hh), hours, false));
 const local = (ms) => new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York", hourCycle: "h23", year: "numeric",
   month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
@@ -102,6 +104,46 @@ describe("addBusinessHours", () => {
   it("half windows land on open time too", () => {
     assert.equal(add("2027-01-04", 10, 0, 12), ny("2027-01-04", 22));
     assert.equal(add("2027-01-08", 21, 0, 3), ny("2027-01-09"));
+  });
+});
+
+describe("windowDeadline (owner 2027-01-02: a closed-day start ends the " +
+    "next open day at 6:00 PM, Fastest 12:00 PM)", () => {
+  const due = (key, hh, hours, fast) => clock.windowDeadline(ny(key, hh),
+      hours, fast);
+  it("Sat 01/02 11:00: 24 h -> Mon 01/04 6:00 PM, Fastest -> 12:00 PM",
+      () => {
+        assert.equal(due("2027-01-02", 11, 24, false), ny("2027-01-04", 18));
+        assert.equal(due("2027-01-02", 11, 6, true), ny("2027-01-04", 12));
+        // The client twins give the same instant (ISO in their tests).
+        assert.equal(new Date(due("2027-01-02", 11, 6, true)).toISOString(),
+            "2027-01-04T17:00:00.000Z");
+        assert.equal(pausedKindOf("2027-01-02", 11, 24), "weekend");
+      });
+  it("a Monday holiday (MLK 01/18/2027): the next open day is Tuesday", () => {
+    assert.equal(due("2027-01-18", 9, 24, false), ny("2027-01-19", 18));
+    assert.equal(due("2027-01-18", 9, 6, true), ny("2027-01-19", 12));
+    assert.equal(due("2027-01-16", 10, 24, false), ny("2027-01-19", 18));
+  });
+  it("a Friday-evening start keeps the normal rule: the clock pauses " +
+      "over the weekend", () => {
+    assert.equal(due("2027-01-08", 21, 24, false), ny("2027-01-11", 21));
+    assert.equal(due("2027-01-08", 21, 6, true), ny("2027-01-11", 3));
+    assert.equal(due("2027-01-08", 18, 24, false), ny("2027-01-11", 18));
+  });
+  it("an open-day start is addBusinessHours", () => {
+    assert.equal(due("2027-01-04", 10, 24, false), ny("2027-01-05", 10));
+  });
+  it("a longer window adds its extra open hours after 6:00 PM", () => {
+    assert.equal(due("2027-01-02", 11, 30, false), ny("2027-01-05"));
+  });
+  it("halfway: half the open hours from where the clock runs", () => {
+    assert.equal(clock.windowHalfway(ny("2027-01-02", 11), 24, false),
+        ny("2027-01-04", 9));
+    assert.equal(clock.windowHalfway(ny("2027-01-02", 11), 6, true),
+        ny("2027-01-04", 6));
+    assert.equal(clock.windowHalfway(ny("2027-01-04", 10), 24, false),
+        ny("2027-01-04", 22));
   });
 });
 

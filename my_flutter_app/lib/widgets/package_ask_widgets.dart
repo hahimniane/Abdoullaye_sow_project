@@ -141,7 +141,8 @@ class AskOpenBlock extends StatelessWidget {
               icon: Icons.groups_outlined,
               // One company alone is asked: never "1 businesses", and it is
               // not told that it is alone (docs/HIDE_BUSINESS_NAMES.md).
-              label: ask.count == 1
+              // Laawol collects the prices: no company count either.
+              label: ask.count == 1 || request.isHandled
                   ? l10n.hbnPriceRequest
                   : simple
                   ? l10n.brsCompanies(ask.count)

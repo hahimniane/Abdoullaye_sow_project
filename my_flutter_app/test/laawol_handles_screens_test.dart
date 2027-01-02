@@ -9,6 +9,8 @@ import 'package:my_flutter_app/services/package_requests.dart';
 import 'package:my_flutter_app/theme/app_theme.dart';
 import 'package:my_flutter_app/widgets/best_price_sheet.dart';
 import 'package:my_flutter_app/widgets/handled_countdown.dart';
+import 'package:my_flutter_app/widgets/package_ask_widgets.dart';
+import 'package:my_flutter_app/widgets/package_form_clarity_widgets.dart';
 
 import 'fixtures/fake_package_requests.dart';
 import 'fixtures/request_steps.dart';
@@ -195,6 +197,8 @@ void main() {
       await _tap(tester, 'handled-priority:fast');
       await _tap(tester, 'handled-ready:yes');
       expect(find.byKey(const Key('ask-send')), findsOneWidget);
+      // Say less: nothing about how companies answer above Send.
+      expect(find.byKey(const Key('request-trust-line')), findsNothing);
       await _type(tester, 'request-sender-name', 'Fatou Diallo');
       await _type(tester, 'request-receiver-name', 'Mariama Bah');
       await _type(tester, 'request-receiver-phone', '621234567');
@@ -323,17 +327,21 @@ void main() {
         locale: locale,
         width: 320,
       );
-      await tester.enterText(
-        find.byKey(const Key('best-price-input')),
-        '100',
-      );
+      await tester.enterText(find.byKey(const Key('best-price-input')), '100');
+      await tester.enterText(find.byKey(const Key('best-price-input')), '150');
       await tester.tap(find.byKey(const Key('best-price-send')));
       await tester.pumpAndSettle();
       expect(fake.of('answerBetterPrice'), isEmpty);
-      await tester.enterText(
-        find.byKey(const Key('best-price-input')),
-        '180',
-      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byKey(const Key('best-price-card'))),
+      )!;
+      final tooLow = l10n.lhErrBestPriceTooLow(formatRequestCents(16000));
+      expect(find.text(tooLow), findsOneWidget);
+      // The error goes as soon as the amount is edited.
+      await tester.enterText(find.byKey(const Key('best-price-input')), '15');
+      await tester.pump();
+      expect(find.text(tooLow), findsNothing);
+      await tester.enterText(find.byKey(const Key('best-price-input')), '180');
       await tester.tap(find.byKey(const Key('best-price-send')));
       await tester.pumpAndSettle();
       expect(fake.of('answerBetterPrice').single['cents'], 18000);
@@ -341,4 +349,70 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final locale in const [Locale('en'), Locale('fr')]) {
+    testWidgets('weekend, $locale: one line says when, not two', (
+      tester,
+    ) async {
+      final fake = FakePackageRequests()
+        ..askByToken = _parsed({
+          ..._waiting,
+          'deadline': '2027-01-04T23:00:00Z',
+          'pausedKind': 'weekend',
+        });
+      await _pump(
+        tester,
+        PackageAskScreen(
+          token: 'ask_tok',
+          service: fake,
+          clock: () => DateTime.utc(2027, 1, 2, 16),
+        ),
+        locale: locale,
+        width: 320,
+      );
+      final line = tester.widget<Text>(find.byKey(const Key('handled-by')));
+      expect(
+        line.data,
+        locale.languageCode == 'fr'
+            ? "Week-end : votre prix d'ici lundi 18:00."
+            : 'Weekend: your price by Monday 6:00 PM.',
+      );
+      expect(find.textContaining(RegExp(r'^(By|D.ici) ')), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('photo pop-up on Laawol\'s path, $locale', (tester) async {
+      await _pump(
+        tester,
+        const Scaffold(body: PhotoReminderSheet(handled: true)),
+        locale: locale,
+        width: 320,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('photo-reminder-body'))).data,
+        locale.languageCode == 'fr'
+            ? 'Une photo aide à obtenir votre prix.'
+            : 'A photo helps get your price.',
+      );
+      expect(find.textContaining('business'), findsNothing);
+      expect(find.textContaining('entreprise'), findsNothing);
+    });
+  }
+
+  testWidgets('a handled request says no company count', (tester) async {
+    final request = PackageRequest.fromMap('r1', {
+      'code': 'R-ABCDE',
+      'askId': 'ask1',
+      'handledBy': 'laawol',
+      'handling': {'by': 'laawol', 'ready': true},
+      'ask': {'state': 'open', 'count': 3},
+    });
+    await _pump(tester, Scaffold(body: AskOpenBlock(request: request)));
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(AskOpenBlock)),
+    )!;
+    expect(find.text(l10n.hbnPriceRequest), findsOneWidget);
+    expect(find.text(l10n.askOpenTo(3)), findsNothing);
+  });
 }

@@ -104,7 +104,7 @@ class _HandledCountdownState extends State<HandledCountdown> {
     }
     final parts = countdownParts(_left);
     return Semantics(
-      label: '${l10n.lhTimeLeft}: ${parts.hours}:${parts.minutes}',
+      label: l10n.lhTimeLeftLabel('${parts.hours}:${parts.minutes}'),
       child: ExcludeSemantics(
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -215,6 +215,28 @@ class LaawolReachButtons extends StatelessWidget {
   }
 }
 
+/// The one line under the countdown (see [handledDeadlineLine]).
+String handledDeadlineText(
+  AppLocalizations l10n,
+  HandledAskView view,
+  DateTime deadline,
+  String locale,
+) => switch (handledDeadlineLine(
+  extended: view.extended,
+  pausedKind: view.pausedKind,
+)) {
+  HandledDeadlineLine.later => l10n.lhLaterBy(
+    handledDateTimeText(deadline, locale),
+  ),
+  HandledDeadlineLine.weekend => l10n.lhWeekendBy(
+    handledDayTimeText(deadline, locale),
+  ),
+  HandledDeadlineLine.holiday => l10n.lhHolidayBy(
+    handledDayTimeText(deadline, locale),
+  ),
+  HandledDeadlineLine.by => l10n.lhBy(handledDateTimeText(deadline, locale)),
+};
+
 /// Everything the customer sees while Laawol collects the prices.
 class HandledWaitingView extends StatelessWidget {
   const HandledWaitingView({
@@ -270,9 +292,7 @@ class HandledWaitingView extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            view.extended
-                ? l10n.lhLaterBy(handledDateTimeText(deadline, locale))
-                : l10n.lhBy(handledDateTimeText(deadline, locale)),
+            handledDeadlineText(l10n, view, deadline, locale),
             key: const Key('handled-by'),
             textAlign: TextAlign.center,
             style: const TextStyle(

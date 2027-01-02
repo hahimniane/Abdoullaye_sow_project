@@ -356,7 +356,8 @@ class AskOffer {
     this.businessPhoneE164 = '',
   });
 
-  factory AskOffer.fromMap(Object? value) {
+  /// [handled]: the ask is Laawol's, so only the final price shows.
+  factory AskOffer.fromMap(Object? value, {bool handled = false}) {
     final m = _map(value);
     return AskOffer(
       requestId: _text(m['requestId']),
@@ -389,7 +390,9 @@ class AskOffer {
           if (AskQuestion.fromMap(q) case final AskQuestion x) x,
       ],
       when: AskWhen.fromMap(m['when']),
-      clarity: clarityOf(m['clarity']),
+      clarity: handled
+          ? withoutSavings(clarityOf(m['clarity']))
+          : clarityOf(m['clarity']),
       declined: AskDeclinedLine.listOf(m['declined']),
       takesCount: _int(_map(m['takes'])['count']),
       takesOf: _int(_map(m['takes'])['of']),
@@ -667,7 +670,7 @@ class PackageAsk {
       now: serverNow,
       offers: [
         for (final o in _list(m['offers']))
-          if (o is Map) AskOffer.fromMap(o),
+          if (o is Map) AskOffer.fromMap(o, handled: m['handling'] is Map),
       ],
       chosen: AskChosen.fromMap(m['chosen']),
       canChoose: _bool(m['canChoose']),
@@ -756,6 +759,13 @@ class PackageAsk {
   /// Laawol collects the prices and gives one (docs/LAAWOL_HANDLES.md);
   /// null for an ordinary ask.
   final HandledAskView? handling;
+
+  /// The code the customer is shown for the chosen company: the ask's L-
+  /// code on a handled ask (never the company's R- code).
+  String get chosenCode {
+    final code = handling?.code ?? '';
+    return code.isNotEmpty ? code : (chosen?.code ?? '');
+  }
 
   /// Nobody sent a price yet and nothing may be said about who was asked:
   /// there is nothing to sort, hold or choose.

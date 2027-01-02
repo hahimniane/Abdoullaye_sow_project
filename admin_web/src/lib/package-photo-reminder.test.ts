@@ -101,6 +101,12 @@ test("the dialog says what the owner wrote, in both languages", () => {
   assert.match(fr.body, /^Pas de photo de : Grande boîte\./);
 });
 
+test("on the Laawol path the dialog says nothing about how the companies work", () => {
+  assert.equal(photoReminderCopy(["Large box"], "en", true).body, "No photo of: Large box. A photo helps get your price.");
+  assert.equal(photoReminderCopy(["Grande boîte"], "fr", true).body, "Pas de photo de : Grande boîte. Une photo aide à obtenir votre prix.");
+  assert.equal(photoReminderCopy(["Large box"], "en", true).title, "Add a photo first?");
+});
+
 test("send now, add the photo later: the words, in both languages, with no numbers", () => {
   const en = photoLaterCopy("en");
   assert.equal(en.sendLater, "Send now, add the photo later");

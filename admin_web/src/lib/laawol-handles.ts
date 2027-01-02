@@ -9,7 +9,7 @@
  * Pure: no React, no Firebase, no clock of its own.
  */
 
-import { addBusinessHours, pausedKindBetween, ZONE, type PausedKind } from "./business-clock.ts";
+import { pausedKindBetween, windowDeadline, ZONE, type PausedKind } from "./business-clock.ts";
 import { askAllPayload, type AskAllPayload } from "./package-ask-form.ts";
 import { itemKey, type SendDraft, type ShipMode } from "./package-compare.ts";
 import { moneyText, type Lang, type RequestOption } from "./package-requests.ts";
@@ -220,7 +220,7 @@ export function pausedLine(kind: PausedKind, deadlineMs: number, lang: Lang): st
 /** The line above Send: computed from the window the customer is about to start, "" when it crosses no closed day. */
 export function lastScreenLine(gate: HandlesGate, priority: Priority, nowMs: number, lang: Lang): string {
   const hours = priority === "fast" ? gate.fastWindowHours : gate.windowHours;
-  const deadline = addBusinessHours(nowMs, hours, gate.closedDays);
+  const deadline = windowDeadline(nowMs, hours, priority === "fast", gate.closedDays);
   return pausedLine(pausedKindBetween(nowMs, deadline, gate.closedDays), deadline, lang);
 }
 
@@ -345,6 +345,21 @@ export function byText(ms: number, lang: Lang): string {
 
 export function laterText(ms: number, lang: Lang): string {
   return lang === "fr" ? `Votre prix arrivera d'ici ${dateTimeText(ms, lang)}` : `Your price will come by ${dateTimeText(ms, lang)}`;
+}
+
+/**
+ * The one line under the countdown: the weekend / holiday line and "By <time>" name the same moment, so only one
+ * shows. Extended: "Your price will come by <time>"; else the weekend / holiday line; else "By <time>".
+ */
+export function deadlineLine(kind: PausedKind, deadlineMs: number, extended: boolean, lang: Lang): string {
+  if (!deadlineMs) return "";
+  if (extended) return laterText(deadlineMs, lang);
+  return pausedLine(kind, deadlineMs, lang) || byText(deadlineMs, lang);
+}
+
+/** "Your price: $140.00" / "Votre prix : 140,00 $": French puts a space before the colon. */
+export function labelled(label: string, value: string, lang: Lang): string {
+  return `${label}${lang === "fr" ? " : " : ": "}${value}`;
 }
 
 /** "Arrives in about 14 to 21 days", "" without a range. */

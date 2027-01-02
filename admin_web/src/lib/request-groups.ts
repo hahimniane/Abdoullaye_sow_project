@@ -253,6 +253,8 @@ export function closedLineText(line: ClosedLine, lang: Lang): string {
 
 /** The result tile: "Lowest of 2" (green) or "2nd lowest of 3"; null without a rank. */
 export function closedResultTile(request: unknown, lang: Lang): { text: string; good: boolean } | null {
+  // Laawol collected the prices (docs/LAAWOL_HANDLES.md): the company is not told where its price ranked.
+  if (asRow(request).handledBy === "laawol" || asRow(asRow(request).handling).by === "laawol") return null;
   const rank = asRow(asRow(asRow(request).ask).rank);
   const position = Number(rank.position);
   const of = Number(rank.of);

@@ -18,7 +18,8 @@ const requestMessages = require("./request_messages");
 const packageBargain = require("./package_bargain");
 const packagePerKg = require("./package_per_kg");
 const arriveBy = require("./arrive_by");
-const {estimateClarityView} = require("./estimate_display");
+const {estimateClarityView, withoutSavings} =
+  require("./estimate_display");
 const {businessPhoneE164} = require("./business_phone");
 // Loaded when used: laawol_handles.js loads this module itself.
 const handles = () => require("./laawol_handles");
@@ -708,6 +709,18 @@ function ranks(children) {
 }
 
 /**
+ * The ranks to write on the children when an ask ends or is chosen: none on
+ * an ask Laawol handles (a company never learns where its price stood).
+ *
+ * @param {object} ask The ask.
+ * @param {object[]} children `{id, ...request}` of every business.
+ * @return {object} As ranks(), or {}.
+ */
+function ranksFor(ask, children) {
+  return handles().isHandled(ask) ? {} : ranks(children);
+}
+
+/**
  * The usual price range of a load, from what customers chose.
  *
  * @param {object[]} rows `{itemsCents, businessId, void?}` of one country,
@@ -949,8 +962,10 @@ function askView(ask, children, extras, nowMs) {
           fromCents: r.fromCents, toCents: r.toCents, reason: r.reason,
           text: r.text, at: iso(r.atMs)})) : [],
         // docs/PRICE_CLARITY.md: Free / quoted lines, normal price, saving.
-        clarity: estimate ?
-          estimateClarityView(estimate) : null,
+        // Laawol handles it: the final price only, no "was" / "you save".
+        clarity: estimate ? (handled ?
+          withoutSavings(estimateClarityView(estimate)) :
+          estimateClarityView(estimate)) : null,
         perKg: packagePerKg.perKgView(estimate),
         note: estimate ? [estimate.perKg && extras?.perKgAware !== true ?
           packagePerKg.plainNote(estimate, ask.language) : "",
@@ -1052,7 +1067,8 @@ function askView(ask, children, extras, nowMs) {
       businessPhoneE164: businessPhoneE164(plain(
           extras?.chosenBusinessPhone).slice(0, 40)),
       token: plain(chosenChild.token),
-      code: plain(chosenChild.code).slice(0, 20),
+      // Laawol handles it: the customer knows the request by its L- code.
+      code: handles().customerCode(chosenChild).slice(0, 20),
       status: plain(chosenChild.status),
       totalCents: Number(chosenChild.estimate?.totalCents) || 0,
       perKg: packagePerKg.perKgView(chosenChild.estimate),
@@ -1359,7 +1375,9 @@ function askNotificationText(event, child, language, extra = {}) {
   const area = plain(child?.ask?.areaLabel);
   const who = plain(child?.sender?.name).slice(0, 60) ||
     (fr ? "Un client" : "A customer");
-  const rank = rankText(extra?.rank || child?.ask?.rank, lang);
+  // Laawol handles it: never where the price ranked.
+  const rank = handles().isHandled(child) ? "" :
+    rankText(extra?.rank || child?.ask?.rank, lang);
   const join = (...parts) => parts.filter(Boolean).join(" · ");
   const zone = child?.timeZone;
   const by = Number(child?.ask?.answerByMs) > 0 ?
@@ -1367,7 +1385,9 @@ function askNotificationText(event, child, language, extra = {}) {
   switch (event) {
     case "ask_new":
       return {
-        title: count === 1 ? (fr ? "Nouvelle demande de prix" :
+        // One company alone, or Laawol handles it: no count.
+        title: count === 1 || handles().isHandled(child) ?
+          (fr ? "Nouvelle demande de prix" :
           "New price request") :
           fr ? `Nouvelle demande ouverte à ${count} entreprises` :
           `New request open to ${count} businesses`,
@@ -1439,6 +1459,7 @@ module.exports = {
   askStep,
   chooseDecision,
   handledPricesShown,
+  ranksFor,
   priceSendRefusal,
   questionRefusal,
   QUESTION_ASKS,

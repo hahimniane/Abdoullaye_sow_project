@@ -190,6 +190,16 @@ function isAccepted(row) {
 }
 
 /**
+ * @param {?object} ask A handled ask (docs/LAAWOL_HANDLES.md §3).
+ * @return {number} When its one price reached the customer: sent, or agreed
+ *   on the phone; 0 while it is held.
+ */
+function handledSentAtMs(ask) {
+  const h = ask?.handling || {};
+  return ms(h.sentAtMs) || ms(h.agreed?.atMs);
+}
+
+/**
  * One entry per customer request (admin_requests.buildRequests), with what
  * the dashboard needs worked out once.
  *
@@ -205,7 +215,11 @@ function customerRequests(requests, {contacts, asks, tests}) {
       real.map((row) => ({id: row.id, data: row})), {contacts, asks, tests});
   return entries.filter((entry) => !entry.test).map((entry) => {
     const rows = entry.companies.map((c) => byId.get(c.requestId));
-    const prices = rows.map(insights.firstEstimateMs).filter((at) => at > 0);
+    // "Laawol gets my best price": the companies' prices are held, so the
+    // customer got a price only once Laawol sent the result.
+    const prices = entry.handledBy === "laawol" ?
+      [handledSentAtMs(asks?.[entry.askId])].filter((at) => at > 0) :
+      rows.map(insights.firstEstimateMs).filter((at) => at > 0);
     const deal = rows.find(isAccepted) || null;
     return {
       ...entry,

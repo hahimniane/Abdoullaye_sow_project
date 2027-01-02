@@ -158,6 +158,9 @@ test("the result tile is green only for the lowest price", () => {
   assert.deepEqual(closedResultTile({ ask: { rank: { position: 1, of: 2 } } }, "fr"), { text: "Le plus bas sur 2", good: true });
   assert.equal(closedResultTile({ ask: { rank: { position: 1, of: 1 } } }, "en"), null);
   assert.equal(closedResultTile({ ask: {} }, "en"), null);
+  // Laawol collected the prices: no rank for the company (docs/LAAWOL_HANDLES.md).
+  assert.equal(closedResultTile({ handledBy: "laawol", ask: { rank: { position: 1, of: 3 } } }, "en"), null);
+  assert.equal(closedResultTile({ handling: { by: "laawol" }, ask: { rank: { position: 2, of: 3 } } }, "en"), null);
 });
 
 test("the 3-step progress", () => {

@@ -115,6 +115,21 @@ void main() {
     );
   });
 
+  test('a range over 31 days is said, not cut silently', () {
+    expect(
+      callRangeTooLong(DateTime(2027, 1, 1), DateTime(2027, 1, 31)),
+      isFalse,
+    );
+    expect(
+      callRangeTooLong(DateTime(2027, 1, 1), DateTime(2027, 2, 1)),
+      isTrue,
+    );
+    expect(
+      callRangeTooLong(DateTime(2027, 1, 4), DateTime(2027, 1, 4)),
+      isFalse,
+    );
+  });
+
   test('a date range is New York days, at most 31', () {
     final one = callRangeMs(DateTime(2027, 1, 4), DateTime(2027, 1, 4));
     expect(one.fromMs, DateTime.utc(2027, 1, 4, 5).millisecondsSinceEpoch);

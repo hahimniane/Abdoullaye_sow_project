@@ -40,6 +40,34 @@ DateTime addBusinessHours(DateTime start, int hours, Set<String> closedDays) {
   return at.add(left);
 }
 
+/// When a handled request's answer time ends (docs/LAAWOL_HANDLES.md §5).
+/// A window that starts on an open day keeps today's rule: [hours] of open
+/// time. One that starts on a closed day ends on the next open day at
+/// 6:00 PM New York time, 12:00 PM for Fastest ([fast]); a longer window
+/// adds its extra open hours after that. Same rule as the server's and the
+/// website's `windowDeadline`.
+DateTime windowDeadline(
+  DateTime start,
+  int hours,
+  bool fast,
+  Set<String> closedDays,
+) {
+  if (!closedDays.contains(nyDateKey(start))) {
+    return addBusinessHours(start, hours, closedDays);
+  }
+  final wall = easternWall(start);
+  var day = DateTime.utc(wall.year, wall.month, wall.day);
+  // Bounded: a list of closed days can never keep the clock shut forever.
+  for (var guard = 0; guard < 400 && closedDays.contains(_key(day)); guard++) {
+    day = DateTime.utc(day.year, day.month, day.day + 1);
+  }
+  final anchorHours = fast ? 12 : 18;
+  final base = fast ? 6 : 24;
+  final anchor = easternMidnightUtc(day).add(Duration(hours: anchorHours));
+  final extra = hours - base;
+  return extra > 0 ? addBusinessHours(anchor, extra, closedDays) : anchor;
+}
+
 /// Why the time between [start] and [end] is longer than it looks: `weekend`
 /// when a Saturday or Sunday is crossed, `holiday` when only another closed
 /// day is, '' when none.

@@ -423,3 +423,23 @@ test("a question about one item is read in the customer's language and knows wha
   // A question from before item questions: words only, answered.
   assert.deepEqual([old.pieceId, old.asks, old.answered, questionWantsWords(old), questionWantsPhoto(old)], ["", [], true, false, false]);
 });
+
+// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md, e2e fixes 2027-01-02): final prices only, the Laawol code.
+test("a handled ask shows each company's final price with no normal price or saving, and the L- code", () => {
+  const clarity = { oneTotal: true, normalItemsCents: 14000, savedCents: 1200, forAll: true,
+    pieces: [{ id: "p1", cents: 12800, free: false, quoted: true, normalCents: 14000, savedCents: 1200 }] };
+  const handling = { priority: "both", ready: true, code: "L-7K3QXA", phase: "result", deadline: "2027-01-04T23:00:00.000Z",
+    result: { requestId: "r-a", tag: "both", otherCount: 1 } };
+  const handled = view({ handling, offers: [offer("a", { totalCents: 12800, clarity }), offer("b", { totalCents: 14000, clarity })] });
+  for (const o of handled.offers) {
+    assert.equal(o.clarity?.savedCents, 0);
+    assert.equal(o.clarity?.normalItemsCents, null);
+    assert.equal(o.clarity?.forAll, false);
+    assert.deepEqual(o.clarity?.lines.map((l) => [l.normalCents, l.savedCents]), [[null, 0]]);
+  }
+  // An ordinary ask keeps its saving.
+  assert.equal(view({ offers: [offer("a", { clarity })] }).offers[0].clarity?.savedCents, 1200);
+  const chosen = view({ handling: { ...handling, phase: "closed" }, status: "chosen", chosen: { requestId: "r-a", businessName: "Company A", code: "R-ABC12" } });
+  assert.equal(chosen.chosen?.code, "L-7K3QXA");
+  assert.equal(view({ status: "chosen", chosen: { requestId: "r-a", businessName: "Company A", code: "R-ABC12" } }).chosen?.code, "R-ABC12");
+});

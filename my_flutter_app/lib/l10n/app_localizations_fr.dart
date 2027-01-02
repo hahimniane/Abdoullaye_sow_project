@@ -30133,4 +30133,20 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get clNotFound => 'Cet appel est introuvable.';
+
+  @override
+  String get lhPhotoHelps => 'Une photo aide à obtenir votre prix.';
+
+  @override
+  String lhTimeLeftLabel(String time) {
+    return 'Temps restant : $time';
+  }
+
+  @override
+  String lhPriorityLine(String priority) {
+    return 'Priorité : $priority';
+  }
+
+  @override
+  String get clRangeMax => '31 jours au maximum.';
 }

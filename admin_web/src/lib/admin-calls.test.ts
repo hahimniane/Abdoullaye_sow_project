@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { NO_CALL_FILTERS, callRange, companiesIn, filterCalls, parseCalls, resultText, totalsText, whoText } from "./admin-calls.ts";
+import { NO_CALL_FILTERS, callRange, callsWords, companiesIn, filterCalls, parseCalls, rangeTooLong, resultText, totalsText, whoText } from "./admin-calls.ts";
 
 const page = parseCalls({
   rows: [
@@ -39,6 +39,15 @@ test("date ranges are New York days, at most 31", () => {
   assert.equal(callRange("custom", now, "", ""), null);
   const long = callRange("custom", now, "2026-01-01", "2027-01-01")!;
   assert.ok(long.toMs - long.fromMs < 31 * 86_400_000);
+});
+
+test("a custom range over 31 days is said, not cut silently", () => {
+  assert.equal(rangeTooLong("2027-01-01", "2027-01-31"), false, "31 days");
+  assert.equal(rangeTooLong("2027-01-01", "2027-02-01"), true, "32 days");
+  assert.equal(rangeTooLong("2026-01-01", "2027-01-01"), true);
+  assert.equal(rangeTooLong("", "2027-01-01"), false, "incomplete: nothing to say yet");
+  assert.equal(callsWords("en").rangeTooLong, "Up to 31 days at a time.");
+  assert.equal(callsWords("fr").rangeTooLong, "31 jours au maximum.");
 });
 
 // Copied from the server: call_log.js callLogRow / tapLogRow / totalsOf (docs/LAAWOL_HANDLES.md §12).
