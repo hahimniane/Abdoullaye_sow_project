@@ -79,6 +79,9 @@ import 'services/fleet_tabs.dart' show FleetTab;
 import 'screens/my_package_requests_screen.dart';
 import 'screens/points_screen.dart';
 import 'screens/package_result_screen.dart';
+import 'screens/laawol_call_log_screen.dart';
+import 'screens/laawol_handles_admin_screen.dart';
+import 'screens/laawol_handles_detail_screen.dart';
 import 'screens/package_ask_screen.dart';
 import 'screens/package_request_detail_screen.dart';
 import 'screens/package_request_form_screen.dart';
@@ -577,6 +580,15 @@ class MyApp extends StatelessWidget {
                   token: args is PackageAskArguments ? args.token : '',
                 );
               },
+              // Super admins (docs/LAAWOL_HANDLES.md §7, §13); the server
+              // refuses anyone else.
+              '/laawol-handles': (context) {
+                final args = ModalRoute.of(context)?.settings.arguments;
+                return args is LaawolHandlesArguments && args.askId.isNotEmpty
+                    ? LaawolHandlesDetailScreen(askId: args.askId)
+                    : const LaawolHandlesAdminScreen();
+              },
+              '/laawol-call-log': (context) => const LaawolCallLogScreen(),
               '/user-management': (context) => const UserManagementScreen(),
               '/add-staff': (context) => const AddStaffScreen(),
               '/business-support': (context) =>

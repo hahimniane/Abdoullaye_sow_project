@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_flutter_app/screens/laawol_handles_admin_screen.dart';
 import 'package:my_flutter_app/screens/review_composer_screen.dart';
 import 'package:my_flutter_app/screens/tracking_screen.dart';
 import 'package:my_flutter_app/services/notification_routing.dart';
@@ -10,6 +11,23 @@ void main() {
   businessRoutingTests();
   phoneReportedRoutingTests();
   group('routeForNotificationData', () {
+    test('opens the ask page and Laawol handles it', () {
+      expect(
+        routeForNotificationData({
+          'type': 'package_ask',
+          'askToken': 'ask_tok',
+        })?.name,
+        '/package-ask',
+      );
+      expect(routeForNotificationData({'type': 'package_ask'}), isNull);
+      final route = routeForNotificationData({
+        'type': 'laawol_handles',
+        'askId': 'a1',
+      });
+      expect(route?.name, '/laawol-handles');
+      expect((route?.arguments as LaawolHandlesArguments).askId, 'a1');
+    });
+
     test('routes a car purchase update to My purchases', () {
       final route = routeForNotificationData({
         'type': 'car_purchase_status',

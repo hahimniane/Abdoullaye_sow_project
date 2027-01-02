@@ -8,6 +8,7 @@ import '../data/country_catalog.dart' show localizedCountryNameById;
 import '../services/arrive_by.dart';
 import '../services/business_phone.dart';
 import '../services/eastern_clock.dart' show easternWall, shopToday;
+import '../services/laawol_handles.dart';
 import '../services/laawol_calls.dart'
     show LaawolCallSetup, LaawolCallSource;
 import '../services/package_asks.dart';
@@ -25,6 +26,8 @@ import '../widgets/app_snackbars.dart';
 import '../widgets/arrive_by_widgets.dart';
 import '../widgets/business_phone_widgets.dart';
 import '../widgets/day_picker.dart';
+import '../widgets/handled_countdown.dart';
+import '../widgets/handled_result_card.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_bargain_widgets.dart';
@@ -536,6 +539,9 @@ class _PackageAskScreenState extends State<PackageAskScreen>
   /// "Choose another business" was tapped on a chosen ask.
   bool _switching = false;
 
+  /// "See the other prices" was tapped on Laawol's result.
+  bool _showOthers = false;
+
   /// "Sign in to see their phone number" was tapped: the sign-in is open.
   bool _signingIn = false;
 
@@ -1007,13 +1013,18 @@ class _PackageAskScreenState extends State<PackageAskScreen>
             48,
           ),
           children: [
-            // "How this page works" (docs/PAGE_VIDEOS.md): the prices page.
-            const PageVideoButton(
-              pageId: PageVideoIds.prices,
-              padding: EdgeInsets.only(bottom: AppSpacing.md),
-            ),
+            // "How this page works" (docs/PAGE_VIDEOS.md): the prices page,
+            // which explains comparing: not on Laawol's one price.
+            if (ask.handling == null)
+              const PageVideoButton(
+                pageId: PageVideoIds.prices,
+                padding: EdgeInsets.only(bottom: AppSpacing.md),
+              ),
             ...switch (ask.status) {
-              AskStatus.open => _openView(l10n, ask),
+              AskStatus.open =>
+                ask.handling == null
+                    ? _openView(l10n, ask)
+                    : _handledView(l10n, ask, ask.handling!),
               AskStatus.chosen => _chosenView(l10n, ask),
               AskStatus.ended || AskStatus.cancelled => _endedView(l10n, ask),
             },
@@ -1026,7 +1037,9 @@ class _PackageAskScreenState extends State<PackageAskScreen>
       body: Column(
         children: [
           RequestPageHeader(
-            title: l10n.askPageTitle,
+            title: ask?.handling != null
+                ? l10n.lhYourPrice
+                : l10n.askPageTitle,
             subtitle: ask != null && ask.destinationName.isNotEmpty
                 ? localizedCountryNameById(
                     ask.destinationId,
@@ -1138,28 +1151,7 @@ class _PackageAskScreenState extends State<PackageAskScreen>
       if (ask.priced.where((o) => o.perKg != null).firstOrNull
           case final AskOffer kg)
         PerKgWeighNote(known: kg.perKg!.weightKnown),
-      for (final offer in offers)
-        AskOfferCard(
-          key: ValueKey('ask-offer:${offer.requestId}'),
-          offer: offer,
-          highlights: highlights,
-          collect: ask.isCollect,
-          neededBy: ask.neededBy,
-          locale: locale,
-          canChoose: ask.canChoose,
-          phonesNeedSignIn: ask.phonesNeedSignIn,
-          callsOn: ask.callsOn,
-          calls: _calls(ask, LaawolCallSource.offer),
-          onSignIn: _signingIn ? null : _signIn,
-          openLink: widget.openLink,
-          busy: _busy,
-          answerField: _answerField,
-          onChoose: () => _choose(offer),
-          onAnswer: (q) => _sendAnswer(offer, q),
-          onQuestionPhoto: (q) => _sendQuestionPhoto(offer, q),
-          onBargain: () => _askBetter(offer),
-          onTalk: () => _talk(offer),
-        ),
+      for (final offer in offers) _offerCard(ask, offer, highlights, locale),
       if (!stillAsking) ...[
         const SizedBox(height: AppSpacing.sm),
         Text(
@@ -1172,22 +1164,127 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           ),
         ),
       ],
-      if (ask.canCancel)
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.md),
-          child: TextButton(
-            key: const Key('ask-cancel'),
-            style: TextButton.styleFrom(foregroundColor: AppColors.errorRed),
-            onPressed: _busy.isEmpty ? _cancel : null,
-            child: _busy == 'cancel'
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(l10n.askCancel),
-          ),
+      if (ask.canCancel) _cancelButton(l10n),
+    ];
+  }
+
+  Widget _cancelButton(AppLocalizations l10n) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.md),
+    child: TextButton(
+      key: const Key('ask-cancel'),
+      style: TextButton.styleFrom(foregroundColor: AppColors.errorRed),
+      onPressed: _busy.isEmpty ? _cancel : null,
+      child: _busy == 'cancel'
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Text(l10n.askCancel),
+    ),
+  );
+
+  Widget _offerCard(
+    PackageAsk ask,
+    AskOffer offer,
+    AskHighlights highlights,
+    String locale,
+  ) => AskOfferCard(
+    key: ValueKey('ask-offer:${offer.requestId}'),
+    offer: offer,
+    highlights: highlights,
+    collect: ask.isCollect,
+    neededBy: ask.neededBy,
+    locale: locale,
+    canChoose: ask.canChoose,
+    phonesNeedSignIn: ask.phonesNeedSignIn,
+    callsOn: ask.callsOn,
+    calls: _calls(ask, LaawolCallSource.offer),
+    onSignIn: _signingIn ? null : _signIn,
+    openLink: widget.openLink,
+    busy: _busy,
+    answerField: _answerField,
+    onChoose: () => _choose(offer),
+    onAnswer: (q) => _sendAnswer(offer, q),
+    onQuestionPhoto: (q) => _sendQuestionPhoto(offer, q),
+    onBargain: () => _askBetter(offer),
+    onTalk: () => _talk(offer),
+  );
+
+  // -------------------------------------------------------------------------
+  // Laawol collects the prices (docs/LAAWOL_HANDLES.md §6): a countdown,
+  // then one price.
+  // -------------------------------------------------------------------------
+
+  List<Widget> _handledView(
+    AppLocalizations l10n,
+    PackageAsk ask,
+    HandledAskView view,
+  ) {
+    final locale = dateLocaleOf(context);
+    final highlights = AskHighlights.of(ask.offers);
+    final result = view.result;
+    final chosen = view.phase == HandledPhase.result && result != null
+        ? ask.offerOf(result.requestId)
+        : null;
+    final others = [
+      for (final o in sortOffers(ask.offers))
+        if (o.hasPrice && o.requestId != chosen?.requestId) o,
+    ];
+    return [
+      if (chosen == null)
+        HandledWaitingView(
+          view: view,
+          skew: ask.skew,
+          clock: widget.clock,
+          openLink: widget.openLink,
+          onOver: () => unawaited(_fetch()),
+        )
+      else ...[
+        const SizedBox(height: AppSpacing.md),
+        HandledResultCard(
+          offer: chosen,
+          tag: result!.tag,
+          neededBy: ask.neededBy,
+          onAccept: ask.canChoose && chosen.choosable && _busy.isEmpty
+              ? () => _choose(chosen)
+              : null,
         ),
+      ],
+      if (ask.photoAskOpen || _photoSent) ...[
+        AskPhotoLaterCard(
+          token: widget.token,
+          service: _service,
+          photoPicker: widget.photoPicker,
+          onSent: () {
+            setState(() => _photoSent = true);
+            unawaited(_fetch());
+          },
+        ),
+      ],
+      // A company that asked something still needs its answer.
+      if (chosen == null)
+        for (final o in ask.offers)
+          if (o.openQuestion != null) _offerCard(ask, o, highlights, locale),
+      if (chosen != null) ...[
+        if (chosen.openQuestion != null)
+          _offerCard(ask, chosen, highlights, locale),
+        if (others.isNotEmpty)
+          Center(
+            child: TextButton(
+              key: const Key('handled-others'),
+              onPressed: () => setState(() => _showOthers = !_showOthers),
+              child: Text(
+                _showOthers
+                    ? l10n.lhHideOthers
+                    : l10n.lhSeeOthers(others.length),
+              ),
+            ),
+          ),
+        if (_showOthers)
+          for (final o in others) _offerCard(ask, o, highlights, locale),
+      ],
+      if (ask.canCancel) _cancelButton(l10n),
     ];
   }
 

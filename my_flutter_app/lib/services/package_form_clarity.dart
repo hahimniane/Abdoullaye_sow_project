@@ -83,7 +83,7 @@ List<PhotoGap> photoGaps({
 // ---------------------------------------------------------------------------
 
 /// The form's steps in the order a customer meets them.
-enum RequestStep { where, items, handoff, compare, when, people }
+enum RequestStep { where, items, handoff, how, compare, when, people }
 
 /// The steps of the form, fixed for the whole flow so the total never
 /// shrinks (customers saw "Step 1 of 6" and later "Step 4 of 5", 12/2026).
@@ -93,14 +93,19 @@ enum RequestStep { where, items, handoff, compare, when, people }
 /// its number: the form jumps past it, and the last part is always
 /// "Step N of N". While company names are hidden ([namesHidden],
 /// docs/HIDE_BUSINESS_NAMES.md) there is nothing to compare and the day comes
-/// after a price (4). Mirrors the website's `package-progress.ts`.
+/// after a price (4). With "Laawol gets my best price" on offer
+/// ([handled], docs/LAAWOL_HANDLES.md) its three questions count as one more
+/// step, and choosing it keeps the numbers of the screens it skips. Mirrors
+/// the website's `package-progress.ts`.
 List<RequestStep> requestStepPath({
   required bool viaBusiness,
   bool namesHidden = false,
+  bool handled = false,
 }) => [
   RequestStep.where,
   RequestStep.items,
   RequestStep.handoff,
+  if (handled) RequestStep.how,
   if (viaBusiness || !namesHidden) ...[
     if (!viaBusiness) RequestStep.compare,
     RequestStep.when,
@@ -134,10 +139,12 @@ RequestProgress? requestProgressOf(
   RequestStep step, {
   required bool viaBusiness,
   bool namesHidden = false,
+  bool handled = false,
 }) {
   final path = requestStepPath(
     viaBusiness: viaBusiness,
     namesHidden: namesHidden,
+    handled: handled,
   );
   final at = path.indexOf(step);
   return at < 0 ? null : RequestProgress(at + 1, path.length);
@@ -151,8 +158,21 @@ RequestProgress? requestProgressOf(
 /// (country and Sea / Air), what is sent, how it gets to the company, only
 /// for a pickup where they pick it up, then (app 1.0.52,
 /// docs/designs/send-last-screens) who gets the request, the day, and the
-/// people with Send.
-enum RequestPage { where, items, handoff, pickup, compare, when, people }
+/// people with Send. Between the hand-over and the companies,
+/// docs/LAAWOL_HANDLES.md asks who finds the price ([RequestPage.how]) and,
+/// for Laawol, [RequestPage.priority] and [RequestPage.ready].
+enum RequestPage {
+  where,
+  items,
+  handoff,
+  pickup,
+  how,
+  priority,
+  ready,
+  compare,
+  when,
+  people,
+}
 
 /// Refusals that the "What are you sending?" screen itself shows, whoever
 /// ships it: a box with no size, no pieces, a bad count. Next there stops on
@@ -200,6 +220,9 @@ RequestStep requestStepOfPage(RequestPage page) => switch (page) {
   RequestPage.where => RequestStep.where,
   RequestPage.items => RequestStep.items,
   RequestPage.handoff || RequestPage.pickup => RequestStep.handoff,
+  RequestPage.how ||
+  RequestPage.priority ||
+  RequestPage.ready => RequestStep.how,
   RequestPage.compare => RequestStep.compare,
   RequestPage.when => RequestStep.when,
   RequestPage.people => RequestStep.people,
@@ -233,6 +256,9 @@ RequestPage settleRequestPage(
   bool companyChosen = false,
   bool skipsWhen = false,
   bool whenAnswered = false,
+  bool handled = false,
+  bool? laawol,
+  bool readyAnswered = false,
 }) {
   if (!whereAnswered) return RequestPage.where;
   var page = wanted;
@@ -243,12 +269,25 @@ RequestPage settleRequestPage(
   if (page == RequestPage.pickup && handoff != requestHandoffCollect) {
     page = RequestPage.handoff;
   }
-  if (page.index < RequestPage.compare.index) return page;
+  if (page.index < RequestPage.how.index) return page;
   if (handoff.isEmpty) return RequestPage.handoff;
   if (!pricesReady) {
     return handoff == requestHandoffCollect
         ? RequestPage.pickup
         : RequestPage.handoff;
+  }
+  // Laawol's questions (docs/LAAWOL_HANDLES.md), only while on offer.
+  final laawolPage = page == RequestPage.priority || page == RequestPage.ready;
+  if (!handled) {
+    if (page == RequestPage.how || laawolPage) page = RequestPage.compare;
+  } else {
+    if (laawol == null || page == RequestPage.how) return RequestPage.how;
+    if (laawol) {
+      // No companies and no day: the names and Send, once "ready" is said.
+      if (laawolPage) return page;
+      return readyAnswered ? RequestPage.people : RequestPage.ready;
+    }
+    if (laawolPage) page = RequestPage.compare;
   }
   if (namesHidden) return RequestPage.people;
   if (page != RequestPage.compare && !companyChosen) page = RequestPage.compare;
@@ -273,21 +312,29 @@ RequestPage? previousRequestPage(
   bool namesHidden = false,
   bool viaBusiness = false,
   bool skipsWhen = false,
+  bool handled = false,
+  bool? laawol,
 }) {
   final afterPrices = handoff == requestHandoffCollect
       ? RequestPage.pickup
       : RequestPage.handoff;
   final beforeWhen = viaBusiness ? afterPrices : RequestPage.compare;
+  final beforeCompare = handled ? RequestPage.how : afterPrices;
   return switch (page) {
     RequestPage.where => null,
     RequestPage.items => whereHasQuestion ? RequestPage.where : null,
     RequestPage.handoff => RequestPage.items,
     RequestPage.pickup => RequestPage.handoff,
-    RequestPage.compare => afterPrices,
+    RequestPage.how => afterPrices,
+    RequestPage.priority => RequestPage.how,
+    RequestPage.ready => RequestPage.priority,
+    RequestPage.compare => beforeCompare,
     RequestPage.when => beforeWhen,
     RequestPage.people =>
-      namesHidden
-          ? afterPrices
+      handled && laawol == true
+          ? RequestPage.ready
+          : namesHidden
+          ? beforeCompare
           : skipsWhen
           ? beforeWhen
           : RequestPage.when,
@@ -316,8 +363,12 @@ RequestPage requestPageOfDraftStep(
 
 /// The analytics name of the screen on show ("Send a package - pickup"):
 /// one per screen, fixed words only.
-String requestScreenName(RequestPage page) =>
-    page == RequestPage.pickup ? 'pickup' : requestStepOfPage(page).name;
+String requestScreenName(RequestPage page) => switch (page) {
+  RequestPage.pickup ||
+  RequestPage.priority ||
+  RequestPage.ready => page.name,
+  _ => requestStepOfPage(page).name,
+};
 
 /// The handoff photo buttons shown, in order: only the ways somebody here
 /// offers (a way nobody offers is hidden, never grayed).

@@ -1,3 +1,5 @@
+import '../screens/laawol_handles_admin_screen.dart' show LaawolHandlesArguments;
+import '../screens/package_ask_screen.dart' show PackageAskArguments;
 import '../screens/business_requests_screen.dart'
     show BusinessRequestsArguments;
 import '../screens/package_request_detail_screen.dart'
@@ -260,6 +262,22 @@ NotificationRoute? routeForNotificationData(
     if (business != null) return business;
   }
   switch (type) {
+    // Several businesses' prices, and Laawol's one price or "your price
+    // will come by ..." (docs/LAAWOL_HANDLES.md §4.10): the ask's page.
+    case 'package_ask':
+      final askToken = data['askToken']?.toString().trim() ?? '';
+      if (askToken.isEmpty) return null;
+      return NotificationRoute(
+        '/package-ask',
+        arguments: PackageAskArguments(token: askToken),
+      );
+    // Admins: a price is ready to check, or somebody to call.
+    case 'laawol_handles':
+      final handledAskId = data['askId']?.toString().trim() ?? '';
+      return NotificationRoute(
+        '/laawol-handles',
+        arguments: LaawolHandlesArguments(askId: handledAskId),
+      );
     case 'car_purchase_status':
       return const NotificationRoute('/my-purchases');
     case 'car_viewing_status':

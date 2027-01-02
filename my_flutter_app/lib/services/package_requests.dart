@@ -14,6 +14,7 @@
 /// is mapped from its `details.reason` (never its English `message`).
 library;
 
+import 'laawol_handles.dart';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
@@ -1102,6 +1103,8 @@ class PackageRequest {
     this.transit,
     this.canMeet,
     this.arrival,
+    this.handledBy = '',
+    this.handling,
   });
 
   factory PackageRequest.fromMap(String id, Map<String, dynamic> d) {
@@ -1198,6 +1201,8 @@ class PackageRequest {
       contactSealed: d['contactSealed'] == true,
       bargain: BargainView.fromMap(d),
       messages: RequestMessagesView.fromMap(d),
+      handledBy: _text(d['handledBy']),
+      handling: ChildHandling.fromMap(d['handling']),
       toUsBiz: ToUsBizRequest.from(d),
       toUsView: ToUsView.fromMap(d),
       neededBy: NeededBy.read(d['neededBy']),
@@ -1326,6 +1331,11 @@ class PackageRequest {
 
   /// What the business sees of an ask: null on an ordinary request.
   final RequestAskInfo? ask;
+
+  /// "laawol" on a request Laawol collects prices for
+  /// (docs/LAAWOL_HANDLES.md); '' otherwise.
+  final String handledBy;
+  final ChildHandling? handling;
 
   /// Open to several businesses and not chosen yet: the customer's name,
   /// number and street stay hidden.
@@ -1792,6 +1802,7 @@ class RequestOptions {
     this.aiReady = false,
     this.namesHidden = false,
     this.callsEnabled = false,
+    this.laawolHandles = const LaawolHandlesConfig(),
   });
 
   factory RequestOptions.fromResponse(Object? data) {
@@ -1804,6 +1815,7 @@ class RequestOptions {
       aiReady: m['aiReady'] == true,
       namesHidden: hidden,
       callsEnabled: m['callsEnabled'] == true,
+      laawolHandles: LaawolHandlesConfig.fromMap(m['laawolHandles']),
       business: business,
       options:
           [
@@ -1848,6 +1860,10 @@ class RequestOptions {
   /// Calls through Laawol (docs/LAAWOL_CALLS.md): true only when the switch
   /// is on and the viewer is signed in; the rows then offer Call free.
   final bool callsEnabled;
+
+  /// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md): off unless the
+  /// server says so.
+  final LaawolHandlesConfig laawolHandles;
 
   /// Every destination on offer, each once, by name.
   List<({String id, String name})> get countries {
@@ -3228,6 +3244,7 @@ class EstimateSent {
     required this.totalCents,
     this.reconfirmRequired = false,
     this.priceDropped = false,
+    this.bestPriceAsk,
   });
 
   factory EstimateSent.fromResponse(Object? data) {
@@ -3238,8 +3255,12 @@ class EstimateSent {
       totalCents: _int(m['totalCents']),
       reconfirmRequired: _bool(m['reconfirmRequired']),
       priceDropped: _bool(m['priceDropped']),
+      bestPriceAsk: BestPriceAsk.fromMap(m['bestPriceAsk']),
     );
   }
+
+  /// A first price on a "ready" request Laawol handles: asked at once.
+  final BestPriceAsk? bestPriceAsk;
 
   final int version;
   final String status;
@@ -3839,7 +3860,11 @@ class RequestRefusal {
     this.vin = '',
     this.retryAtMs,
     this.triesLeft,
+    this.floorCents,
   });
+
+  /// `best_price_too_low`: `details.floorCents`.
+  final int? floorCents;
 
   /// `bargain_too_low`: `details.triesLeft`, too-low tries left (0 = closed).
   final int? triesLeft;
@@ -3888,6 +3913,7 @@ RequestRefusal parseRequestRefusal(
   return RequestRefusal(
     retryAtMs: _intOrNull(d['retryAtMs']),
     triesLeft: _intOrNull(d['triesLeft']),
+    floorCents: _intOrNull(d['floorCents']),
     code: code.trim().toLowerCase(),
     reasons: reasons,
     currentVersion: _intOrNull(d['currentVersion']),

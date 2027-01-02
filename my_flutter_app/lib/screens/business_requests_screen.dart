@@ -28,6 +28,7 @@ import '../widgets/app_snackbars.dart';
 import '../widgets/arrive_by_widgets.dart';
 import '../widgets/call_customer_widgets.dart';
 import '../widgets/customer_language_tag.dart';
+import '../widgets/best_price_sheet.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_ask_widgets.dart';
 import '../widgets/package_photo_ask_widgets.dart';
@@ -761,6 +762,27 @@ class BusinessRequestCard extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(top: 2, bottom: 2),
                           child: AskOpenBlock(request: request),
+                        ),
+                      HandledRequestTags(request: request),
+                      if (request.handling case final handling?
+                          when handling.bestPriceOpen)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: FilledButton.icon(
+                            key: ValueKey('best-price:${request.id}'),
+                            onPressed: busy
+                                ? null
+                                : () => showBestPriceSheet(
+                                    context,
+                                    businessId: request.businessId,
+                                    requestId: request.id,
+                                    ask: handling.bestPriceAsk!,
+                                    service: service,
+                                    answerByMs: request.ask?.answerByMs,
+                                  ),
+                            icon: const Icon(Icons.sell_outlined, size: 18),
+                            label: Text(l10n.lhBestTitle),
+                          ),
                         ),
                       NeedsByLine(
                         neededBy: request.neededBy,

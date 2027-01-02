@@ -215,6 +215,12 @@ class _DashboardHeader extends StatelessWidget {
       onUsers: access.canView(PlatformSection.people)
           ? () => Navigator.pushNamed(context, '/user-management')
           : null,
+      onLaawolHandles: access.role == 'superAdmin'
+          ? () => Navigator.pushNamed(context, '/laawol-handles')
+          : null,
+      onCalls: access.role == 'superAdmin'
+          ? () => Navigator.pushNamed(context, '/laawol-call-log')
+          : null,
     );
     return Container(
       padding: EdgeInsets.fromLTRB(wide ? 28 : 16, 16, wide ? 28 : 16, 20),
@@ -288,7 +294,13 @@ class _DashboardHeaderActions extends StatelessWidget {
     required this.onAddManager,
     required this.onBusinesses,
     required this.onUsers,
+    this.onLaawolHandles,
+    this.onCalls,
   });
+
+  /// Super admins only (docs/LAAWOL_HANDLES.md §7, §13).
+  final VoidCallback? onLaawolHandles;
+  final VoidCallback? onCalls;
 
   final VoidCallback? onAddManager;
   final VoidCallback? onBusinesses;
@@ -319,6 +331,18 @@ class _DashboardHeaderActions extends StatelessWidget {
             tooltip: l10n.users,
             icon: Icons.people_outline,
             onPressed: onUsers!,
+          ),
+        if (onLaawolHandles != null)
+          _HeaderIconButton(
+            tooltip: l10n.lhAdminTitle,
+            icon: Icons.price_check,
+            onPressed: onLaawolHandles!,
+          ),
+        if (onCalls != null)
+          _HeaderIconButton(
+            tooltip: l10n.clTitle,
+            icon: Icons.phone_in_talk_outlined,
+            onPressed: onCalls!,
           ),
         const LanguageToggle(),
       ],

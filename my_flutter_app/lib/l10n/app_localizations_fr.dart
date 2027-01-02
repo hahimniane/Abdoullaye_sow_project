@@ -29645,4 +29645,492 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get cclErrMinutesUsed =>
       'Vous avez utilisé les minutes d\'appel du jour. Envoyez un message ou appelez demain.';
+
+  @override
+  String get lhHowTitle => 'Comment voulez-vous votre prix ?';
+
+  @override
+  String get lhLaawol => 'Laawol trouve mon meilleur prix';
+
+  @override
+  String get lhLaawolLine => 'Un seul prix. On s\'occupe de tout.';
+
+  @override
+  String get lhCompare => 'Je compare moi-même';
+
+  @override
+  String get lhCompareLine => 'Voyez tous les prix et choisissez.';
+
+  @override
+  String get lhPriorityTitle => 'Qu\'est-ce qui compte le plus ?';
+
+  @override
+  String get lhBoth => 'Les deux';
+
+  @override
+  String get lhBothLine => 'Bon prix, à temps';
+
+  @override
+  String get lhPrice => 'Prix le plus bas';
+
+  @override
+  String get lhPriceLine => 'Le moins cher';
+
+  @override
+  String get lhFast => 'Le plus rapide';
+
+  @override
+  String get lhFastLine => 'Arrive le plus tôt';
+
+  @override
+  String get lhReadyTitle => 'Vos affaires sont-elles prêtes à partir ?';
+
+  @override
+  String get lhReadyYes => 'Oui, prêtes';
+
+  @override
+  String get lhReadyYesLine => 'Je peux les apporter maintenant';
+
+  @override
+  String get lhReadyNo => 'Juste le prix';
+
+  @override
+  String get lhReadyNoLine => 'Pas encore prêtes';
+
+  @override
+  String lhWeekendBy(String time) {
+    return 'Week-end : votre prix d\'ici $time.';
+  }
+
+  @override
+  String lhHolidayBy(String time) {
+    return 'Jour férié : votre prix d\'ici $time.';
+  }
+
+  @override
+  String get lhWaitingTitle => 'Laawol cherche votre prix';
+
+  @override
+  String get lhTimeLeft => 'Temps restant';
+
+  @override
+  String lhBy(String time) {
+    return 'D\'ici $time';
+  }
+
+  @override
+  String lhLaterBy(String time) {
+    return 'Votre prix arrivera d\'ici $time';
+  }
+
+  @override
+  String get lhComing => 'Votre prix arrive.';
+
+  @override
+  String get lhCallLaawol => 'Appeler Laawol';
+
+  @override
+  String get lhWhatsAppLaawol => 'WhatsApp Laawol';
+
+  @override
+  String get lhCode => 'Code de la demande';
+
+  @override
+  String get lhYourPrice => 'Votre prix';
+
+  @override
+  String get lhTagPrice => 'Prix le plus bas';
+
+  @override
+  String get lhTagFast => 'Le plus rapide';
+
+  @override
+  String get lhTagBoth => 'Le meilleur des deux';
+
+  @override
+  String lhArrivesAbout(int min, int max) {
+    return 'Arrive dans environ $min à $max jours';
+  }
+
+  @override
+  String lhArrivesBy(String date) {
+    return 'Arrive d\'ici le $date';
+  }
+
+  @override
+  String get lhAccept => 'Accepter';
+
+  @override
+  String lhSeeOthers(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Voir les $n autres prix',
+      one: 'Voir l\'autre prix',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get lhHideOthers => 'Masquer les autres prix';
+
+  @override
+  String get lhPriceReady => 'Votre prix est prêt';
+
+  @override
+  String get lhReadyToSend => 'Prêt à partir maintenant';
+
+  @override
+  String get lhNeedsFast => 'Le client est pressé';
+
+  @override
+  String get lhBestTitle => 'Envoyez votre meilleur prix';
+
+  @override
+  String get lhBestLine => 'Laawol réunit les prix de plusieurs entreprises.';
+
+  @override
+  String get lhBestSend => 'Envoyer ce prix';
+
+  @override
+  String get lhBestKeep => 'C\'est mon meilleur prix';
+
+  @override
+  String lhBestAnswerBy(String time) {
+    return 'Répondez d\'ici $time.';
+  }
+
+  @override
+  String lhBestSent(String price) {
+    return 'Meilleur prix envoyé : $price';
+  }
+
+  @override
+  String get lhBestFinal => 'Votre prix est définitif pour cette demande.';
+
+  @override
+  String get lhAdminTitle => 'Laawol s\'en occupe';
+
+  @override
+  String get lhTabCall => 'À appeler';
+
+  @override
+  String get lhTabReady => 'À vérifier';
+
+  @override
+  String get lhTabWaiting => 'En attente';
+
+  @override
+  String get lhTabSent => 'Envoyé';
+
+  @override
+  String lhCallCompany(String company) {
+    return 'Appeler $company';
+  }
+
+  @override
+  String get lhNoPriceYet => 'Pas encore de prix';
+
+  @override
+  String get lhBestUnanswered => 'Meilleur prix sans réponse';
+
+  @override
+  String get lhDeclined => 'Refusé';
+
+  @override
+  String get lhNoAnswer => 'N\'a pas répondu';
+
+  @override
+  String lhLowered(String price) {
+    return 'Baissé à $price';
+  }
+
+  @override
+  String lhKept(String price) {
+    return '$price gardé comme meilleur prix';
+  }
+
+  @override
+  String get lhChosen => 'Choisi';
+
+  @override
+  String lhWhyCheapest(int n) {
+    return 'Le moins cher sur $n';
+  }
+
+  @override
+  String lhWhyFaster(int days, int percent) {
+    return '$days jours plus tôt pour $percent % de plus';
+  }
+
+  @override
+  String get lhWhyOnly => 'Seul prix';
+
+  @override
+  String lhWhyMeets(String date) {
+    return 'Peut arriver d\'ici le $date';
+  }
+
+  @override
+  String get lhPriority => 'Priorité';
+
+  @override
+  String get lhReadyNow => 'Prêt maintenant';
+
+  @override
+  String lhDeadline(String time) {
+    return 'Limite $time';
+  }
+
+  @override
+  String lhExtended(String time) {
+    return 'Prolongé jusqu\'à $time';
+  }
+
+  @override
+  String get lhNoPriceCall =>
+      'Aucun prix après le délai en plus. Appelez le client.';
+
+  @override
+  String get lhSend => 'Envoyer au client';
+
+  @override
+  String get lhHold => 'Retenir';
+
+  @override
+  String get lhRelease => 'Libérer';
+
+  @override
+  String lhHeldBy(String name) {
+    return 'Retenu par $name';
+  }
+
+  @override
+  String get lhAgreed => 'Le client a accepté au téléphone';
+
+  @override
+  String lhAgreedConfirm(String company) {
+    return 'Choisir $company pour ce client ?';
+  }
+
+  @override
+  String lhAgreedBy(String name, String time) {
+    return 'Accepté au téléphone par $name, $time';
+  }
+
+  @override
+  String lhSentBy(String name, String time) {
+    return 'Envoyé par $name, $time';
+  }
+
+  @override
+  String lhSentAuto(String time) {
+    return 'Envoyé automatiquement, $time';
+  }
+
+  @override
+  String lhReachedBy(String channels) {
+    return 'Prévenu par : $channels';
+  }
+
+  @override
+  String get lhChannelApp => 'appli';
+
+  @override
+  String get lhChannelText => 'texto';
+
+  @override
+  String get lhNotReached => 'Pas joint. Appelez-le.';
+
+  @override
+  String get lhEmpty => 'Rien ici.';
+
+  @override
+  String get lhSetEnabled => 'Montrer le choix aux clients';
+
+  @override
+  String get lhSetAuto => 'Envoyer les résultats tout seuls';
+
+  @override
+  String lhSetDays(String n) {
+    return 'Le prix plus rapide gagne s\'il arrive $n jours plus tôt';
+  }
+
+  @override
+  String lhSetPercent(String p) {
+    return 'pour au plus $p % de plus';
+  }
+
+  @override
+  String get lhSetWindow => 'Temps pour répondre (heures)';
+
+  @override
+  String get lhSetFastWindow => 'Temps pour répondre si pressé (heures)';
+
+  @override
+  String get lhSetWhatsApp => 'Messages WhatsApp (après accord de Meta)';
+
+  @override
+  String get lhSetPhone => 'Numéro de Laawol pour « Appeler Laawol »';
+
+  @override
+  String get lhSave => 'Enregistrer';
+
+  @override
+  String get lhSaved => 'Enregistré';
+
+  @override
+  String get lhErrHandlingOff =>
+      'Ce n\'est pas disponible pour le moment. Comparez les prix vous-même.';
+
+  @override
+  String get lhErrHandlingInvalid =>
+      'Choisissez comment vous voulez votre prix.';
+
+  @override
+  String get lhErrHandledNotReady => 'Votre prix n\'est pas encore prêt.';
+
+  @override
+  String get lhErrBargainLaawol => 'Laawol a déjà demandé le meilleur prix.';
+
+  @override
+  String get lhErrBestPriceNotAsked =>
+      'Il n\'y a pas de demande de meilleur prix sur cette demande.';
+
+  @override
+  String get lhErrBestPriceAnswered =>
+      'Vous avez déjà envoyé votre meilleur prix.';
+
+  @override
+  String get lhErrBestPriceClosed => 'Cette demande est fermée.';
+
+  @override
+  String get lhErrBestPriceNotLower =>
+      'Entrez un prix plus bas, ou touchez C\'est mon meilleur prix.';
+
+  @override
+  String lhErrBestPriceTooLow(String price) {
+    return 'C\'est sous votre prix le plus bas ($price).';
+  }
+
+  @override
+  String get lhErrHandledPriceFinal =>
+      'Votre prix est définitif pour cette demande.';
+
+  @override
+  String get lhErrHandledNotFound => 'Cette demande est introuvable.';
+
+  @override
+  String get lhErrHandledAlreadySent => 'Le prix a déjà été envoyé au client.';
+
+  @override
+  String get lhErrHandledSettingsInvalid => 'Vérifiez les réglages.';
+
+  @override
+  String get clTitle => 'Appels';
+
+  @override
+  String clToday(int n) {
+    return 'Appels aujourd\'hui $n';
+  }
+
+  @override
+  String clWeek(int n) {
+    return 'Cette semaine $n';
+  }
+
+  @override
+  String clAnsweredPercent(String p) {
+    return 'Répondus $p %';
+  }
+
+  @override
+  String clTalkTime(int n) {
+    return 'Temps de parole $n min';
+  }
+
+  @override
+  String get clCustomerCalled => 'Appel du client';
+
+  @override
+  String get clCompanyCalled => 'Appel de l\'entreprise';
+
+  @override
+  String get clAll => 'Tous';
+
+  @override
+  String get clAnswered => 'Répondu';
+
+  @override
+  String get clMissed => 'Manqué';
+
+  @override
+  String get clBusy => 'Occupé';
+
+  @override
+  String get clFailed => 'Échoué';
+
+  @override
+  String get clByLaawol => 'Répondu par Laawol';
+
+  @override
+  String clRang(int s) {
+    return 'A sonné $s s';
+  }
+
+  @override
+  String get clNeedsFollowUp => 'À relancer';
+
+  @override
+  String get clMarkFollowedUp => 'Marquer comme relancé';
+
+  @override
+  String get clNote => 'Note (facultatif)';
+
+  @override
+  String clFollowedUpBy(String name, String time) {
+    return 'Relancé par $name, $time';
+  }
+
+  @override
+  String get clTappedWhatsApp => 'A touché WhatsApp';
+
+  @override
+  String get clTappedNumber => 'A touché le numéro';
+
+  @override
+  String get clTappedCall => 'A touché Appeler';
+
+  @override
+  String get clVoiceMessage => 'Message vocal';
+
+  @override
+  String get clRangeToday => 'Aujourd\'hui';
+
+  @override
+  String get clRange7 => '7 jours';
+
+  @override
+  String get clRange30 => '30 jours';
+
+  @override
+  String get clRangeCustom => 'Personnalisé';
+
+  @override
+  String get clCompany => 'Entreprise';
+
+  @override
+  String get clShowTests => 'Voir nos tests';
+
+  @override
+  String get clEmpty => 'Aucun appel ici.';
+
+  @override
+  String get clLoadFailed => 'Chargement impossible. Réessayez.';
+
+  @override
+  String get clNoteTooLong => 'La note est trop longue.';
+
+  @override
+  String get clNotFound => 'Cet appel est introuvable.';
 }

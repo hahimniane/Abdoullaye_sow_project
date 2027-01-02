@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../data/country_catalog.dart' show localizedCountryNameById;
+import '../services/laawol_handles.dart';
 import '../services/package_asks.dart';
 import '../services/package_request_service.dart';
 import '../services/package_requests.dart';
@@ -269,8 +270,12 @@ class MyAskCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    l10n.askMineTitle,
-                    maxLines: 1,
+                    !ask.handled
+                        ? l10n.askMineTitle
+                        : ask.handledSent
+                        ? l10n.lhPriceReady
+                        : l10n.lhWaitingTitle,
+                    maxLines: ask.handled ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 15,
@@ -280,6 +285,7 @@ class MyAskCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
+                if (!ask.handled)
                 Flexible(
                   child: RequestBadge(
                     key: Key('my-ask-status:${ask.id}'),
@@ -306,7 +312,26 @@ class MyAskCard extends StatelessWidget {
                   style: const TextStyle(fontSize: 13, color: AppColors.muted),
                 ),
               ),
-            if (ends != null)
+            if (ask.handled && !ask.handledSent)
+              if (ask.handledDeadlineMs case final int ms)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    l10n.lhBy(
+                      handledDateTimeText(
+                        DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+                        Localizations.localeOf(context).languageCode,
+                      ),
+                    ),
+                    key: Key('my-ask-by:${ask.id}'),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+            if (ends != null && (!ask.handled || ask.handledSent))
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(

@@ -326,6 +326,18 @@ String requestHistoryText(AppLocalizations l10n, RequestHistoryEntry entry) =>
 /// A refusal reason in our words, or null when this app does not know it.
 String? requestReasonText(AppLocalizations l10n, String reason) =>
     switch (reason) {
+      'handling_off' => l10n.lhErrHandlingOff,
+      'handling_invalid' => l10n.lhErrHandlingInvalid,
+      'handled_not_ready' => l10n.lhErrHandledNotReady,
+      'bargain_laawol' => l10n.lhErrBargainLaawol,
+      'best_price_not_asked' => l10n.lhErrBestPriceNotAsked,
+      'best_price_answered' => l10n.lhErrBestPriceAnswered,
+      'best_price_closed' => l10n.lhErrBestPriceClosed,
+      'best_price_not_lower' => l10n.lhErrBestPriceNotLower,
+      'handled_price_final' => l10n.lhErrHandledPriceFinal,
+      'handled_not_found' => l10n.lhErrHandledNotFound,
+      'handled_already_sent' => l10n.lhErrHandledAlreadySent,
+      'handled_settings_invalid' => l10n.lhErrHandledSettingsInvalid,
       'business_not_found' => l10n.prqErrBusinessNotFound,
       'business_unavailable' => l10n.prqErrBusinessUnavailable,
       'requests_off' => l10n.prqErrRequestsOff,
@@ -504,6 +516,11 @@ String requestRefusalText(AppLocalizations l10n, RequestRefusal refusal) {
   }
   if (refusal.has('vin_already_loaded') && refusal.vin.isNotEmpty) {
     return l10n.prqErrVinAlreadyLoadedNamed(refusal.vin);
+  }
+  if (refusal.has('best_price_too_low')) {
+    return l10n.lhErrBestPriceTooLow(
+      formatRequestCents(refusal.floorCents ?? 0),
+    );
   }
   for (final reason in refusal.reasons) {
     final text =

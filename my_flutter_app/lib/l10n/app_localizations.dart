@@ -49043,6 +49043,828 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You used today\'s call minutes. Send a message or call tomorrow.'**
   String get cclErrMinutesUsed;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'How do you want your price?'**
+  String get lhHowTitle;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol gets my best price'**
+  String get lhLaawol;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'One price. We do the work.'**
+  String get lhLaawolLine;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I compare myself'**
+  String get lhCompare;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'See every price and pick.'**
+  String get lhCompareLine;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'What matters most?'**
+  String get lhPriorityTitle;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Both'**
+  String get lhBoth;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Good price, on time'**
+  String get lhBothLine;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lowest price'**
+  String get lhPrice;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Cheapest'**
+  String get lhPriceLine;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Fastest'**
+  String get lhFast;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrives soonest'**
+  String get lhFastLine;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Are your things ready to send?'**
+  String get lhReadyTitle;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, ready'**
+  String get lhReadyYes;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'I can bring them now'**
+  String get lhReadyYesLine;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Just the price'**
+  String get lhReadyNo;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Not ready yet'**
+  String get lhReadyNoLine;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend: your price by {time}.'**
+  String lhWeekendBy(String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Holiday: your price by {time}.'**
+  String lhHolidayBy(String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol is getting your price'**
+  String get lhWaitingTitle;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Time left'**
+  String get lhTimeLeft;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'By {time}'**
+  String lhBy(String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price will come by {time}'**
+  String lhLaterBy(String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price is coming.'**
+  String get lhComing;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Call Laawol'**
+  String get lhCallLaawol;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp Laawol'**
+  String get lhWhatsAppLaawol;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Request code'**
+  String get lhCode;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price'**
+  String get lhYourPrice;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lowest price'**
+  String get lhTagPrice;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Fastest'**
+  String get lhTagFast;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Best of both'**
+  String get lhTagBoth;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrives in about {min} to {max} days'**
+  String lhArrivesAbout(int min, int max);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Arrives by {date}'**
+  String lhArrivesBy(String date);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get lhAccept;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{See the other price} other{See the other {n} prices}}'**
+  String lhSeeOthers(int n);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Hide the other prices'**
+  String get lhHideOthers;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price is ready'**
+  String get lhPriceReady;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to send now'**
+  String get lhReadyToSend;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customer needs it fast'**
+  String get lhNeedsFast;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send your best price'**
+  String get lhBestTitle;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol is collecting prices from several companies.'**
+  String get lhBestLine;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send this price'**
+  String get lhBestSend;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This is my best price'**
+  String get lhBestKeep;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Answer by {time}.'**
+  String lhBestAnswerBy(String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Best price sent: {price}'**
+  String lhBestSent(String price);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price is final for this request.'**
+  String get lhBestFinal;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol handles it'**
+  String get lhAdminTitle;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs a call'**
+  String get lhTabCall;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to check'**
+  String get lhTabReady;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get lhTabWaiting;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get lhTabSent;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Call {company}'**
+  String lhCallCompany(String company);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No price yet'**
+  String get lhNoPriceYet;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Best price not answered'**
+  String get lhBestUnanswered;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get lhDeclined;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Did not answer'**
+  String get lhNoAnswer;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Lowered to {price}'**
+  String lhLowered(String price);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Kept {price} as best price'**
+  String lhKept(String price);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen'**
+  String get lhChosen;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Cheapest of {n}'**
+  String lhWhyCheapest(int n);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'{days} days sooner for {percent}% more'**
+  String lhWhyFaster(int days, int percent);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Only price'**
+  String get lhWhyOnly;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Can arrive by {date}'**
+  String lhWhyMeets(String date);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get lhPriority;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Ready now'**
+  String get lhReadyNow;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Deadline {time}'**
+  String lhDeadline(String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Extended to {time}'**
+  String lhExtended(String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No price after the extra time. Call the customer.'**
+  String get lhNoPriceCall;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send to customer'**
+  String get lhSend;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Hold'**
+  String get lhHold;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Release'**
+  String get lhRelease;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Held by {name}'**
+  String lhHeldBy(String name);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customer agreed on the phone'**
+  String get lhAgreed;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose {company} for this customer?'**
+  String lhAgreedConfirm(String company);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Agreed on the phone by {name}, {time}'**
+  String lhAgreedBy(String name, String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sent by {name}, {time}'**
+  String lhSentBy(String name, String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Sent automatically, {time}'**
+  String lhSentAuto(String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Reached by: {channels}'**
+  String lhReachedBy(String channels);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'app'**
+  String get lhChannelApp;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'text'**
+  String get lhChannelText;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Not reached. Call them.'**
+  String get lhNotReached;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here.'**
+  String get lhEmpty;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Show the choice to customers'**
+  String get lhSetEnabled;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Send results by themselves'**
+  String get lhSetAuto;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Faster price wins if it arrives {n} days sooner'**
+  String lhSetDays(String n);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'for at most {p}% more'**
+  String lhSetPercent(String p);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Time to answer (hours)'**
+  String get lhSetWindow;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Time to answer when fast (hours)'**
+  String get lhSetFastWindow;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp messages (after Meta approves)'**
+  String get lhSetWhatsApp;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol number for \"Call Laawol\"'**
+  String get lhSetPhone;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get lhSave;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get lhSaved;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This is not available right now. Compare the prices yourself.'**
+  String get lhErrHandlingOff;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how you want your price.'**
+  String get lhErrHandlingInvalid;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price is not ready yet.'**
+  String get lhErrHandledNotReady;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Laawol already asked for the best price.'**
+  String get lhErrBargainLaawol;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'There is no best-price question on this request.'**
+  String get lhErrBestPriceNotAsked;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'You already sent your best price.'**
+  String get lhErrBestPriceAnswered;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This request is closed.'**
+  String get lhErrBestPriceClosed;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a lower price, or tap This is my best price.'**
+  String get lhErrBestPriceNotLower;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'That is below your lowest price ({price}).'**
+  String lhErrBestPriceTooLow(String price);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Your price is final for this request.'**
+  String get lhErrHandledPriceFinal;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This request was not found.'**
+  String get lhErrHandledNotFound;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The price was already sent to the customer.'**
+  String get lhErrHandledAlreadySent;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Check the settings.'**
+  String get lhErrHandledSettingsInvalid;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Calls'**
+  String get clTitle;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Calls today {n}'**
+  String clToday(int n);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This week {n}'**
+  String clWeek(int n);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Answered {p}%'**
+  String clAnsweredPercent(String p);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Talk time {n} min'**
+  String clTalkTime(int n);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Customer called'**
+  String get clCustomerCalled;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Company called'**
+  String get clCompanyCalled;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get clAll;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get clAnswered;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Missed'**
+  String get clMissed;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Busy'**
+  String get clBusy;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get clFailed;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Answered by Laawol'**
+  String get clByLaawol;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Rang {s} s'**
+  String clRang(int s);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs follow-up'**
+  String get clNeedsFollowUp;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Mark followed up'**
+  String get clMarkFollowedUp;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Note (optional)'**
+  String get clNote;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Followed up by {name}, {time}'**
+  String clFollowedUpBy(String name, String time);
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tapped WhatsApp'**
+  String get clTappedWhatsApp;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tapped number'**
+  String get clTappedNumber;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Tapped call'**
+  String get clTappedCall;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Voice message'**
+  String get clVoiceMessage;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get clRangeToday;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'7 days'**
+  String get clRange7;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'30 days'**
+  String get clRange30;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get clRangeCustom;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Company'**
+  String get clCompany;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Show our tests'**
+  String get clShowTests;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'No calls here.'**
+  String get clEmpty;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load. Try again.'**
+  String get clLoadFailed;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'The note is too long.'**
+  String get clNoteTooLong;
+
+  /// Laawol gets my best price / call log (docs/LAAWOL_HANDLES.md)
+  ///
+  /// In en, this message translates to:
+  /// **'This call was not found.'**
+  String get clNotFound;
 }
 
 class _AppLocalizationsDelegate

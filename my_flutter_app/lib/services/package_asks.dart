@@ -14,6 +14,7 @@ library;
 
 import 'arrive_by.dart';
 import 'estimate_display.dart';
+import 'laawol_handles.dart';
 import 'eastern_clock.dart' show easternWall;
 import 'package_request_compare.dart' show ComparisonRow;
 import 'package_bargain.dart';
@@ -632,6 +633,7 @@ class PackageAsk {
     this.phonesForAccount,
     this.callsEnabled = false,
     this.callsOn = false,
+    this.handling,
   });
 
   /// [deviceNow] is the phone's clock when the answer arrived: the page then
@@ -681,6 +683,7 @@ class PackageAsk {
           : null,
       callsEnabled: m['callsEnabled'] == true,
       callsOn: m['callsEnabled'] == true || m['callsOn'] == true,
+      handling: HandledAskView.fromMap(m['handling']),
       skew: serverNow == null || deviceNow == null
           ? Duration.zero
           : serverNow.difference(deviceNow),
@@ -749,6 +752,10 @@ class PackageAsk {
   /// "Sign in to call". The server's `callsEnabled` is false for a guest,
   /// so this reads its optional `callsOn` too (false when absent).
   final bool callsOn;
+
+  /// Laawol collects the prices and gives one (docs/LAAWOL_HANDLES.md);
+  /// null for an ordinary ask.
+  final HandledAskView? handling;
 
   /// Nobody sent a price yet and nothing may be said about who was asked:
   /// there is nothing to sort, hold or choose.
@@ -1140,6 +1147,7 @@ class AskSubmitted {
     this.skipped = const [],
     this.replayed = false,
     this.namesHidden = false,
+    this.handled = false,
   });
 
   factory AskSubmitted.fromResponse(Object? data) {
@@ -1162,8 +1170,12 @@ class AskSubmitted {
       ],
       replayed: _bool(m['replayed']),
       namesHidden: _bool(m['namesHidden']),
+      handled: m['handling'] is Map,
     );
   }
+
+  /// Laawol collects the prices for this one.
+  final bool handled;
 
   final String askId;
   final String token;
@@ -1386,6 +1398,9 @@ class AskSummary {
     this.endsAtMs,
     this.chosenBusinessName = '',
     this.pricesIn = false,
+    this.handled = false,
+    this.handledSent = false,
+    this.handledDeadlineMs,
   });
 
   factory AskSummary.fromMap(String id, Map<String, dynamic> d) {
@@ -1407,6 +1422,9 @@ class AskSummary {
       // first price (askStep "first"), so the sender's own document says a
       // price is in without naming who sent it.
       pricesIn: (_intOrNull(_map(d['messages'])['firstAtMs']) ?? 0) > 0,
+      handled: _text(_map(d['handling'])['by']) == 'laawol',
+      handledSent: (_intOrNull(_map(d['handling'])['sentAtMs']) ?? 0) > 0,
+      handledDeadlineMs: _intOrNull(_map(d['handling'])['deadlineMs']),
     );
   }
 
@@ -1423,6 +1441,12 @@ class AskSummary {
   /// At least one business has sent a price: the card says "Prices are in",
   /// not "Waiting for prices" (1.0.53 simulator test).
   final bool pricesIn;
+
+  /// Laawol collects the prices (docs/LAAWOL_HANDLES.md), whether the one
+  /// price was sent, and when it is due.
+  final bool handled;
+  final bool handledSent;
+  final int? handledDeadlineMs;
 
   DateTime? get createdAt => createdAtMs == null
       ? null

@@ -18,6 +18,7 @@ import '../services/barrel_shipment_service.dart'
     show BarrelAddressSuggestion, BarrelShipmentService;
 import '../services/box_sizes.dart';
 import '../services/country_waitlist.dart';
+import '../services/laawol_handles.dart';
 import '../services/ship_mode_choice.dart';
 import '../services/business_price_list.dart' show priceLbText;
 import '../services/arrive_by.dart';
@@ -50,6 +51,7 @@ import '../widgets/box_size_widgets.dart';
 import '../widgets/country_phone_field.dart';
 import '../widgets/country_waitlist_form.dart';
 import '../widgets/day_picker.dart';
+import '../widgets/laawol_handles_choice.dart';
 import '../widgets/lot_sheets.dart';
 import '../widgets/package_form_clarity_widgets.dart';
 import '../widgets/package_form_start_widgets.dart';
@@ -538,6 +540,27 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   final _noDeviceLines = <String>{};
   final _electronicsTimers = <Timer>{};
 
+  /// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md): who finds the
+  /// price (true = Laawol, false = the customer compares, null = not
+  /// answered), what matters most, and whether the things are ready.
+  bool? _laawol;
+  HandlingPriority _priority = HandlingPriority.both;
+  bool? _ready;
+
+  LaawolHandlesConfig get _handles =>
+      _options?.laawolHandles ?? const LaawolHandlesConfig();
+
+  /// Laawol can be offered: the server's gates are on, the form did not
+  /// come through a business's own link, and somebody can price this.
+  bool get _handledOffered {
+    if (!_handles.enabled || !(_options?.askEnabled ?? false)) return false;
+    if (_fromBusinessLink || !_basket.hasPriceable) return false;
+    return _everyoneRow(_rows, force: true) != null;
+  }
+
+  /// The customer chose Laawol and it is still on offer.
+  bool get _handledChosen => _laawol == true && _handledOffered;
+
   /// "Show more" was tapped: every business is listed.
   bool _showAllRows = false;
 
@@ -576,6 +599,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     final choice = page.index >= RequestPage.compare.index ? _choice() : null;
     return settleRequestPage(
       page,
+      handled: page.index >= RequestPage.how.index && _handledOffered,
+      laawol: _laawol,
+      readyAnswered: _ready != null,
       whereAnswered: _whereAnswered,
       whereHasQuestion: _whereHasQuestion,
       hasItems: _basket.pieceCount > 0,
@@ -655,6 +681,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     namesHidden: _namesHidden,
     viaBusiness: _fromBusinessLink,
     skipsWhen: page == RequestPage.people && _choice().skipsWhen,
+    handled: _handledOffered,
+    laawol: _laawol,
   );
 
   /// On to [page] (a new screen opens at its top). Call inside or outside a
@@ -685,7 +713,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     if (key == _countryKey || key == _modeKey) return RequestPage.where;
     if (key == _handoffKey) return RequestPage.handoff;
     if (key == _pickupKey) return RequestPage.pickup;
-    if (key == _compareKey) return RequestPage.compare;
+    // Laawol skips the companies and the day: their parts are on Send.
+    if (key == _compareKey) {
+      return _handledChosen ? RequestPage.people : RequestPage.compare;
+    }
     if (key == _whenKey) return RequestPage.when;
     // "When do you need it?" is asked with the names, never skipped.
     if (key == _neededKey ||
@@ -1465,8 +1496,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   /// Names hidden: the request to everyone who can take it, as one row with
   /// no company in it; null when nobody takes these items this way (or there
   /// is nothing to send yet).
-  ComparisonRow? _everyoneRow(List<ComparisonRow> rows) {
-    if (!_namesHidden || !_basket.hasPriceable) return null;
+  /// [force]: the same row while names are shown, for the request Laawol
+  /// handles (it always goes to everyone).
+  ComparisonRow? _everyoneRow(List<ComparisonRow> rows, {bool force = false}) {
+    if ((!_namesHidden && !force) || !_basket.hasPriceable) return null;
     if (_handoff == requestHandoffCollect && !_quotesFresh) return null;
     if (!rows.any((r) => r.available)) return null;
     final any = anyCompany(_offered, _mode);
@@ -1948,9 +1981,11 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     });
   }
 
-  /// The prices are in: on to the companies screen (passed on a business's
-  /// own link, or while names are hidden).
-  void _showComparison() => _goTo(RequestPage.compare);
+  /// The prices are in: on to who finds the price (while Laawol is on
+  /// offer), else the companies screen (passed on a business's own link, or
+  /// while names are hidden).
+  void _showComparison() =>
+      _goTo(_handledOffered ? RequestPage.how : RequestPage.compare);
 
   Future<void> _seePrices() async {
     if (_quoting) return;
@@ -3451,11 +3486,13 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         step,
         viaBusiness: _fromBusinessLink,
         namesHidden: _namesHidden,
+        handled: _handledOffered,
       ) ??
       requestProgressOf(
         RequestStep.handoff,
         viaBusiness: _fromBusinessLink,
         namesHidden: _namesHidden,
+        handled: _handledOffered,
       ) ??
       const RequestProgress(3, 6);
 
@@ -3542,7 +3579,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     // One question per screen (1.0.51, 1.0.52): the screen asked for, as
     // far as the answers reach. The ticks of an ask choose first, so the
     // screen is settled on what they chose.
-    if (_page.index >= RequestPage.compare.index) _syncAskChoice();
+    if (_page.index >= RequestPage.compare.index && !_handledChosen) {
+      _syncAskChoice();
+    }
     final page = _settledPage();
     _page = page;
     // One total for the whole flow: a skipped screen keeps its number.
@@ -3555,6 +3594,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       RequestPage.items => _itemsPage(l10n, countryName),
       RequestPage.handoff => _handoffPage(l10n),
       RequestPage.pickup => _pickupPage(l10n),
+      RequestPage.how => _howPage(l10n),
+      RequestPage.priority => _priorityPage(l10n),
+      RequestPage.ready => _readyPage(l10n),
       RequestPage.compare => _comparePage(l10n, countryName),
       RequestPage.when => _whenPage(l10n),
       RequestPage.people => _peoplePage(l10n),
@@ -4024,7 +4066,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   Widget _peoplePage(AppLocalizations l10n) {
     final title = l10n.sqsPeopleTitle;
     final line = l10n.sqsPeopleLine;
-    final choice = _namesHidden ? null : _choice();
+    final handled = _handledChosen;
+    final choice = _namesHidden || handled ? null : _choice();
     final List<Widget> content;
     if (choice == null) {
       content = _askEveryone(l10n, _rows);
@@ -4066,6 +4109,95 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       ],
     );
   }
+
+  // -------------------------------------------------------------------------
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §6): one tap each.
+  // -------------------------------------------------------------------------
+
+  Widget _handledPage(
+    AppLocalizations l10n, {
+    required String title,
+    required List<String> choices,
+    required String helpStep,
+    required Widget question,
+  }) => RequestStepPage(
+    progress: _progress,
+    title: title,
+    line: '',
+    speech: speechText([title, ...choices]),
+    onBack: _goBack,
+    scrollController: _formScroll,
+    speaker: widget.speaker,
+    openLink: widget.openLink,
+    helpStep: helpStep,
+    children: [..._notes(), question],
+  );
+
+  Widget _howPage(AppLocalizations l10n) => _handledPage(
+    l10n,
+    title: l10n.lhHowTitle,
+    choices: [
+      l10n.lhLaawol,
+      l10n.lhLaawolLine,
+      l10n.lhCompare,
+      l10n.lhCompareLine,
+    ],
+    helpStep: 'how',
+    question: HandledHowQuestion(
+      chosen: _laawol,
+      onTap: (laawol) {
+        AppHaptics.selection();
+        setState(() {
+          _laawol = laawol;
+          _errors = {};
+          _banner = '';
+        });
+        _goTo(laawol ? RequestPage.priority : RequestPage.compare);
+      },
+    ),
+  );
+
+  Widget _priorityPage(AppLocalizations l10n) => _handledPage(
+    l10n,
+    title: l10n.lhPriorityTitle,
+    choices: [
+      l10n.lhBoth,
+      l10n.lhBothLine,
+      l10n.lhPrice,
+      l10n.lhPriceLine,
+      l10n.lhFast,
+      l10n.lhFastLine,
+    ],
+    helpStep: 'priority',
+    question: HandledPriorityQuestion(
+      chosen: _priority,
+      onTap: (priority) {
+        AppHaptics.selection();
+        setState(() => _priority = priority);
+        _goTo(RequestPage.ready);
+      },
+    ),
+  );
+
+  Widget _readyPage(AppLocalizations l10n) => _handledPage(
+    l10n,
+    title: l10n.lhReadyTitle,
+    choices: [
+      l10n.lhReadyYes,
+      l10n.lhReadyYesLine,
+      l10n.lhReadyNo,
+      l10n.lhReadyNoLine,
+    ],
+    helpStep: 'ready',
+    question: HandledReadyQuestion(
+      chosen: _ready,
+      onTap: (ready) {
+        AppHaptics.selection();
+        setState(() => _ready = ready);
+        _goTo(RequestPage.people);
+      },
+    ),
+  );
 
   /// The red banner at the top of the people screen after a refused Send:
   /// how many boxes are still empty ("2 boxes are empty"), or why a filled
@@ -5724,7 +5856,9 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
   List<Widget> _askEveryone(AppLocalizations l10n, List<ComparisonRow> rows) {
     if (_handoff.isEmpty) return const [];
     if (_handoff == requestHandoffCollect && !_quotesFresh) return const [];
-    final row = _everyoneRow(rows);
+    // Laawol's request says nothing about how it works: the names and Send.
+    final handled = _handledChosen;
+    final row = _everyoneRow(rows, force: handled);
     if (row == null) {
       return [
         SizedBox(key: _compareKey, height: AppSpacing.lg),
@@ -5743,6 +5877,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
             color: _basket.hasPriceable ? AppColors.errorRed : AppColors.muted,
           ),
         ),
+      ];
+    }
+    if (handled) {
+      return [
+        SizedBox.shrink(key: _compareKey),
+        ..._peopleAndSend(l10n, row, askRows: [row]),
       ];
     }
     return [
@@ -6049,6 +6189,12 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
           color: AppColors.errorRed,
         ),
       RequestTrustLine(several: asking),
+      if (_handledChosen)
+        HandledWeekendLine(
+          config: _handles,
+          priority: _priority,
+          now: widget.clock(),
+        ),
       // The lines the check moved, each with Undo (docs/AI_REQUEST_CHECK.md
       // §10.8).
       if (_autoFixes.isNotEmpty)
@@ -6152,8 +6298,8 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         ),
         onChange: () => _scrollBackTo(_itemsKey),
       ),
-      // Names hidden: the day comes after accepting a price.
-      if (_namesHidden)
+      // Names hidden, or Laawol collects: the day comes after accepting.
+      if (_namesHidden || _handledChosen)
         LastLookRow(
           id: 'handoff',
           label: l10n.prqStepHandoff,
@@ -6212,7 +6358,7 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
         l10n.askSeeBringIn,
     ];
     return [
-      if (!_namesHidden) ...[
+      if (!_namesHidden && !_handledChosen) ...[
         RequestSectionTitle(l10n.pfcAskThese),
         Text(
           [for (final r in picked) r.option.businessName].join(', '),
@@ -6255,12 +6401,38 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
     ].where((p) => p.trim().isNotEmpty).join(', ');
   }
 
+  /// The body of a request to every company, with Laawol's `handling` when
+  /// the customer chose it. Items go by their merged key, not by one
+  /// company's id (docs/LAAWOL_HANDLES.md §2).
+  Map<String, Object?> _askAllBody(
+    RequestOption everyone, {
+    required bool photoLater,
+    required bool handled,
+  }) {
+    final body = submitAskAllPayload(
+      _draft(everyone, asking: true),
+      photoLater: photoLater,
+    );
+    if (!handled) return body;
+    return {
+      ...body,
+      'pieces': keyedPieces(
+        body['pieces'] as List<Object?>,
+        everyone.routeFor(_mode)?['items'] as List? ?? const [],
+      ),
+      ...handlingPayload(_priority, _ready ?? false),
+    };
+  }
+
   Future<void> _sendAsk() async {
     final l10n = AppLocalizations.of(context)!;
     // Names hidden: one row stands for everyone, and the server picks who is
     // asked (docs/HIDE_BUSINESS_NAMES.md).
-    final everyone = _namesHidden;
-    final picked = everyone ? [?_everyoneRow(_rows)] : _askPickedRows();
+    final handled = _handledChosen;
+    final everyone = _namesHidden || handled;
+    final picked = everyone
+        ? [?_everyoneRow(_rows, force: handled)]
+        : _askPickedRows();
     if (_busy || picked.length < (everyone ? 1 : askMinBusinesses)) return;
     if (_carBlocked(_rows) || _packagesBlocked(_rows)) {
       AppHaptics.refuse();
@@ -6318,9 +6490,10 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       }
       final sent = await _service.submitAsk({
         ...everyone
-            ? submitAskAllPayload(
-                _draft(picked.single.option, asking: true),
+            ? _askAllBody(
+                picked.single.option,
                 photoLater: photoLater,
+                handled: handled,
               )
             : submitAskPayload(
                 [for (final row in picked) _draft(row.option, asking: true)],
@@ -6335,6 +6508,16 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       _finishDraft();
       AppHaptics.commit();
       AppAnalytics.capture(AnalyticsEvent.packageRequestSent, {'mode': _mode});
+      // Laawol's request: straight to the countdown (the ask page).
+      if (handled && sent.handled) {
+        await Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                PackageAskScreen(token: sent.token, service: _service),
+          ),
+        );
+        return;
+      }
       // Built once, here (see [_send]).
       final page = PackageAskSentScreen(
         submitted: sent,
@@ -6361,6 +6544,15 @@ class _PackageRequestFormScreenState extends State<PackageRequestFormScreen>
       final reasons = failure.refusal.reasons;
       _unsent.refused(reasons);
       final text = requestRefusalText(l10n, failure.refusal);
+      if (handled && reasons.contains('handling_off')) {
+        // Switched off since the form opened: the customer compares.
+        setState(() {
+          _laawol = false;
+          _topNote = text;
+        });
+        unawaited(_load());
+        return;
+      }
       if (everyone &&
           (reasons.contains('ask_nobody') ||
               reasons.contains('ask_unavailable'))) {

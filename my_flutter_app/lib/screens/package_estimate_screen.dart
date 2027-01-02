@@ -29,6 +29,7 @@ import '../theme/app_spacing.dart';
 import '../utils/action_confirmation.dart';
 import '../utils/date_display.dart';
 import '../widgets/app_snackbars.dart';
+import '../widgets/best_price_sheet.dart';
 import '../widgets/arrive_by_widgets.dart';
 import '../widgets/box_size_widgets.dart';
 import '../widgets/call_customer_widgets.dart';
@@ -809,6 +810,19 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
             ? l10n.prqEstimatePriceDropped
             : l10n.prqEstimateSentDone,
       );
+      // A first price on a "ready" request Laawol handles: the one
+      // best-price question, at once.
+      if (sent.bestPriceAsk case final ask? when ask.open) {
+        await showBestPriceSheet(
+          context,
+          businessId: widget.businessId,
+          requestId: request.id,
+          ask: ask,
+          service: _service,
+          answerByMs: request.ask?.answerByMs,
+        );
+        if (!mounted) return;
+      }
       Navigator.of(context).maybePop();
     } on RequestFailure catch (failure) {
       if (!mounted) return;
@@ -1320,13 +1334,32 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
     final closed = _lock == _LockState.closed;
     final progress = priceProgressOf(request);
     final sentView = !closed && progress != PriceProgress.none && !_changing;
-    final List<Widget> children;
+    List<Widget> children;
     if (closed) {
       children = _closedView(l10n, request);
     } else if (sentView) {
       children = _sentView(l10n, request, progress);
     } else {
       children = _formView(l10n, request);
+    }
+    final handling = request.handling;
+    final bestAsk = handling?.bestPriceAsk;
+    if (!closed && handling != null) {
+      children = [
+        HandledRequestTags(request: request),
+        if (handling.bestPriceOpen && bestAsk != null)
+          BestPriceCard(
+            businessId: widget.businessId,
+            requestId: request.id,
+            ask: bestAsk,
+            service: _service,
+            answerByMs: request.ask?.answerByMs,
+            onAnswered: () {
+              if (mounted) Navigator.of(context).maybePop();
+            },
+          ),
+        ...children,
+      ];
     }
     return ListView(
       key: const Key('estimate-screen'),
@@ -2325,7 +2358,12 @@ class _PackageEstimateScreenState extends State<PackageEstimateScreen> {
         (request.status == requestStatusNew ||
             request.status == requestStatusEstimateSent) &&
         !request.isCardOrder;
-    final mainShown = request.isOpen && !request.isCardOrder;
+    // Laawol took their final price (docs/LAAWOL_HANDLES.md): nothing to
+    // send or change.
+    final mainShown =
+        request.isOpen &&
+        !request.isCardOrder &&
+        !(request.handling?.isFinal ?? false);
     final allDeclined = _declined.length >= request.pieces.length;
     final total = sentView
         ? Text(

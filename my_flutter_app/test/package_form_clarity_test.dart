@@ -121,7 +121,17 @@ void main() {
         requestProgressOf(RequestStep.people, viaBusiness: false),
         const RequestProgress(6, 6),
       );
-      for (final step in RequestStep.values) {
+      // "Who finds the price" is only a part when Laawol's offer shows.
+      expect(requestProgressOf(RequestStep.how, viaBusiness: false), isNull);
+      expect(
+        requestProgressOf(
+          RequestStep.how,
+          viaBusiness: false,
+          handled: true,
+        ),
+        const RequestProgress(4, 7),
+      );
+      for (final step in requestStepPath(viaBusiness: false)) {
         expect(
           requestProgressOf(step, viaBusiness: false)!.total,
           6,
