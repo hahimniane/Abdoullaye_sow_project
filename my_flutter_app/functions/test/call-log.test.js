@@ -287,3 +287,51 @@ describe("endFields (what the status webhook stores)", () => {
       talkSeconds: 40, ringSeconds: 107, answeredAtMs: NOW - 40000});
   });
 });
+
+// A customer's call to Laawol about a request Laawol handles
+// (docs/LAAWOL_HANDLES.md §16).
+describe("a customer's call to Laawol", () => {
+  const toLaawol = (extra = {}) => ended({direction: "to_laawol",
+    businessId: "", businessName: "Laawol", requestCode: "L-ABC234",
+    callee: {kind: "laawol", id: "laawol", name: "Laawol",
+      phoneE164: "+13475550100"}, ...extra});
+
+  it("reads Customer -> Laawol, listed as Customer called, no company", () => {
+    const row = log.callLogRow(toLaawol(), {nowMs: NOW});
+    assert.equal(log.whoText(row), "Mariama D. → Laawol");
+    assert.equal(log.whoText(row, "fr"), "Mariama D. → Laawol");
+    assert.equal(row.direction, "to_business");
+    assert.deepEqual(row.to, {kind: "laawol", name: "Laawol", businessId: ""});
+    assert.equal(row.businessId, "");
+    assert.equal(row.requestCode, "L-ABC234");
+    assert.equal(row.talkSeconds, 95);
+    assert.deepEqual(log.filterRows([row], {direction: "to_business"})
+        .map((r) => r.rowId), ["c1"]);
+    assert.deepEqual(log.filterRows([row], {direction: "to_customer"}), []);
+    assert.deepEqual(log.filterRows([row], {businessId: "keren"}), []);
+    assert.equal(log.totalsOf([row], NOW).today, 1);
+  });
+
+  it("missed: needs a follow-up at once (up to 14 days); answered never",
+      () => {
+        const missed = (extra = {}) => log.callLogRow(toLaawol({
+          status: "missed", seconds: 0, dialCallStatus: "no-answer",
+          ...extra}), {nowMs: NOW});
+        assert.equal(missed().needsFollowUp, true);
+        assert.equal(missed({dialCallStatus: "busy"}).needsFollowUp, true);
+        assert.equal(log.callLogRow(toLaawol(), {nowMs: NOW}).needsFollowUp,
+            false);
+        assert.equal(log.callLogRow(toLaawol({createdAtMs: NOW - 15 * 24 *
+          HOUR}), {nowMs: NOW}).needsFollowUp, false);
+        assert.equal(missed({createdAtMs: NOW - 15 * 24 * HOUR,
+          ringingAtMs: 0, endedAtMs: 0}).needsFollowUp, false);
+        assert.equal(log.callLogRow(toLaawol({status: "missed", seconds: 0,
+          dialCallStatus: "no-answer"}), {nowMs: NOW, followUp: {byName: "A",
+          atMs: NOW}}).needsFollowUp, false);
+        assert.equal(missed({test: true}).needsFollowUp, false);
+        // Their request already exists: it still needs the call back.
+        const row = missed();
+        assert.equal(log.needsFollowUp({...row, requestAfter: true}, NOW),
+            true);
+      });
+});

@@ -210,6 +210,22 @@ export function callTargetPayload(target: CallTarget): Record<string, unknown> {
   };
 }
 
+/**
+ * "Call Laawol" on a request Laawol handles (docs/LAAWOL_HANDLES.md §16): the same free call, rung to Laawol's
+ * number by the server. `startLaawolCall`'s data for it.
+ */
+export function laawolLinePayload(askToken: string): Record<string, unknown> {
+  return { target: "laawol", askToken: String(askToken ?? "").trim() };
+}
+
+/**
+ * Whether "Call Laawol" is the free call in the app: calls on for this signed-in viewer, the ask's token, and a
+ * Laawol number set. Otherwise the button stays the `tel:` link (or hidden without a number).
+ */
+export function showsLaawolLineCall(callsEnabled: boolean | undefined, askToken: unknown, callPhoneE164: unknown): boolean {
+  return callsEnabled === true && String(askToken ?? "").trim() !== "" && dialHref(callPhoneE164) !== null;
+}
+
 /** The target a call button builds from its props: only the fields it has. */
 export function callTargetOf(businessId: string, source: CallSource, askToken?: string, countryId?: string): CallTarget {
   const country = String(countryId ?? "").trim();

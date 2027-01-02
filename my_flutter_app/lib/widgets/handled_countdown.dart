@@ -9,12 +9,18 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
+import '../screens/laawol_call_screen.dart'
+    show LaawolCallOutcome, openLaawolCall;
+import '../services/laawol_call_engine.dart' show LaawolCallSupport;
+import '../services/laawol_calls.dart'
+    show LaawolCallTarget, laawolLineCallShows;
 import '../services/laawol_handles.dart';
 import '../services/package_codes.dart'
     show packagePhoneCallUri, packageWhatsAppUri;
 import '../services/package_form_clarity.dart' show laawolHelpWhatsApp;
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import 'business_phone_widgets.dart' show laawolCallerPhoneOf;
 
 /// Hours : minutes : seconds in navy boxes. Only this widget ticks; one
 /// timer, cancelled with it.
@@ -163,32 +169,97 @@ Future<bool> openOutside(Uri uri) =>
     launchUrl(uri, mode: LaunchMode.externalApplication);
 
 /// "Call Laawol" (only with a number set) and "WhatsApp Laawol".
-class LaawolReachButtons extends StatelessWidget {
+///
+/// Call Laawol is the same free call in the app as calling a company
+/// (docs/LAAWOL_HANDLES.md §16): customers are often abroad, where a `tel:`
+/// call to Laawol's US number costs money. Without calls for this viewer
+/// (signed out, switch off, a phone that cannot call, `calls_off` from the
+/// server) it is today's `tel:` link.
+class LaawolReachButtons extends StatefulWidget {
   const LaawolReachButtons({
     super.key,
     required this.callPhoneE164,
     this.whatsappE164 = '',
+    this.askToken = '',
+    this.callsEnabled = false,
+    this.canCall,
     this.openLink,
   });
 
   final String callPhoneE164;
   final String whatsappE164;
+
+  /// The ask's link token: the free call is about this request.
+  final String askToken;
+
+  /// The server's `callsEnabled` (switch on and signed in).
+  final bool callsEnabled;
+
+  /// [LaawolCallSupport.deviceCanCall] when null.
+  final bool? canCall;
   final Future<bool> Function(Uri uri)? openLink;
+
+  @override
+  State<LaawolReachButtons> createState() => _LaawolReachButtonsState();
+}
+
+class _LaawolReachButtonsState extends State<LaawolReachButtons> {
+  bool _off = false;
+  bool _calling = false;
+
+  Future<void> _callInApp(Uri? chat) async {
+    if (_calling) return;
+    setState(() => _calling = true);
+    try {
+      final outcome = await openLaawolCall(
+        context,
+        LaawolCallTarget.toLaawol(
+          askToken: widget.askToken,
+          whatsApp: chat,
+          customerPhone: laawolCallerPhoneOf(context),
+        ),
+      );
+      if (outcome == LaawolCallOutcome.callsOff && mounted) {
+        setState(() => _off = true);
+      }
+    } finally {
+      if (mounted) setState(() => _calling = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final open = openLink ?? openOutside;
-    final call = callPhoneE164.isEmpty
+    final open = widget.openLink ?? openOutside;
+    final call = widget.callPhoneE164.isEmpty
         ? null
-        : packagePhoneCallUri(callPhoneE164);
+        : packagePhoneCallUri(widget.callPhoneE164);
     final chat = packageWhatsAppUri(
-      whatsappE164.isEmpty ? laawolHelpWhatsApp : whatsappE164,
+      widget.whatsappE164.isEmpty ? laawolHelpWhatsApp : widget.whatsappE164,
     );
+    final inApp =
+        !_off &&
+        laawolLineCallShows(
+          callsEnabled: widget.callsEnabled,
+          deviceCanCall: widget.canCall ?? LaawolCallSupport.deviceCanCall,
+          askToken: widget.askToken,
+          callPhoneE164: widget.callPhoneE164,
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (call != null) ...[
+        if (inApp) ...[
+          SizedBox(
+            height: 52,
+            child: FilledButton.icon(
+              key: const Key('handled-call-laawol-free'),
+              onPressed: _calling ? null : () => unawaited(_callInApp(chat)),
+              icon: const Icon(Icons.call),
+              label: Text(l10n.lhCallLaawol),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ] else if (call != null) ...[
           SizedBox(
             height: 52,
             child: FilledButton.icon(
@@ -246,9 +317,17 @@ class HandledWaitingView extends StatelessWidget {
     this.clock = DateTime.now,
     this.openLink,
     this.onOver,
+    this.askToken = '',
+    this.callsEnabled = false,
+    this.canCall,
   });
 
   final HandledAskView view;
+
+  /// For Call Laawol in the app (see [LaawolReachButtons]).
+  final String askToken;
+  final bool callsEnabled;
+  final bool? canCall;
   final Duration skew;
   final DateTime Function() clock;
   final Future<bool> Function(Uri uri)? openLink;
@@ -306,6 +385,9 @@ class HandledWaitingView extends StatelessWidget {
         LaawolReachButtons(
           callPhoneE164: view.callPhoneE164,
           whatsappE164: view.whatsappE164,
+          askToken: askToken,
+          callsEnabled: callsEnabled,
+          canCall: canCall,
           openLink: openLink,
         ),
         if (view.code.isNotEmpty) ...[

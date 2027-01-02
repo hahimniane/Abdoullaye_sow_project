@@ -19,12 +19,14 @@ import {
   dialHref,
   didNotAnswerText,
   frenchToCountry,
+  laawolLinePayload,
   maskedPhone,
   oneMinuteLeft,
   readCallCheck,
   readCallsPage,
   readStartAnswer,
   showsLaawolCall,
+  showsLaawolLineCall,
   theirNumberText,
   voiceMessagePath,
   whatsAppPrefill,
@@ -231,4 +233,31 @@ test("French compare rows keep Appel gratuit dans l'app on one line; English row
   // The English row rule is the one it always was.
   assert.match(css, /\.pkr-call-row \.pkr-call-primary-words strong \{ font-size: 15px; \}/);
   assert.equal(CALL_WORDS.fr.callFree, "Appel gratuit dans l'app");
+});
+
+// "Call Laawol" on a request Laawol handles (docs/LAAWOL_HANDLES.md §16).
+test("Call Laawol: the Laawol target, free in the app only with calls, a token and a number", () => {
+  assert.deepEqual(laawolLinePayload(" tok_123 "), { target: "laawol", askToken: "tok_123" });
+  assert.equal(showsLaawolLineCall(true, "tok", "+13475550100"), true);
+  assert.equal(showsLaawolLineCall(false, "tok", "+13475550100"), false);
+  assert.equal(showsLaawolLineCall(undefined, "tok", "+13475550100"), false);
+  assert.equal(showsLaawolLineCall(true, "", "+13475550100"), false);
+  assert.equal(showsLaawolLineCall(true, "tok", ""), false);
+  assert.equal(showsLaawolLineCall(true, "tok", "12345"), false);
+});
+
+test("Call Laawol: the waiting screen opens the same calling screen, tel: only as the fallback", () => {
+  const source = readFileSync(new URL("../components/handled-countdown.tsx", import.meta.url), "utf8");
+  assert.match(source, /liveLaawolLineDeps\(askToken\)/);
+  assert.match(source, /<LaawolCallOverlay /);
+  assert.match(source, /inApp \? \(/);
+  assert.match(source, /href=\{`tel:\$\{callPhoneE164\}`\}/);
+  for (const page of ["../components/package-ask-page.tsx", "../components/package-request-form.tsx"]) {
+    const text = readFileSync(new URL(page, import.meta.url), "utf8");
+    const block = text.slice(text.indexOf("<HandledCountdown"), text.indexOf("/>", text.indexOf("<HandledCountdown")));
+    assert.match(block, /askToken=/, page);
+    assert.match(block, /callsEnabled=/, page);
+  }
+  const client = readFileSync(new URL("./laawol-calls-client.ts", import.meta.url), "utf8");
+  assert.match(client, /"startLaawolCall", laawolLinePayload\(askToken\)/);
 });

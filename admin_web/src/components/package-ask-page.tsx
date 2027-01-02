@@ -606,7 +606,9 @@ export function PackageAskPage({ token, signedIn = false, onSignIn }: { token: s
       )}
       {handledWaiting && handling && (
         <HandledCountdown
+          askToken={token}
           callPhoneE164={handling.callPhoneE164}
+          callsEnabled={view.callsEnabled}
           code={handling.code}
           deadlineMs={handling.deadlineMs}
           extended={handling.extended}

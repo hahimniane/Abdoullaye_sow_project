@@ -2118,7 +2118,9 @@ export function PackageRequestForm({ slug = "", senderName = "", senderPhone = "
         <CheckCircle2 aria-hidden="true" className="pkr-sent-icon" size={40} />
         <h2 data-no-translate>{handledWords(lang).waitingTitle}</h2>
         <HandledCountdown
+          askToken={askSent.sent.token}
           callPhoneE164={gate.callPhoneE164}
+          callsEnabled={callsEnabled}
           code={handlingSent.code}
           deadlineMs={handlingSent.deadlineMs}
           lang={lang}

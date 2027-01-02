@@ -73,6 +73,21 @@ class FakeLaawolCallsApi implements LaawolCallsApi {
     );
   }
 
+  /// `startLaawolCall({target: laawol})` ask tokens, one per call.
+  final List<String> laawolStarts = [];
+
+  @override
+  Future<LaawolCallStart> startToLaawol({required String askToken}) async {
+    laawolStarts.add(askToken);
+    final error = startError;
+    if (error != null) throw error;
+    return LaawolCallStart(
+      callId: 'lcall-${laawolStarts.length}',
+      token: 'ltoken-${laawolStarts.length}',
+      maxSeconds: maxSeconds,
+    );
+  }
+
   @override
   Future<LaawolCallState> get(String callId) async {
     gets.add(callId);

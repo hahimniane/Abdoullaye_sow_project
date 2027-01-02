@@ -8,7 +8,7 @@ import { ref, uploadBytes } from "firebase/storage";
 
 import { auth, functions, storage } from "@/lib/firebase";
 import type { CallDeps, VoiceDeviceLike } from "@/lib/laawol-call-controller";
-import { callTargetPayload, readCallsPage, readStartAnswer, voiceMessagePath, type CallTarget, type ContactTapKind, type LaawolCallsPage, type StartCallAnswer } from "@/lib/laawol-calls";
+import { callTargetPayload, laawolLinePayload, readCallsPage, readStartAnswer, voiceMessagePath, type CallTarget, type ContactTapKind, type LaawolCallsPage, type StartCallAnswer } from "@/lib/laawol-calls";
 
 const CALL_TIMEOUT_MS = 20_000;
 
@@ -22,6 +22,13 @@ export type { CallTarget };
 /** `startLaawolCall`: the call's id, a Voice token and how long it may last. Throws the server's refusal. */
 export async function startLaawolCall(target: CallTarget): Promise<StartCallAnswer> {
   const answer = readStartAnswer(await callable<unknown>("startLaawolCall", callTargetPayload(target)));
+  if (!answer) throw Object.assign(new Error("bad-answer"), { code: "functions/internal" });
+  return answer;
+}
+
+/** `startLaawolCall({target: "laawol", askToken})`: the customer calls Laawol about a request Laawol handles. */
+export async function startLaawolLineCall(askToken: string): Promise<StartCallAnswer> {
+  const answer = readStartAnswer(await callable<unknown>("startLaawolCall", laawolLinePayload(askToken)));
   if (!answer) throw Object.assign(new Error("bad-answer"), { code: "functions/internal" });
   return answer;
 }
@@ -95,6 +102,11 @@ export async function createVoiceDevice(token: string): Promise<VoiceDeviceLike>
 /** The real pieces for one company's call. */
 export function liveCallDeps(target: CallTarget): CallDeps {
   return callDepsWith(() => startLaawolCall(target));
+}
+
+/** The real pieces for "Call Laawol" on a handled request: the same engine, started with the Laawol target. */
+export function liveLaawolLineDeps(askToken: string): CallDeps {
+  return callDepsWith(() => startLaawolLineCall(askToken));
 }
 
 /** The real pieces for staff calling a request's customer: the same engine, started by `startCustomerCall`. */

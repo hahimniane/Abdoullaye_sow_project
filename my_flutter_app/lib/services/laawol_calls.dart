@@ -96,7 +96,22 @@ class LaawolCallTarget {
     this.requestId = '',
     this.customerName = '',
     this.canMessage = false,
-  });
+  }) : toLaawol = false;
+
+  /// "Call Laawol" on a request Laawol handles (docs/LAAWOL_HANDLES.md
+  /// §16): the same free call, rung by the server to Laawol's number.
+  const LaawolCallTarget.toLaawol({
+    required this.askToken,
+    this.businessName = 'Laawol',
+    this.whatsApp,
+    this.customerPhone = '',
+  }) : businessId = '',
+       source = '',
+       countryId = '',
+       requestId = '',
+       customerName = '',
+       canMessage = false,
+       toLaawol = true;
 
   /// Staff call the customer of this request through Laawol: the calling
   /// screen starts it with `startCustomerCall`.
@@ -110,7 +125,8 @@ class LaawolCallTarget {
        askToken = '',
        countryId = '',
        whatsApp = null,
-       customerPhone = '';
+       customerPhone = '',
+       toLaawol = false;
 
   final String businessId;
   final String businessName;
@@ -136,6 +152,9 @@ class LaawolCallTarget {
   /// The request has a "Messages with the customer" thread: the screen
   /// offers **Send a message**.
   final bool canMessage;
+
+  /// The customer calls Laawol about the ask of [askToken].
+  final bool toLaawol;
 
   bool get toCustomer => requestId.isNotEmpty;
 }
@@ -163,6 +182,27 @@ Map<String, Object?> laawolCallPayload({
   };
 }
 
+/// `startLaawolCall`'s data for "Call Laawol" on a handled request
+/// (docs/LAAWOL_HANDLES.md §16).
+Map<String, Object?> laawolLinePayload(String askToken) => {
+  'target': 'laawol',
+  'askToken': askToken.trim(),
+};
+
+/// Whether "Call Laawol" is the free call in the app: calls on for this
+/// signed-in viewer, a phone that can call, the ask's token and a Laawol
+/// number. Otherwise it stays the `tel:` link.
+bool laawolLineCallShows({
+  required bool callsEnabled,
+  required bool deviceCanCall,
+  required String askToken,
+  required String callPhoneE164,
+}) =>
+    callsEnabled &&
+    deviceCanCall &&
+    askToken.trim().isNotEmpty &&
+    RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(callPhoneE164.trim());
+
 /// "Hi, I found you on Laawol. I want to send a package to {country}." in
 /// [l10n]'s language; without a country, "Hi, I found you on Laawol."
 String laawolWhatsAppText(AppLocalizations l10n, String countryName) {
@@ -177,15 +217,50 @@ String laawolWhatsAppText(AppLocalizations l10n, String countryName) {
 }
 
 const _frAu = {
-  'Bénin', 'Burkina Faso', 'Burundi', 'Cameroun', 'Canada', 'Cap-Vert',
-  'Congo', 'Gabon', 'Ghana', 'Kenya', 'Libéria', 'Liberia', 'Mali', 'Maroc',
-  'Mexique', 'Niger', 'Nigeria', 'Nigéria', 'Portugal', 'Royaume-Uni',
-  'Rwanda', 'Sénégal', 'Soudan', 'Tchad', 'Togo', 'Brésil', 'Japon', 'Pérou',
-  'Venezuela', 'Zimbabwe', 'Mozambique', 'Malawi', 'Botswana', 'Lesotho',
+  'Bénin',
+  'Burkina Faso',
+  'Burundi',
+  'Cameroun',
+  'Canada',
+  'Cap-Vert',
+  'Congo',
+  'Gabon',
+  'Ghana',
+  'Kenya',
+  'Libéria',
+  'Liberia',
+  'Mali',
+  'Maroc',
+  'Mexique',
+  'Niger',
+  'Nigeria',
+  'Nigéria',
+  'Portugal',
+  'Royaume-Uni',
+  'Rwanda',
+  'Sénégal',
+  'Soudan',
+  'Tchad',
+  'Togo',
+  'Brésil',
+  'Japon',
+  'Pérou',
+  'Venezuela',
+  'Zimbabwe',
+  'Mozambique',
+  'Malawi',
+  'Botswana',
+  'Lesotho',
 };
 const _frAux = {
-  'États-Unis', 'Etats-Unis', 'Émirats arabes unis', 'Pays-Bas', 'Comores',
-  'Philippines', 'Seychelles', 'Maldives',
+  'États-Unis',
+  'Etats-Unis',
+  'Émirats arabes unis',
+  'Pays-Bas',
+  'Comores',
+  'Philippines',
+  'Seychelles',
+  'Maldives',
 };
 
 /// "en Guinée", "au Sénégal", "aux États-Unis".
@@ -543,6 +618,10 @@ abstract interface class LaawolCallsApi {
     required String requestId,
   });
 
+  /// The customer calls Laawol about their handled ask
+  /// (docs/LAAWOL_HANDLES.md §16).
+  Future<LaawolCallStart> startToLaawol({required String askToken});
+
   Future<LaawolCallState> get(String callId);
 
   /// Uploads a missed call's voice message; returns its Storage path.
@@ -629,6 +708,17 @@ class FirebaseLaawolCallsApi implements LaawolCallsApi {
         'businessId': businessId,
         'requestId': requestId,
       }),
+    );
+    if (!answer.valid) {
+      throw const LaawolCallFailure(LaawolCallError.unknown);
+    }
+    return answer;
+  }
+
+  @override
+  Future<LaawolCallStart> startToLaawol({required String askToken}) async {
+    final answer = LaawolCallStart.fromResponse(
+      await _call('startLaawolCall', laawolLinePayload(askToken)),
     );
     if (!answer.valid) {
       throw const LaawolCallFailure(LaawolCallError.unknown);

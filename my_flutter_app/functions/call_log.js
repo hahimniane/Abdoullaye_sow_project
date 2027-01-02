@@ -16,6 +16,11 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const TO_CUSTOMER = "to_customer";
 const TO_BUSINESS = "to_business";
+// A customer's call to Laawol about a request Laawol handles
+// (docs/LAAWOL_HANDLES.md §16): listed as "Customer called", to Laawol.
+const TO_LAAWOL = "to_laawol";
+const LAAWOL_NAME = "Laawol";
+const MISSED_OUTCOMES = Object.freeze(["missed", "busy", "failed"]);
 const FOLLOW_UP = Object.freeze({
   MIN_AGE_MS: 24 * HOUR_MS,
   MAX_AGE_MS: 14 * DAY_MS,
@@ -162,6 +167,7 @@ function followUpOf(followUp) {
 function callLogRow(call, opts = {}) {
   const c = call || {};
   const direction = c.direction === TO_CUSTOMER ? TO_CUSTOMER : TO_BUSINESS;
+  const toLaawol = c.direction === TO_LAAWOL || c.callee?.kind === "laawol";
   const outcome = outcomeOf(c);
   const times = timesOf(c);
   const customerName = text(c.customerName ||
@@ -173,7 +179,10 @@ function callLogRow(call, opts = {}) {
     phoneE164: text(c.customerPhoneE164 ||
       (c.callee?.kind === "customer" ? c.callee.phoneE164 : ""), 20)};
   const staffName = text(c.callerName || c.placedByName, 120);
-  const business = {kind: "business", name: businessName, businessId};
+  const business = toLaawol ?
+    {kind: "laawol", name: text(c.callee?.name, 120) || LAAWOL_NAME,
+      businessId: ""} :
+    {kind: "business", name: businessName, businessId};
   const person = {kind: "customer", name: shortName(customerName)};
   const row = {
     rowId: text(c.id, 128),
@@ -264,6 +273,8 @@ function whoText(row, language = "en") {
 /**
  * "Needs follow-up": a customer -> company call or tap, not a test, 24 h to
  * 14 days old, with no request to that company within 24 h, not followed up.
+ * A customer's call to Laawol that nobody answered needs one at once (up
+ * to 14 days): they already have a request, they wanted Laawol.
  *
  * @param {object} row A log row (requestAfter already known).
  * @param {number} nowMs Now.
@@ -272,9 +283,14 @@ function whoText(row, language = "en") {
 function needsFollowUp(row, nowMs) {
   if (!row || row.direction === TO_CUSTOMER || row.test === true) return false;
   if (row.kind === "call" && row.outcome === "ringing") return false;
-  if (row.followUp || row.requestAfter === true) return false;
+  if (row.followUp) return false;
+  if (row.requestAfter === true && row.to?.kind !== "laawol") return false;
   if (!row.customer?.uid) return false;
   const age = nowMs - (Number(row.atMs) || 0);
+  if (row.to?.kind === "laawol") {
+    return row.kind === "call" && MISSED_OUTCOMES.includes(row.outcome) &&
+      age >= 0 && age <= FOLLOW_UP.MAX_AGE_MS;
+  }
   return age >= FOLLOW_UP.MIN_AGE_MS && age <= FOLLOW_UP.MAX_AGE_MS;
 }
 

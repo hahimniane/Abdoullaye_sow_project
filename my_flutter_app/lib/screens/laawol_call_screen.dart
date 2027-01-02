@@ -302,6 +302,8 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
                       businessId: widget.target.businessId,
                       requestId: widget.target.requestId,
                     )
+                  : widget.target.toLaawol
+                  ? widget.api.startToLaawol(askToken: widget.target.askToken)
                   : widget.api.start(
                       businessId: widget.target.businessId,
                       source: widget.target.source,
@@ -469,13 +471,8 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
   Future<void> _whatsApp() async {
     final uri = widget.target.whatsApp;
     if (uri == null) return;
-    widget.api.logTap(
-      businessId: widget.target.businessId,
-      kind: LaawolTapKind.whatsApp,
-      source: widget.target.source,
-      askToken: widget.target.askToken,
-      countryId: widget.target.countryId,
-    );
+    // Laawol's own chat is not a company contact tap.
+    if (!widget.target.toLaawol) _logWhatsAppTap();
     final l10n = AppLocalizations.of(context)!;
     var opened = false;
     try {
@@ -484,6 +481,16 @@ class _LaawolCallScreenState extends State<LaawolCallScreen> {
       opened = false;
     }
     if (!opened && mounted) showErrorSnackBar(context, l10n.pkgCouldNotOpenApp);
+  }
+
+  void _logWhatsAppTap() {
+    widget.api.logTap(
+      businessId: widget.target.businessId,
+      kind: LaawolTapKind.whatsApp,
+      source: widget.target.source,
+      askToken: widget.target.askToken,
+      countryId: widget.target.countryId,
+    );
   }
 
   void _close() => Navigator.of(context).pop(LaawolCallOutcome.done);

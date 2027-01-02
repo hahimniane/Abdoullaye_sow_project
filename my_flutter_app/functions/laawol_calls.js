@@ -26,6 +26,12 @@
  * (docs/CALL_CUSTOMER.md, startCustomerCall): `direction: "to_customer"`
  * calls ring the customer's phone, whose number stays on the server.
  *   businessContactTaps/{id}         taps on a company's number / WhatsApp
+ *
+ * On a request Laawol handles ("Laawol gets my best price",
+ * docs/LAAWOL_HANDLES.md §16) the customer's "Call Laawol" is the same free
+ * call: startLaawolCall({target: "laawol", askToken}) rings
+ * platformConfig/laawolHandles.callPhoneE164; `direction: "to_laawol"`,
+ * the customer's own minutes, the generic whisper, no fallback, no push.
  */
 
 const crypto = require("node:crypto");
@@ -50,6 +56,14 @@ const DEFAULTS = Object.freeze({dailyMinutesPerCustomer: 30,
 // phone rings 30 s; no whisper, no fallback leg.
 const DIRECTION_TO_CUSTOMER = "to_customer";
 const CUSTOMER_RING_SECONDS = 30;
+// A customer calling Laawol about a request Laawol handles
+// (docs/LAAWOL_HANDLES.md §16): Laawol's phone rings 30 s (no fallback leg
+// after it), the customer's own daily minutes.
+const DIRECTION_TO_LAAWOL = "to_laawol";
+const LAAWOL_TARGET = "laawol";
+const LAAWOL_NAME = "Laawol";
+const LAAWOL_RING_SECONDS = 30;
+const HANDLES_DOC = "laawolHandles";
 const PACKAGE_REQUESTS = "packageRequests";
 const PACKAGE_ASKS = "packageAsks";
 const REQUEST_CONTACTS = require("./request_contact").COLLECTION;
@@ -765,6 +779,25 @@ function buildCustomerDialTwiml({callerId, customerE164, timeLimitSeconds,
       `<Number>${xmlEscape(customerE164)}</Number></Dial>`);
 }
 
+/**
+ * The number "Call Laawol" rings on a handled request.
+ *
+ * @param {*} raw The stored platformConfig/laawolHandles.
+ * @return {string} Its +E.164 `callPhoneE164`, or "" (no call).
+ */
+function laawolRingTo(raw) {
+  return require("./laawol_handles").settingsOf(raw).callPhoneE164;
+}
+
+/**
+ * @param {?object} ask A stored ask.
+ * @return {boolean} Whether Laawol handles it (a customer may call Laawol
+ *   about it).
+ */
+function isHandledAsk(ask) {
+  return Boolean(ask) && ask.handling?.by === "laawol";
+}
+
 // ---------------------------------------------------------------------------
 // Firestore / Storage half
 // ---------------------------------------------------------------------------
@@ -906,6 +939,9 @@ function createLaawolCallsHandlers(deps) {
     }
     await deps.enforceCallableRateLimit(request, {name: "startLaawolCall",
       limit: 20, windowSeconds: 60 * 60});
+    if (data.target === LAAWOL_TARGET) {
+      return startCallToLaawol(request, {uid, settings, tester, secrets});
+    }
     const businessId = validId(data.businessId);
     const businessSnap = businessId ?
       await db().collection("businesses").doc(businessId).get() : null;
@@ -970,6 +1006,87 @@ function createLaawolCallsHandlers(deps) {
       businessPhoneE164: businessE164,
       askId: ask ? ask.id : null,
       source,
+      status: STATUS.STARTING,
+      seconds: 0,
+      maxSeconds,
+      createdAt: FieldValue.serverTimestamp(),
+      createdAtMs: nowMs,
+      voiceMessagePath: null,
+      test,
+    });
+    const identity = callIdentity(uid);
+    const token = buildVoiceAccessToken({
+      accountSid: secrets.accountSid, apiKeySid: secrets.apiKeySid,
+      apiKeySecret: secrets.apiKeySecret, appSid: secrets.appSid, identity,
+      ttlSeconds: TOKEN_TTL_SECONDS, nowSeconds: Math.floor(nowMs / 1000)});
+    return {callId: ref.id, token, identity, maxSeconds};
+  }
+
+  /**
+   * startLaawolCall({target: "laawol", askToken}): the customer calls Laawol
+   * about their own request Laawol handles (docs/LAAWOL_HANDLES.md §16).
+   * Same switch, token, daily minutes and length as a call to a company.
+   *
+   * @param {object} request The callable request.
+   * @param {object} ctx {uid, settings, tester, secrets} (checked already).
+   * @return {Promise<object>} {callId, token, identity, maxSeconds}.
+   */
+  async function startCallToLaawol(request, {uid, settings, tester,
+    secrets}) {
+    const data = request.data || {};
+    const nowMs = now();
+    const usageRef = db().collection(USAGE).doc(usageDocId(uid, nowMs));
+    const [ask, handlesSnap, usageSnap, profileSnap, verified] =
+      await Promise.all([
+        data.askToken ? ownAskByToken(data.askToken, uid) : null,
+        db().collection("platformConfig").doc(HANDLES_DOC).get(),
+        usageRef.get(),
+        db().collection("users").doc(uid).get(),
+        deps.callerVerifiedPhone(request).catch(() => ""),
+      ]);
+    if (!isHandledAsk(ask)) {
+      throw refuse("not-found", "ask_not_found",
+          "This request was not found.");
+    }
+    const realE164 = laawolRingTo(handlesSnap.data());
+    if (!realE164) {
+      throw refuse("failed-precondition", "no_laawol_phone",
+          "Laawol cannot take calls right now.");
+    }
+    const test = tester && Boolean(settings.testRingTo);
+    const ringTo = test ? settings.testRingTo : realE164;
+    const secondsLeft = secondsLeftToday(usageSnap.data()?.secondsUsed,
+        settings.dailyMinutesPerCustomer);
+    if (minutesLeftToday(usageSnap.data()?.secondsUsed,
+        settings.dailyMinutesPerCustomer) < 1) {
+      throw refuse("resource-exhausted", "minutes_used",
+          "You used today's free minutes.");
+    }
+    const maxSeconds = maxSecondsFor(settings.maxCallMinutes, secondsLeft);
+    const profile = profileSnap.exists ? profileSnap.data() || {} : {};
+    const customerPhone = text(verified || profile.phone, 40);
+    const customerName = customerNameOf(profile, request.auth);
+    const customerPhoneE164 = phoneE164Of(customerPhone);
+    const ref = db().collection(CALLS).doc();
+    await ref.set({
+      direction: DIRECTION_TO_LAAWOL,
+      caller: {kind: "customer", uid, name: customerName,
+        phoneE164: customerPhoneE164},
+      callee: {kind: "laawol", id: "laawol", name: LAAWOL_NAME,
+        phoneE164: realE164},
+      requestId: "",
+      requestCode: text(ask.handling?.code, 12),
+      customerUid: uid,
+      customerName,
+      customerPhone,
+      customerPhoneE164,
+      customerCountry: customerCountryOf(ask, profile),
+      // No company: no business's Calls list or push ever sees it.
+      businessId: "",
+      businessName: LAAWOL_NAME,
+      businessPhoneE164: ringTo,
+      askId: ask.id,
+      source: "handled",
       status: STATUS.STARTING,
       seconds: 0,
       maxSeconds,
@@ -1287,7 +1404,8 @@ function createLaawolCallsHandlers(deps) {
     await ref.update({voiceMessagePath: path, voiceMessageToken: voiceToken,
       voiceMessageAt: FieldValue.serverTimestamp(),
       voiceMessageAtMs: nowMs});
-    if (first) {
+    // A call to Laawol has no company to tell: Admin > Calls shows it.
+    if (first && call.direction !== DIRECTION_TO_LAAWOL) {
       await pushStaff("voice", callId, {...call, voiceMessagePath: path});
     }
     return {success: true};
@@ -1683,12 +1801,17 @@ function createLaawolCallsHandlers(deps) {
       }));
       return;
     }
+    // A call to Laawol (handled request): the generic whisper ("Hi, you
+    // have a call from a Laawol customer in Guinea"), a 30 s ring, no
+    // fallback after it.
     sendXml(res, buildDialTwiml({
       callerId: text(twilio().callerId, 20),
       businessE164: String(call.businessPhoneE164 || ""),
       timeLimitSeconds: Number(call.maxSeconds) ||
         DEFAULTS.maxCallMinutes * 60,
       ...dialUrls(callId),
+      ...(call.direction === DIRECTION_TO_LAAWOL ?
+        {timeoutSeconds: LAAWOL_RING_SECONDS} : {}),
     }));
   }
 
@@ -1823,7 +1946,17 @@ function createLaawolCallsHandlers(deps) {
         tx.update(ref, {...end, endedAt: FieldValue.serverTimestamp(),
           ...callLog.endFields({...row, ...end})});
         countBusinessSeconds(tx, row, seconds, nowMs);
-        return {toCustomer: true};
+        return {noPush: true};
+      }
+      if (row.direction === DIRECTION_TO_LAAWOL) {
+        // A customer's call to Laawol: outcome + the customer's minutes.
+        // No company to push, no fallback (Laawol's phone was the one).
+        const end = {status: outcome, seconds,
+          dialCallStatus: text(params.DialCallStatus, 40), endedAtMs: nowMs};
+        tx.update(ref, {...end, endedAt: FieldValue.serverTimestamp(),
+          ...callLog.endFields({...row, ...end})});
+        countSeconds(tx, row, seconds, nowMs);
+        return {noPush: true};
       }
       const fallbackTo = fallbackRingTo({
         fallbackPhone: settings.fallbackPhone,
@@ -1844,7 +1977,7 @@ function createLaawolCallsHandlers(deps) {
       countSeconds(tx, row, seconds, nowMs);
       return {after: {...row, ...update}, fallbackTo};
     });
-    if (result?.toCustomer) {
+    if (result?.noPush) {
       sendXml(res, hangupTwiml());
       return;
     }
@@ -1912,6 +2045,11 @@ module.exports = {
   verifiedProfilePhone,
   DIRECTION_TO_CUSTOMER,
   CUSTOMER_RING_SECONDS,
+  DIRECTION_TO_LAAWOL,
+  LAAWOL_TARGET,
+  LAAWOL_RING_SECONDS,
+  laawolRingTo,
+  isHandledAsk,
   callCountryOf,
   countryNameOfCode,
   customerCountryOf,

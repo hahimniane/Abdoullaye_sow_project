@@ -1235,6 +1235,8 @@ class _PackageAskScreenState extends State<PackageAskScreen>
           skew: ask.skew,
           clock: widget.clock,
           openLink: widget.openLink,
+          askToken: widget.token,
+          callsEnabled: ask.callsEnabled,
           onOver: () => unawaited(_fetch()),
         )
       else ...[

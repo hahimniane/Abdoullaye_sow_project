@@ -238,6 +238,10 @@ class _PhoneButton extends StatelessWidget {
 
 /// The caller's own number for "We sent them your name and number": the
 /// scope's (tests), else the account's.
+/// The caller's own number for the calling screen's "We sent them your
+/// name and number" (the scope's in tests, else the account's).
+String laawolCallerPhoneOf(BuildContext context) => _customerPhone(context);
+
 String _customerPhone(BuildContext context) {
   final scoped = LaawolCallsScope.maybeOf(context)?.customerPhone;
   if (scoped != null) return scoped;

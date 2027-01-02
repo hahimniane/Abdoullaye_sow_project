@@ -176,8 +176,9 @@ WHATSAPP_SMS_FALLBACK.md, LAAWOL_CALLS.md, CALL_CUSTOMER.md.
   sms-fallback test compares page and code). Most online customers have no
   recorded yes, so at launch the result reaches many of them by app push or
   not at all: the admin list shows "Not reached" so Laawol calls.
-- **Call Laawol** dials `laawolHandles.callPhoneE164` (a setting; empty =
-  button hidden; no number is guessed). **WhatsApp Laawol** opens the
+- **Call Laawol** rings `laawolHandles.callPhoneE164` (a setting; empty =
+  button hidden; no number is guessed) through the free in-app call, the
+  same one used to call a company (§16); `tel:` only as the fallback. **WhatsApp Laawol** opens the
   existing Laawol chat `+1 347-559-6214` (`LAAWOL_WHATSAPP_DIGITS`,
   admin_web/src/lib/package-photo-ask.ts:202; `laawolHelpWhatsApp`,
   lib/services/package_form_clarity.dart:331).
@@ -1189,3 +1190,55 @@ sends; an `L-` code per handled ask; settings written through a server
 action. Part B: new data on call records plus server-only follow-up docs;
 the 24 h / 14-day follow-up rule matched by uid; totals over calls only;
 lists capped at 31 days / 1,000 rows.
+
+## 16. Call Laawol is the free in-app call (owner, 2027-01-02)
+
+"Why would you not make it the same in-app call? Why would somebody call me
+internationally?" Customers are often abroad (Guinea...): a `tel:` call to
+Laawol's US number is an international call. So the waiting screen's **Call
+Laawol** is the same free call as calling a company (LAAWOL_CALLS.md): same
+token, TwiML, status callback, minutes, calling screen (Mute, Speaker on the
+app, End call, voice message after a miss), call log. No new export.
+
+- **Server** (`laawol_calls.js`): `startLaawolCall({target: "laawol",
+  askToken})`. Same checks as a company call first (signed-in non-anonymous
+  account, the calls switch / test uids, Twilio set up, rate limit). Then:
+  the token must be the caller's own ask (`ownAskByToken`) with
+  `handling.by === "laawol"` (else `not-found` `ask_not_found`);
+  `platformConfig/laawolHandles.callPhoneE164` must be set (else
+  `failed-precondition` `no_laawol_phone`, which the clients read as
+  calls_off -> `tel:`); the customer's own daily minutes
+  (`minutes_used`) and `maxCallMinutes`. Test mode rings `testRingTo`.
+  Saved as `laawolCalls/{id}`: `direction: "to_laawol"`, `caller` the
+  customer, `callee {kind: "laawol", id: "laawol", name: "Laawol",
+  phoneE164}`, `businessId: ""`, `businessName: "Laawol"`, `askId`,
+  `requestCode` = the handled `L-` code, `source: "handled"`.
+- **TwiML**: placed only by the customer's identity; rings Laawol 30 s with
+  the generic whisper clip ("Hi, you have a call from a Laawol customer in
+  <country>"; no per-request clip exists). **Status**: outcome + the
+  customer's minutes; no company push, no fallback leg (Laawol's phone was
+  the one rung). A voice message after a miss is kept (Admin > Calls marks
+  it), no push. `getLaawolCall` answers the customer only; no company list
+  ever shows it (`businessId` empty).
+- **Call log** (`call_log.js`): listed as "Customer called" (`direction`
+  row value `to_business`), `to {kind: "laawol", name: "Laawol"}`, so who
+  reads "Mariama D. → Laawol"; not in the company drop-down. A missed /
+  busy / failed call to Laawol needs a follow-up at once (up to 14 days),
+  whatever requests exist; answered never.
+- **Website** (`components/handled-countdown.tsx`): with `callsEnabled`
+  (switch on + signed in), the ask token and a Laawol number, Call Laawol
+  opens the company-call controller + `LaawolCallOverlay` titled Laawol
+  (`liveLaawolLineDeps`); WhatsApp on the after-call screens is Laawol's
+  chat. Otherwise, or after calls_off, today's `tel:` link. Both handled
+  waiting screens pass `askToken` + `callsEnabled` (ask page, form's sent
+  step).
+- **App** (`widgets/handled_countdown.dart` `LaawolReachButtons`):
+  the same rule plus `LaawolCallSupport.deviceCanCall`; opens
+  `openLaawolCall(LaawolCallTarget.toLaawol(askToken))` (the existing call
+  screen; `LaawolCallsApi.startToLaawol`); calls_off -> `tel:`. No contact
+  tap is logged for Laawol's own WhatsApp.
+- **Words**: none new (Call Laawol, the call screen's words and "Laawol"
+  are reused in both languages).
+- **Left open**: guests (not signed in) keep the `tel:` link, as company
+  calls need an account; the result card has no Call Laawol button (§1.6).
+
