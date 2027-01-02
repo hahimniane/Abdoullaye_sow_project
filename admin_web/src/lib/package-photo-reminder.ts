@@ -126,7 +126,7 @@ export function photoLaterCopy(lang: Lang): PhotoLaterCopy {
       heading: "Ajoutez la photo quand vous l’avez",
       whatsapp: "Envoyer la photo sur WhatsApp",
       requestPage: "Ajoutez-la depuis la page de votre demande",
-      askHint: "Envoyez la photo sur WhatsApp : elle arrive chez toutes les entreprises que vous avez sollicitées.",
+      askHint: "Envoyez la photo sur WhatsApp.",
     };
   }
   return {
@@ -134,7 +134,7 @@ export function photoLaterCopy(lang: Lang): PhotoLaterCopy {
     heading: "Add the photo when you have it",
     whatsapp: "Send the photo on WhatsApp",
     requestPage: "Add it from your request page",
-    askHint: "Send the photo on WhatsApp: it reaches every business you asked.",
+    askHint: "Send the photo on WhatsApp.",
   };
 }
 
@@ -146,6 +146,6 @@ export function photoLaterLines(lines: readonly BasketLine[], options: readonly 
 /** The words of the ask photo upload (sent screen and /a/ page). */
 export function askPhotoCopy(lang: Lang): { add: string; another: string; sent: string; nothingMore: string; failed: string } {
   return lang === "fr"
-    ? { add: "Ajouter une photo", another: "Ajouter une autre photo", sent: "Photo envoyée à toutes les entreprises sollicitées.", nothingMore: "Plus aucune photo n’est demandée.", failed: "La photo n’a pas pu être envoyée. Essayez-en une autre." }
-    : { add: "Add a photo", another: "Add another photo", sent: "Photo sent to every business you asked.", nothingMore: "No more photos are needed.", failed: "That photo could not be sent. Try another one." };
+    ? { add: "Ajouter une photo", another: "Ajouter une autre photo", sent: "Photo envoyée.", nothingMore: "Plus aucune photo n’est demandée.", failed: "La photo n’a pas pu être envoyée. Essayez-en une autre." }
+    : { add: "Add a photo", another: "Add another photo", sent: "Photo sent.", nothingMore: "No more photos are needed.", failed: "That photo could not be sent. Try another one." };
 }

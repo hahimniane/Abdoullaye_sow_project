@@ -26561,11 +26561,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pfcPhotoLaterButton => 'Add your photo';
 
   @override
-  String get pfcAskPhotoLaterBody =>
-      'Add it here: it reaches every business you asked.';
+  String get pfcAskPhotoLaterBody => 'Add it here.';
 
   @override
-  String get pfcAskPhotoSent => 'Photo sent to every business you asked.';
+  String get pfcAskPhotoSent => 'Photo sent.';
 
   @override
   String get pfcPhotoCustomerTitle => 'Add your photo';

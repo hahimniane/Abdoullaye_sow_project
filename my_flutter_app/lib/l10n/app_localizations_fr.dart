@@ -26958,12 +26958,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pfcPhotoLaterButton => 'Ajoutez votre photo';
 
   @override
-  String get pfcAskPhotoLaterBody =>
-      'Ajoutez-la ici : elle arrive chez toutes les entreprises que vous avez sollicitées.';
+  String get pfcAskPhotoLaterBody => 'Ajoutez-la ici.';
 
   @override
-  String get pfcAskPhotoSent =>
-      'Photo envoyée à toutes les entreprises sollicitées.';
+  String get pfcAskPhotoSent => 'Photo envoyée.';
 
   @override
   String get pfcPhotoCustomerTitle => 'Ajoutez votre photo';

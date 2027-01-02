@@ -44481,13 +44481,13 @@ abstract class AppLocalizations {
   /// No description provided for @pfcAskPhotoLaterBody.
   ///
   /// In en, this message translates to:
-  /// **'Add it here: it reaches every business you asked.'**
+  /// **'Add it here.'**
   String get pfcAskPhotoLaterBody;
 
   /// No description provided for @pfcAskPhotoSent.
   ///
   /// In en, this message translates to:
-  /// **'Photo sent to every business you asked.'**
+  /// **'Photo sent.'**
   String get pfcAskPhotoSent;
 
   /// No description provided for @pfcPhotoCustomerTitle.

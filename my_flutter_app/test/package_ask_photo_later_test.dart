@@ -114,7 +114,7 @@ void main() {
       await _pump(tester, _sent(fake));
       expect(find.text('Add the photo when you have it'), findsOneWidget);
       expect(
-        find.text('Add it here: it reaches every business you asked.'),
+        find.text('Add it here.'),
         findsOneWidget,
       );
       await _tap(tester, 'ask-photo-later-add');
@@ -125,7 +125,7 @@ void main() {
         'bytes': _png.length,
       });
       expect(
-        find.text('Photo sent to every business you asked.'),
+        find.text('Photo sent.'),
         findsOneWidget,
       );
       // Sent once: no second button.
@@ -193,7 +193,7 @@ void main() {
       expect(find.text('Ajoutez la photo quand vous l’avez'), findsOneWidget);
       expect(
         find.text(
-          'Ajoutez-la ici : elle arrive chez toutes les entreprises que vous avez sollicitées.',
+          'Ajoutez-la ici.',
         ),
         findsOneWidget,
       );
@@ -201,7 +201,7 @@ void main() {
       await tester.tap(find.text('Prendre une photo'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Photo envoyée à toutes les entreprises sollicitées.'),
+        find.text('Photo envoyée.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -236,7 +236,7 @@ void main() {
       // The page read the ask again (no photo wanted any more) and the
       // "sent" line is still there.
       expect(
-        find.text('Photo sent to every business you asked.'),
+        find.text('Photo sent.'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('ask-photo-later-add')), findsNothing);
