@@ -284,6 +284,8 @@ const adminRequests = require("./admin_requests");
 // What people typed and never sent (docs/UNSENT_REQUESTS.md).
 const {createRequestDrafts} = require("./request_drafts");
 const adminFixAsk = require("./admin_fix_ask");
+// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md): pure rules.
+const laawolHandles = require("./laawol_handles");
 const {createAdminRemind} = require("./admin_remind");
 const {
   TEMPLATE: WHATSAPP_TEMPLATE,
@@ -26444,6 +26446,16 @@ async function packageFlowCompleted({phone, lang, reply}) {
     const session = reply.flowToken ? (await db
         .collection(PACKAGE_FLOW_SESSIONS).doc(String(reply.flowToken))
         .get()).data() || {} : {};
+    // Laawol took it (docs/LAAWOL_HANDLES.md): one price, by a time.
+    if (session.askHandled === true) {
+      const by = Number(session.askHandledDeadlineMs) > 0 ?
+        laawolHandles.priceByLine({lang, nowMs: Date.now(),
+          deadlineMs: Number(session.askHandledDeadlineMs)}).text : "";
+      await sendWhatsAppMessage(whatsappInbox.freeFormBody({phone,
+        text: packageFlow.handledDoneText({lang, byText: by,
+          link: `https://customer.laawoldigital.com/a/${reply.askToken}`})}));
+      return;
+    }
     await sendWhatsAppMessage(whatsappInbox.freeFormBody({phone,
       text: packageFlow.askDoneText({
         pricedCount: Number(session.askPricedCount) || 0,
@@ -26587,6 +26599,15 @@ function packageFlowEndpoint() {
     // owner script writes flowRevision when it turns the new version on.
     waitlistEnabled: async () => Number((await db.collection("appConfig")
         .doc("whatsappPackageFlow").get()).data()?.flowRevision || 0) >= 5,
+    // "Laawol gets my best price": only once the published Flow has the
+    // LAAWOL screen (flowRevision 6) and the switch is on.
+    handlesEnabled: async () => {
+      const revision = Number((await db.collection("appConfig")
+          .doc("whatsappPackageFlow").get()).data()?.flowRevision || 0);
+      if (revision < 6) return null;
+      const gate = await laawolHandlesGate(db);
+      return gate.on ? gate.settings : null;
+    },
     nowMs: () => Date.now(),
     todayKey: (zone) => packageRequests.dateKeyIn(Date.now(),
         packageRequests.businessTimeZone(zone)),
@@ -53064,6 +53085,48 @@ async function packageAsksEnabled(db) {
   return packageAsksGate.value;
 }
 
+let laawolHandlesCache = {value: null, atMs: 0};
+
+/**
+ * platformConfig/laawolHandles through settingsOf (missing = off), read at
+ * most once a minute (every time in the emulator, so a test can switch it).
+ *
+ * @param {object} db Firestore.
+ * @return {Promise<object>} The settings.
+ */
+async function laawolHandlesSettings(db) {
+  const nowMs = Date.now();
+  const emulator = process.env.FUNCTIONS_EMULATOR === "true";
+  if (!emulator && laawolHandlesCache.value &&
+      nowMs - laawolHandlesCache.atMs < PACKAGE_ASK_GATE_MS) {
+    return laawolHandlesCache.value;
+  }
+  try {
+    const snap = await db.collection("platformConfig")
+        .doc(laawolHandles.HANDLES.SETTINGS_DOC).get();
+    laawolHandlesCache = {value: laawolHandles.settingsOf(snap.data()),
+      atMs: nowMs};
+  } catch (error) {
+    logger.warn("Laawol handles settings not read",
+        {error: String(error?.message || error)});
+    return laawolHandlesCache.value || laawolHandles.settingsOf(null);
+  }
+  return laawolHandlesCache.value;
+}
+
+/**
+ * Both gates of "Laawol gets my best price": the asks switch and
+ * platformConfig/laawolHandles.enabled.
+ *
+ * @param {object} db Firestore.
+ * @return {Promise<{on: boolean, settings: object}>}
+ */
+async function laawolHandlesGate(db) {
+  const [asksOn, settings] = await Promise.all([packageAsksEnabled(db),
+    laawolHandlesSettings(db)]);
+  return {on: asksOn && settings.enabled, asksOn, settings};
+}
+
 /**
  * @param {number} nowMs Now.
  * @param {string} zone A business time zone.
@@ -53314,10 +53377,32 @@ async function recordPackageAskMessageAttempt(db, rowRef, row, fields) {
  * @param {object[]} children `{id, ...request}` of every business.
  * @param {string} update The row's update.
  * @param {number} nowMs Now.
+ * @param {?object} [handlesSettings] laawolHandlesSettings, for a handled
+ *   ask.
  * @return {string} The reason, or "".
  */
-function packageAskMessageSkipReason(ask, children, update, nowMs) {
+function packageAskMessageSkipReason(ask, children, update, nowMs,
+    handlesSettings = null) {
   const phase = packageAsks.askPhase(ask, children, nowMs);
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §2, §4.10): only
+  // its own two messages and the companies' questions, never while its
+  // WhatsApp switch is off.
+  if (laawolHandles.isHandled(ask)) {
+    const h = ask.handling || {};
+    if (update === "ask_handled_result" || update === "ask_handled_later") {
+      if (handlesSettings?.whatsappOn !== true) {
+        return "Laawol's WhatsApp messages are off.";
+      }
+      if (phase !== "open") return `The request is ${phase}.`;
+      if (update === "ask_handled_result") {
+        return h.state === laawolHandles.STATE.SENT && h.result?.requestId ?
+          "" : "The price was not sent.";
+      }
+      return [laawolHandles.STATE.WAITING, laawolHandles.STATE.NEEDS_CALL]
+          .includes(h.state) ? "" : "The price is already there.";
+    }
+    if (!/^ask_question_/.test(update)) return "Laawol gets the price.";
+  }
   if (update === "ask_no_prices") {
     return phase === "chosen" || phase === "cancelled" ?
       `The request is ${phase}.` : "";
@@ -53359,18 +53444,25 @@ async function deliverPackageAskMessage(db, rowRef, row, claim) {
   const ask = {id: askDoc.id, ...askDoc.data()};
   const children = await packageAskChildren(db, ask.id);
   const nowMs = Date.now();
+  const handled = laawolHandles.isHandled(ask);
   const skip = packageAskMessageSkipReason(ask, children,
-      String(row.update || ""), nowMs);
+      String(row.update || ""), nowMs,
+      handled ? await laawolHandlesSettings(db) : null);
   if (skip) {
     await rowRef.update({status: "skipped", leaseUntilMs: 0, error: skip,
       updatedAt: FirestoreFieldValue.serverTimestamp()});
     return;
   }
+  const destinationFr = containerDestinationName(ask, null, "fr");
+  const laawolUpdate = handled && /^ask_handled_/.test(String(row.update));
   const message = askTemplateMessage({
     phone: row.phone,
     update: row.update,
-    values: packageAsks.askMessageValues(ask, children, row.update, nowMs, {
-      destinationFr: containerDestinationName(ask, null, "fr")}),
+    values: laawolUpdate ? laawolHandles.templateValues(ask,
+        children.find((c) => c.id === ask.handling?.result?.requestId),
+        {destinationFr}) :
+      packageAsks.askMessageValues(ask, children, row.update, nowMs, {
+        destinationFr}),
   });
   if (!message) {
     await recordPackageAskMessageAttempt(db, rowRef, row, {
@@ -53413,6 +53505,8 @@ async function deliverPackageAskMessage(db, rowRef, row, claim) {
  */
 async function processPackageAsk(db, askId, nowMs = Date.now()) {
   const askRef = db.collection(PACKAGE_ASKS).doc(askId);
+  // Read before the transaction (cached): only a handled ask uses them.
+  const handlesSettings = await laawolHandlesSettings(db);
   const done = await db.runTransaction(async (tx) => {
     const askSnap = await tx.get(askRef);
     if (!askSnap.exists) return null;
@@ -53420,7 +53514,14 @@ async function processPackageAsk(db, askId, nowMs = Date.now()) {
     const kids = await tx.get(db.collection(PACKAGE_REQUESTS)
         .where("askId", "==", askId));
     const children = kids.docs.map((doc) => ({id: doc.id, ...doc.data()}));
-    const step = packageAsks.askStep(ask, children, nowMs);
+    // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.9): its own
+    // timers, none of the ordinary customer messages.
+    const handled = laawolHandles.isHandled(ask);
+    const hstep = handled ? laawolHandles.handledStep(ask, children,
+        handlesSettings, nowMs) : null;
+    const step = handledAskStep(ask, children, hstep, nowMs);
+    const childExtra = new Map((hstep?.childPatches || []).map((p) =>
+      [p.id, p.fields]));
     const expiring = new Map(step.expireChildren.map((e) => [e.id, e.state]));
     const rankOf = step.end ? packageAsks.ranks(children) : {};
     const missed = [];
@@ -53429,7 +53530,14 @@ async function processPackageAsk(db, askId, nowMs = Date.now()) {
     for (const child of children) {
       const state = expiring.get(child.id);
       const rank = rankOf[child.id] || null;
-      if (!state && !rank) continue;
+      const extra = childExtra.get(child.id);
+      if (!state && !rank) {
+        if (extra) {
+          tx.update(db.collection(PACKAGE_REQUESTS).doc(child.id), {...extra,
+            updatedAt: FirestoreFieldValue.serverTimestamp()});
+        }
+        continue;
+      }
       const nextAsk = {...(child.ask || {}),
         ...(state ? {state, closedAtMs: nowMs} : {}),
         ...(rank ? {rank} : {})};
@@ -53473,6 +53581,7 @@ async function processPackageAsk(db, askId, nowMs = Date.now()) {
       patch.nextActionAt = wantAt ?
         FirestoreTimestamp.fromMillis(wantAt) : null;
     }
+    if (hstep) Object.assign(patch, handledAskPatch(ask, hstep));
     if (Object.keys(patch).length > 0) {
       tx.update(askRef, {...patch,
         updatedAt: FirestoreFieldValue.serverTimestamp()});
@@ -53493,6 +53602,53 @@ async function processPackageAsk(db, askId, nowMs = Date.now()) {
     ...done.closed.map((id) => packagePayNowHandlers.closeSessions(id)),
   ]);
   return {messages: done.messages, ended: done.ended};
+}
+
+/**
+ * The askStep of processPackageAsk. A handled ask uses handledStep's
+ * closes and end, and never the ordinary customer messages; its
+ * nextAction stays "end" at endsAtMs (docs/LAAWOL_HANDLES.md §4.9).
+ *
+ * @param {object} ask The ask.
+ * @param {object[]} children Its children.
+ * @param {?object} hstep handledStep's answer (null: not handled).
+ * @param {number} nowMs Now.
+ * @return {object} askStep's shape.
+ */
+function handledAskStep(ask, children, hstep, nowMs) {
+  if (!hstep) return packageAsks.askStep(ask, children, nowMs);
+  if (ask.status !== packageAsks.ASK_STATUS.OPEN) {
+    // Chosen (a switch after a closed company) works as today, silently.
+    return {...packageAsks.askStep(ask, children, nowMs), messages: []};
+  }
+  const endsAt = Number(hstep.askPatch.endsAtMs ?? ask.endsAtMs) || 0;
+  return {expireChildren: hstep.expireChildren, end: hstep.end, messages: [],
+    nextAction: hstep.end || !endsAt ? "" : "end",
+    nextActionAtMs: hstep.end || !endsAt ? null : endsAt};
+}
+
+/**
+ * The ask fields of a handledStep: top-level patches, the handling block's
+ * fields, the outbox and the sweep's next look. Only what changes.
+ *
+ * @param {object} ask The stored ask.
+ * @param {object} hstep handledStep's answer.
+ * @return {object} Dotted Firestore update fields.
+ */
+function handledAskPatch(ask, hstep) {
+  const patch = {...hstep.askPatch};
+  for (const [key, value] of Object.entries(hstep.handlingPatch)) {
+    patch[`handling.${key}`] = value;
+  }
+  const outbox = Array.isArray(ask.handling?.outbox) ? ask.handling.outbox :
+    [];
+  if (JSON.stringify(outbox) !== JSON.stringify(hstep.outbox)) {
+    patch["handling.outbox"] = hstep.outbox;
+  }
+  if (Number(ask.handlingDueAtMs || 0) !== hstep.dueAtMs) {
+    patch.handlingDueAtMs = hstep.dueAtMs;
+  }
+  return patch;
 }
 
 /**
@@ -53532,6 +53688,8 @@ async function openPackageAskFor(db, phoneKey, nowMs) {
  * @return {Promise<void>}
  */
 async function resendPackageAskLink(db, found, nowMs) {
+  // A handled ask's message carries several prices: never (LAAWOL_HANDLES §2).
+  if (laawolHandles.isHandled(found.ask)) return;
   if (!found.children.some(packageAsks.hasPrice)) return;
   const ref = db.collection(PACKAGE_ASKS).doc(found.ask.id);
   const claimed = await db.runTransaction(async (tx) => {
@@ -53572,6 +53730,10 @@ function packageAskAnswer(ask, children, replayed) {
     endsAtMs: Number(ask.endsAtMs) || 0,
     skipped: Array.isArray(ask.skipped) ? ask.skipped : [],
     replayed,
+    // Laawol gets the price: no count, no price before it is sent.
+    ...(laawolHandles.isHandled(ask) ? {pricedCount: 0, lowestCents: null,
+      handling: laawolHandles.submitAnswerHandling(ask,
+          Number(ask.createdAtMs) || Date.now())} : {}),
   };
 }
 
@@ -53621,10 +53783,36 @@ function askChildDraft(db, entry, {collect, pickupAddress, photoLater,
  *
  * @param {object} child The draft.
  * @param {object} args {askId, count, answerByMs, endsAtMs, namesHidden,
- *   leftOut, code, uid, nowMs}.
+ *   leftOut, code, uid, nowMs, handling ({priority, ready} when Laawol
+ *   handles the ask: the child gets `handledBy` + `handling`, and a ready
+ *   list price opens its best-price ask)}.
  * @return {object} The packageRequests document.
  */
 function askChildRecord(child, {askId, count, answerByMs, endsAtMs,
+  namesHidden, leftOut, code, uid, nowMs, handling = null}) {
+  const record = askChildBase(child, {askId, count, answerByMs, endsAtMs,
+    namesHidden, leftOut, code, uid, nowMs});
+  if (!handling) return record;
+  // "Laawol gets my best price": what the company may know, and the one
+  // best-price question when its list priced it at once (2+ asked).
+  const childHandling = laawolHandles.childHandling(handling);
+  const bestPriceAsk = laawolHandles.openBestPriceAsk({...record,
+    handledBy: laawolHandles.HANDLES.BY, handling: childHandling}, {count,
+    maxPercent: packageBargain.bargainSettingsOf(
+        child.entry.business?.packageRequestSettings?.bargain).maxPercent,
+    nowMs});
+  return {...record, handledBy: laawolHandles.HANDLES.BY,
+    handling: {...childHandling, bestPriceAsk}};
+}
+
+/**
+ * askChildRecord without Laawol's part.
+ *
+ * @param {object} child The draft.
+ * @param {object} args As askChildRecord.
+ * @return {object} The packageRequests document.
+ */
+function askChildBase(child, {askId, count, answerByMs, endsAtMs,
   namesHidden, leftOut, code, uid, nowMs}) {
   return {
     ...child.record,
@@ -53715,6 +53903,18 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   }
   const nowMs = Date.now();
   const askAll = data.askAll === true;
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.2).
+  let handlingChoice = null;
+  let handlesSettings = null;
+  if (data.handling !== undefined && data.handling !== null) {
+    handlingChoice = laawolHandles.cleanHandling(data.handling);
+    if (!handlingChoice || !askAll) throw requestInvalid(["handling_invalid"]);
+    const handlesGate = await laawolHandlesGate(db);
+    if (!handlesGate.on) {
+      throw requestError("failed-precondition", "handling_off");
+    }
+    handlesSettings = handlesGate.settings;
+  }
   let ids = askAll ? [] : [...new Set((Array.isArray(data.businessIds) ?
     data.businessIds : []).map((id) => String(id || "").trim())
       .filter((id) => id && !id.includes("/")))];
@@ -53914,9 +54114,18 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
   }
   const askRef = db.collection(PACKAGE_ASKS).doc();
   const token = crypto.randomBytes(32).toString("base64url");
-  const answerByMs = nowMs + packageAsks.ASK_TIMER.ANSWER_MS;
-  const endsAtMs = nowMs + packageAsks.ASK_TIMER.HOLD_MS;
-  const remindAtMs = endsAtMs - packageAsks.ASK_TIMER.REMIND_BEFORE_MS;
+  // A handled ask: the deadline on the business clock, the hold after it,
+  // no ending reminder (docs/LAAWOL_HANDLES.md §3).
+  const handling = handlingChoice ? laawolHandles.newHandling({
+    ...handlingChoice, nowMs, settings: handlesSettings,
+    askId: askRef.id}) : null;
+  const answerByMs = handling ? handling.deadlineMs :
+    nowMs + packageAsks.ASK_TIMER.ANSWER_MS;
+  const endsAtMs = handling ?
+    handling.deadlineMs + laawolHandles.HANDLES.HOLD_AFTER_SEND_MS :
+    nowMs + packageAsks.ASK_TIMER.HOLD_MS;
+  const remindAtMs = handling ? 0 :
+    endsAtMs - packageAsks.ASK_TIMER.REMIND_BEFORE_MS;
   const pickupAddress = collect ?
     kept[0].checked.record.pickup.address : "";
   const children = kept.map((entry) => askChildDraft(db, entry,
@@ -53970,8 +54179,15 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
             areaLabel: children[0].area} : null,
           // The sender can read this document: with the names hidden it
           // says nothing about who was asked or how many.
+          ...(handling ? {
+            handledBy: laawolHandles.HANDLES.BY,
+            handling,
+            handlingDueAtMs: laawolHandles.dueAtOf({handling, endsAtMs},
+                nowMs),
+          } : {}),
           ...(askAll ? {
-            input: {askAll: true, pieces: askPieces, photoBusinessId},
+            input: {askAll: true, pieces: askPieces, photoBusinessId,
+              ...(handlingChoice ? {handling: handlingChoice} : {})},
             namesHidden: true, businessIds: [], children: {}, count: 0,
             skipped: [],
             // Never in the night: nobody can call a company then.
@@ -54014,7 +54230,7 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
           const record = askChildRecord(child, {askId: askRef.id,
             count: kept.length, answerByMs, endsAtMs, namesHidden: askAll,
             leftOut: leftOutBy.get(child.entry.businessId),
-            code: codeList[index], uid, nowMs});
+            code: codeList[index], uid, nowMs, handling: handlingChoice});
           child.stored = record;
           tx.create(db.collection("packageRequestCodes")
               .doc(codeList[index]), {requestId: child.ref.id,
@@ -54057,7 +54273,9 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
       .map((path) => bucket.file(path).setMetadata({metadata:
         {askId: askRef.id}}).catch(() => null)));
   await Promise.all(children.map((child) => {
-    const event = child.estimate ? "ask_list_price" : "ask_new";
+    // A handled ask's automatic price opens Laawol's best-price question.
+    const event = child.stored?.handling?.bestPriceAsk ? "best_price_asked" :
+      child.estimate ? "ask_list_price" : "ask_new";
     const stored = {id: child.ref.id, ...child.stored};
     return notifyPackageAskBusiness(db, event, stored);
   }));
@@ -54065,6 +54283,7 @@ async function createPackageAsk(db, {uid, anonymous, data, mapsKey,
     logger.error("The new ask could not be processed",
         {askId: askRef.id, error: String(error?.message || error)}));
   return packageAskAnswer({id: askRef.id, token, answerByMs, endsAtMs,
+    createdAtMs: nowMs, ...(handling ? {handling} : {}),
     ...(askAll ? {namesHidden: true} : {count: kept.length, skipped})},
   children.map((child) => ({estimate: child.estimate,
     ask: {state: packageAsks.ASK_STATE.OPEN}})), false);
@@ -54128,10 +54347,12 @@ async function packageAskPage(db, askDoc, nowMs, {partialAware = false,
         .doc(String(ask.nextAskId)).get()).data()?.token || "");
   }
   const phonesForAccount = businessPhones.ownsAsk(auth, ask);
+  const handlesSettings = laawolHandles.isHandled(ask) ?
+    await laawolHandlesSettings(db) : null;
   return {ask: packageAsks.askView(ask, children, {options,
     chosenBusinessPhone: phones[ask.chosenBusinessId] || "",
     phonesForAccount, phones: phonesForAccount ? phones : {},
-    nextAskToken, partialAware, perKgAware}, nowMs)};
+    nextAskToken, partialAware, perKgAware, handlesSettings}, nowMs)};
 }
 
 /**
@@ -54143,10 +54364,15 @@ async function packageAskPage(db, askDoc, nowMs, {partialAware = false,
  * @param {object} askDoc The ask snapshot.
  * @param {object} data {requestId, version, when}.
  * @param {number} nowMs Now.
+ * @param {object} [opts] {via: "phone" (Laawol agreed with the customer on
+ *   the phone), byUid, byName}.
  * @return {Promise<object>} {success, status, requestId, token, code,
  *   switched}.
  */
-async function choosePackageAskOffer(db, askDoc, data, nowMs) {
+async function choosePackageAskOffer(db, askDoc, data, nowMs, opts = {}) {
+  // "Customer agreed on the phone" (docs/LAAWOL_HANDLES.md §4.8): Laawol
+  // chooses for the customer; the day and time may be left to the company.
+  const byPhone = opts.via === "phone";
   const requestId = String(data.requestId || "").trim();
   const chosenRef = requestId && !requestId.includes("/") ?
     db.collection(PACKAGE_REQUESTS).doc(requestId) : null;
@@ -54171,8 +54397,20 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
     const children = kids.docs.map((doc) => ({id: doc.id, ...doc.data()}));
     const priceRows = await tx.get(db.collection(PACKAGE_ASK_PRICES)
         .where("askId", "==", ask.id));
-    const decision = packageAsks.chooseDecision(ask, children, requestId,
-        Number(data.version), nowMs);
+    const handled = laawolHandles.isHandled(ask);
+    const phoneChild = byPhone ? children.find((c) => c.id === requestId) :
+      null;
+    if (byPhone && (!handled || !phoneChild ||
+        !packageAsks.hasPrice(phoneChild) ||
+        !laawolHandles.finalState(phoneChild, ask, nowMs).final)) {
+      throw requestError("failed-precondition", "handled_not_ready");
+    }
+    // On the phone the price is as good as sent, at its current version.
+    const decision = packageAsks.chooseDecision(byPhone ? {...ask,
+      handling: {...ask.handling, state: laawolHandles.STATE.SENT}} : ask,
+    children, requestId, byPhone ?
+      packageRequests.estimateVersion(phoneChild) : Number(data.version),
+    nowMs);
     if (decision.action === "refuse") {
       throw requestError("failed-precondition", decision.code);
     }
@@ -54184,10 +54422,16 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
     // comes from the ask: the children never held it).
     const handoff = ask.handoff;
     const input = data.when && typeof data.when === "object" ? data.when : {};
-    const when = packageRequests.cleanWhen(handoff ===
+    // Agreed on the phone without a day: the company arranges it.
+    const arrange = byPhone && !(data.when && typeof data.when === "object");
+    const when = arrange ? {errors: [], location: null, plannedDate: "",
+      plannedWindow: null, toArrange: true, pickup: {
+        address: ask.pickup?.address || "", date: "", window: "",
+        note: ""}} :
+      packageRequests.cleanWhen(handoff ===
       packageRequests.HANDOFF.COLLECT ? {pickup: {...(input.pickup || {}),
         address: ask.pickup?.address || ""}} : input,
-    {option, handoff, nowMs});
+      {option, handoff, nowMs});
     if (when.errors.length > 0) throw requestInvalid(when.errors);
     const ranks = packageAsks.ranks(children);
     const total = Number(chosen.estimate?.totalCents) || 0;
@@ -54217,14 +54461,15 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
           {feeCents: chosen.pickup.feeCents} : {}),
         ...(chosen.pickup?.quote ? {quote: {...chosen.pickup.quote,
           address: when.pickup.address}} : {}),
-      }};
+      }, ...(arrange ? {handoffToArrange: true} : {})};
     }
     const chosenPatch = requestPatch(chosen, {
       status: packageRequests.STATUS.CONFIRMED,
       confirmedVersion: version,
       confirmedAt: FirestoreTimestamp.fromMillis(nowMs),
       confirmedAtMs: nowMs,
-      confirmedVia: packageRequests.CONFIRMED_VIA.LINK,
+      confirmedVia: byPhone ? packageRequests.CONFIRMED_VIA.LAAWOL_PHONE :
+        packageRequests.CONFIRMED_VIA.LINK,
       confirmedTotalCents: total,
       priceDropped: false,
       declineReason: "",
@@ -54237,8 +54482,10 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
       ask: {...chosen.ask, state: packageAsks.ASK_STATE.CHOSEN,
         rank: ranks[chosen.id] || null, closedAtMs: 0},
       history: packageRequests.appendHistory(chosen.history, {
-        atMs: nowMs, action: "chosen", byUid: "", byName: sender.name,
-        version, totalCents: total}),
+        atMs: nowMs, action: "chosen", byUid: byPhone ? opts.byUid || "" : "",
+        byName: sender.name, version, totalCents: total,
+        ...(byPhone ? {via: packageRequests.CONFIRMED_VIA.LAAWOL_PHONE} :
+          {})}),
     });
     tx.update(db.collection(PACKAGE_REQUESTS).doc(chosen.id), chosenPatch);
     askStatsWrite(tx, db, chosen.businessId, ["won"], chosen.timeZone, nowMs);
@@ -54322,6 +54569,7 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
       [...(Array.isArray(ask.switches) ? ask.switches : []),
         {fromRequestId: decision.from, toRequestId: chosen.id,
           atMs: nowMs}].slice(-20) : (ask.switches || []);
+    const h = ask.handling || {};
     tx.update(askDoc.ref, {
       status: packageAsks.ASK_STATUS.CHOSEN,
       chosenRequestId: chosen.id,
@@ -54330,10 +54578,26 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
       switches,
       nextAction: "",
       nextActionAt: null,
+      // Laawol's part (docs/LAAWOL_HANDLES.md §4.4, §4.8).
+      ...(handled ? {
+        "handling.state": laawolHandles.STATE.CHOSEN,
+        "handling.chosenVia": byPhone ? "phone" : "customer",
+        ...(byPhone ? {"handling.agreed": {byUid: opts.byUid || "",
+          byName: opts.byName || "", atMs: nowMs, requestId: chosen.id}} :
+          {}),
+        ...(byPhone && !(Number(h.sentAtMs) > 0) ? {
+          "handling.sentAtMs": nowMs,
+          "handling.sentBy": {uid: opts.byUid || "",
+            name: opts.byName || ""},
+          "handling.held": null,
+        } : {}),
+        handlingDueAtMs: (h.outbox || []).length ? nowMs : 0,
+      } : {}),
       updatedAt: FirestoreFieldValue.serverTimestamp(),
     });
     return {already: false, chosen: askChildAfter(chosen, chosenPatch),
-      lostPriced, left, closed, switched: decision.action === "switch"};
+      lostPriced, left, closed, switched: decision.action === "switch",
+      handled};
   });
   if (result.already) {
     return {success: true, status: "chosen", requestId,
@@ -54341,7 +54605,8 @@ async function choosePackageAskOffer(db, askDoc, data, nowMs) {
       switched: false};
   }
   await Promise.all([
-    notifyPackageAskBusiness(db, "ask_won", result.chosen),
+    notifyPackageAskBusiness(db, result.handled ? "handled_won" : "ask_won",
+        result.chosen),
     ...result.lostPriced.map(({child, rank}) =>
       notifyPackageAskBusiness(db, "ask_lost", child, {rank})),
     ...(result.left ? [notifyPackageAskBusiness(db, "ask_switched_away",
@@ -54381,6 +54646,9 @@ async function askPackageAskAgain(db, askDoc, mapsKey, nowMs) {
     throw requestError("failed-precondition", "ask_open");
   }
   const input = ask.input || {};
+  // Laawol again, when it is still on (else an ordinary ask of everyone).
+  const handling = input.askAll === true && input.handling &&
+    (await laawolHandlesGate(db)).on ? input.handling : null;
   return createPackageAsk(db, {
     uid: String(ask.submittedByUid || ""),
     anonymous: !ask.sender?.uid,
@@ -54392,6 +54660,7 @@ async function askPackageAskAgain(db, askDoc, mapsKey, nowMs) {
     data: {
       ask: true,
       ...(input.askAll === true ? {askAll: true, pieces: input.pieces} : {}),
+      ...(handling ? {handling} : {}),
       businessIds: input.businessIds || ask.businessIds || [],
       destinationCountryId: ask.destinationCountryId,
       handoff: ask.handoff,
@@ -54448,6 +54717,14 @@ async function cancelPackageAsk(db, askDoc, nowMs) {
       closedAtMs: nowMs,
       nextAction: "",
       nextActionAt: null,
+      // Nothing more reaches the customer (docs/LAAWOL_HANDLES.md §4.4).
+      ...(laawolHandles.isHandled(ask) ? {
+        "handling.state": laawolHandles.STATE.CLOSED,
+        "handling.outbox": (ask.handling?.outbox || [])
+            .filter((item) => String(item).startsWith("admin_")),
+        handlingDueAtMs: (ask.handling?.outbox || [])
+            .some((item) => String(item).startsWith("admin_")) ? nowMs : 0,
+      } : {}),
       updatedAt: FirestoreFieldValue.serverTimestamp(),
     });
     return ids;
@@ -54622,6 +54899,7 @@ async function tellPackageAskOfferChanged(db, askId, requestId, nowMs) {
     const snap = await askRef.get();
     if (!snap.exists) return;
     const ask = {id: snap.id, ...snap.data()};
+    if (laawolHandles.isHandled(ask)) return;
     if (!(Number(ask.messages?.firstAtMs) > 0)) return;
     await pushPackageAskChanged(db, ask, requestId);
     const claimed = await db.runTransaction(async (tx) => {
@@ -54841,6 +55119,10 @@ const laawolCalls = require("./laawol_calls").createLaawolCallsHandlers({
   isOpenStatus: packageRequests.isOpenStatus,
   authPhoneOf: async (uid) => strictE164((await admin.auth().getUser(uid)
       .catch(() => null))?.phoneNumber),
+  // Laawol's call log (docs/LAAWOL_HANDLES.md Part B): super admins only.
+  getUserProfile,
+  requireSuperAdmin,
+  setAdminAuditLog,
   twilio: () => ({
     accountSid: String(safeSecretValue(twilioAccountSid)).trim(),
     authToken: String(safeSecretValue(twilioAuthToken)).trim(),
@@ -54993,11 +55275,16 @@ exports.listPackageRequestOptions = onCall(
           options: businessPhones.optionRowsWithPhones(options, signedIn),
           callsEnabled,
           callsOn,
+          // Never on a company's own link (docs/LAAWOL_HANDLES.md §15).
+          laawolHandles: laawolHandles.optionsBlock(null, false, Date.now()),
         };
       }
       const options = await allPackageRequestOptions(db,
           {allowCarsOnly: true, hideBarrelPrice});
       const askEnabled = await packageAsksEnabled(db);
+      // "Laawol gets my best price": off unless both switches are on.
+      const handlesBlock = laawolHandles.optionsBlock(
+          await laawolHandlesSettings(db), askEnabled, Date.now());
       // Company names hidden until they answer (a company's own link, above,
       // keeps its name): what can be sent where, never who or how many.
       // A customer signed in to their account sees them and chooses.
@@ -55006,12 +55293,12 @@ exports.listPackageRequestOptions = onCall(
           ...requestAiCheckFlags(await requestAiCheckGate(db)),
           options: businessPhones.optionRowsWithPhones(
               hiddenBusinesses.mergedOptions(options), signedIn),
-          callsEnabled, callsOn};
+          callsEnabled, callsOn, laawolHandles: handlesBlock};
       }
       return {business: null, askEnabled,
         ...requestAiCheckFlags(await requestAiCheckGate(db)),
         options: businessPhones.optionRowsWithPhones(options, signedIn),
-        callsEnabled, callsOn};
+        callsEnabled, callsOn, laawolHandles: handlesBlock};
     },
 );
 
@@ -55042,6 +55329,13 @@ exports.submitPackageRequest = onCall(
       // ask; old clients never send a direction.
       const direction = toUsRoute.directionOf(data);
       if (!direction) throw requestInvalid(["direction_invalid"]);
+      // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.2): only on
+      // an ask of every company, never to the USA.
+      if (data.handling !== undefined && data.handling !== null &&
+          (direction === toUsRoute.DIRECTION.TO_US || data.ask !== true ||
+            data.askAll !== true)) {
+        throw requestInvalid(["handling_invalid"]);
+      }
       if (direction === toUsRoute.DIRECTION.TO_US && data.ask === true) {
         throw requestError("failed-precondition", "to_us_ask_unavailable");
       }
@@ -56390,6 +56684,20 @@ exports.sendPackageEstimate = onCall(
       }
       const sent = await db.runTransaction(async (tx) => {
         const row = await readBusinessRequestIn(tx, ref, businessId);
+        // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.6).
+        const handledRow = laawolHandles.isHandled(row) && row.askId;
+        const handledAskSnap = handledRow ? await tx.get(db
+            .collection(PACKAGE_ASKS).doc(String(row.askId))) : null;
+        const handledAsk = handledAskSnap?.exists ?
+          {id: handledAskSnap.id, ...handledAskSnap.data()} : null;
+        // Every read before the first write of the transaction.
+        const maxPercent = handledRow ? packageBargain.bargainSettingsOf(
+            (await tx.get(db.collection("businesses").doc(businessId)))
+                .data()?.packageRequestSettings?.bargain).maxPercent : 0;
+        if (handledRow && packageAsks.hasPrice(row) &&
+            laawolHandles.finalState(row, handledAsk, nowMs).final) {
+          throw requestError("failed-precondition", "handled_price_final");
+        }
         const refusal = packageRequests.estimateSendRefusal(row, {
           uid, nowMs, baseVersion: data.baseVersion});
         if (refusal) {
@@ -56443,6 +56751,34 @@ exports.sendPackageEstimate = onCall(
         // price" is the answer (docs/ASK_DISCOUNT.md).
         const bargainAnswered = packageBargain.implicitAnswer(row.bargain,
             body.totalCents, {uid, nowMs});
+        // The first price of a ready customer's company opens the one
+        // best-price question (2+ asked); while it is open it follows a new
+        // price; a price in "needs a call" is final at once.
+        let bestPriceAsk = null;
+        let handlingPatch = null;
+        if (handledRow) {
+          const future = {...row, estimate: body};
+          const open = row.handling?.bestPriceAsk;
+          if (handledAsk?.handling?.state ===
+              laawolHandles.STATE.NEEDS_CALL) {
+            handlingPatch = {...row.handling, final: true, finalAtMs: nowMs};
+          } else if (open) {
+            const moved = laawolHandles.movedBestPriceAsk(open,
+                body.totalCents, maxPercent, body.pickupFeeCents);
+            if (moved) handlingPatch = {...row.handling, bestPriceAsk: moved};
+            bestPriceAsk = moved || open;
+          } else {
+            bestPriceAsk = laawolHandles.openBestPriceAsk(future, {
+              count: Number(row.ask?.count) || 0, maxPercent, nowMs});
+            if (bestPriceAsk) {
+              handlingPatch = {...row.handling, bestPriceAsk};
+            } else {
+              // No question (not ready, one company, per kg): final now.
+              handlingPatch = {...row.handling, final: true,
+                finalAtMs: nowMs};
+            }
+          }
+        }
         const estimate = {
           ...body,
           version,
@@ -56474,6 +56810,7 @@ exports.sendPackageEstimate = onCall(
           priceDropped: after.priceDropped,
           lock: null,
           ...(bargainAnswered ? {bargain: bargainAnswered} : {}),
+          ...(handlingPatch ? {handling: handlingPatch} : {}),
           ...(asked ? {ask: {...row.ask, listPriceAuto: false}} : {}),
           history: packageRequests.appendHistory(row.history, {
             atMs: nowMs, action: "estimate_sent", byUid: uid, byName: name,
@@ -56487,7 +56824,10 @@ exports.sendPackageEstimate = onCall(
           packageRequests.declinedPieceIds(body).join() !==
             packageRequests.declinedPieceIds(row.estimate).join());
         return {version, ...after, totalCents: body.totalCents, asked,
-          askId: String(row.askId || ""), changed};
+          askId: String(row.askId || ""), changed,
+          handled: Boolean(handledRow),
+          bestPriceAsk: bestPriceAsk && !bestPriceAsk.answer ?
+            bestPriceAsk : null};
       });
       if (sent.asked) {
         // The ask's own messages tell the customer (no message per price).
@@ -56498,7 +56838,9 @@ exports.sendPackageEstimate = onCall(
         return {success: true, version: sent.version, status: sent.status,
           totalCents: sent.totalCents,
           reconfirmRequired: sent.reconfirmRequired,
-          priceDropped: sent.priceDropped};
+          priceDropped: sent.priceDropped,
+          // The screen opens "Send your best price" at once.
+          ...(sent.handled ? {bestPriceAsk: sent.bestPriceAsk} : {})};
       }
       await queuePackageRequestMessage(db, {requestId: ref.id,
         update: `estimate_v${sent.version}`});
@@ -56623,6 +56965,10 @@ exports.askBetterPrice = onCall(
         const fresh = await tx.get(doc.ref);
         const row = fresh.data() || {};
         if (!askDoc) requireAskChosen(row);
+        // Laawol already asked for the best price (LAAWOL_HANDLES §4.5).
+        if (laawolHandles.isHandled(row)) {
+          return {refused: {code: "bargain_laawol"}};
+        }
         const decision = packageBargain.askDecision(row, settings.bargain,
             data.cents, nowMs);
         if (decision.code) {
@@ -56660,6 +57006,89 @@ exports.askBetterPrice = onCall(
     },
 );
 
+/**
+ * The company answers Laawol's best-price question: a lower price (a new
+ * estimate version, like a bargain "yes") or "this is my best price". Both
+ * make the price final; the ask is brought up to date.
+ *
+ * @param {object} db Firestore.
+ * @param {object} args {ref, uid, name, businessId, data: {answer, cents},
+ *   nowMs}.
+ * @return {Promise<object>} {ok, success, handling: {bestPriceAsk, final},
+ *   totalCents}.
+ */
+async function answerLaawolBestPrice(db, {ref, uid, name, businessId, data,
+  nowMs}) {
+  const done = await db.runTransaction(async (tx) => {
+    const row = await readBusinessRequestIn(tx, ref, businessId);
+    const decision = laawolHandles.bestPriceDecision(row, data, nowMs);
+    if (decision.code === "best_price_not_lower" ||
+        decision.code === "best_price_too_low") {
+      throw new HttpsError("invalid-argument",
+          packageRequests.REQUEST_MESSAGES[decision.code],
+          {reason: decision.code, reasons: [decision.code],
+            ...(decision.details || {})});
+    }
+    if (decision.code) {
+      throw requestError("failed-precondition", decision.code);
+    }
+    const ask = row.handling.bestPriceAsk;
+    const answered = {...ask, answer: decision.answer,
+      priceCents: decision.cents, answeredAtMs: nowMs, answeredByUid: uid,
+      answeredByName: name};
+    const handling = {...row.handling, bestPriceAsk: answered, final: true,
+      finalAtMs: nowMs};
+    if (decision.answer === "best") {
+      tx.update(ref, requestPatch(row, {
+        handling,
+        history: packageRequests.appendHistory(row.history, {
+          atMs: nowMs, action: "best_price_kept", byUid: uid, byName: name,
+          totalCents: decision.cents}),
+      }));
+      return {handling, totalCents: decision.cents};
+    }
+    const lock = packageRequests.lockState(row, nowMs);
+    if (lock.live && lock.uid !== uid) {
+      throw requestError("failed-precondition", "estimate_locked",
+          {lockedByName: lock.name, untilMs: lock.untilMs});
+    }
+    const body = packageBargain.loweredEstimate(row.estimate, decision.cents);
+    if (!body) throw requestInvalid(["best_price_not_lower"]);
+    if (row.estimate?.transit) body.transit = row.estimate.transit;
+    if (row.estimate?.canMeet) body.canMeet = row.estimate.canMeet;
+    const version = packageRequests.estimateVersion(row) + 1;
+    const after = packageRequests.statusAfterEstimate(row, body.totalCents);
+    const estimate = {...body, version, sentByUid: uid, sentByName: name,
+      sentAtMs: nowMs, sentAt: FirestoreTimestamp.fromMillis(nowMs),
+      auto: false};
+    const cents = new Map(body.pieces.map((p) => [p.id, p.cents]));
+    const lowered = {...handling, bestPriceAsk: {...answered,
+      priceCents: body.totalCents}};
+    tx.update(ref, requestPatch(row, {
+      status: after.status,
+      estimate,
+      estimateHistory: [...(Array.isArray(row.estimateHistory) ?
+        row.estimateHistory : []), estimate].slice(-50),
+      pieces: (row.pieces || []).map((p) => ({...p,
+        estimateCents: cents.has(p.id) ? cents.get(p.id) : p.estimateCents})),
+      priceDropped: after.priceDropped,
+      lock: null,
+      handling: lowered,
+      ...(row.askId ? {ask: {...row.ask, listPriceAuto: false}} : {}),
+      history: packageRequests.appendHistory(row.history, {
+        atMs: nowMs, action: "best_price_lowered", byUid: uid, byName: name,
+        version, totalCents: body.totalCents,
+        fromCents: Number(row.estimate?.totalCents) || 0}),
+    }));
+    return {handling: lowered, totalCents: body.totalCents};
+  });
+  const askId = String((await ref.get()).data()?.askId || "");
+  if (askId) await processPackageAsk(db, askId, nowMs);
+  return {ok: true, success: true,
+    handling: {bestPriceAsk: done.handling.bestPriceAsk, final: true},
+    totalCents: done.totalCents};
+}
+
 exports.answerBetterPrice = onCall(
     {
       // Low traffic (one ask per business per request); fits the CPU budget.
@@ -56679,6 +57108,12 @@ exports.answerBetterPrice = onCall(
       const nowMs = Date.now();
       const first = (await ref.get()).data() || {};
       if (first.askId) await processPackageAsk(db, String(first.askId), nowMs);
+      // "Send your best price" (docs/LAAWOL_HANDLES.md §4.7): the company
+      // answers Laawol, not the customer.
+      if (data.action === "best_price") {
+        return answerLaawolBestPrice(db, {ref, uid, name, businessId, data,
+          nowMs});
+      }
       const done = await db.runTransaction(async (tx) => {
         const row = await readBusinessRequestIn(tx, ref, businessId);
         const decision = packageBargain.answerDecision(row, data,
@@ -57264,7 +57699,11 @@ async function adminAddCompany(db, data, {uid, user, mapsKey, nowMs}) {
         const record = askChildRecord(child, {askId, count,
           answerByMs: now.answerByMs, endsAtMs: now.endsAtMs,
           namesHidden: now.namesHidden === true, leftOut: taken.leftOut,
-          code, uid: uidOfSender, nowMs});
+          code, uid: uidOfSender, nowMs,
+          // A handled ask's new company is handled too.
+          handling: laawolHandles.isHandled(now) ? {
+            priority: now.handling?.priority || "both",
+            ready: now.handling?.ready === true} : null});
         tx.create(db.collection("packageRequestCodes").doc(code),
             {requestId: child.ref.id,
               createdAt: FirestoreFieldValue.serverTimestamp()});
@@ -57302,8 +57741,9 @@ async function adminAddCompany(db, data, {uid, user, mapsKey, nowMs}) {
       .setMetadata({metadata: {askId, requestId: child.ref.id}})
       .catch((error) => logger.warn("Ask photo not tagged",
           {path, error: String(error)}))));
-  await notifyPackageAskBusiness(db, child.estimate ? "ask_list_price" :
-    "ask_new", {id: child.ref.id, ...stored});
+  await notifyPackageAskBusiness(db, stored.handling?.bestPriceAsk ?
+    "best_price_asked" : child.estimate ? "ask_list_price" : "ask_new",
+  {id: child.ref.id, ...stored});
   await processPackageAsk(db, askId, nowMs).catch((error) =>
     logger.error("The ask could not be processed after adding a company",
         {askId, error: String(error?.message || error)}));
@@ -57506,6 +57946,19 @@ async function adminFixPackageAsk(db, data, {uid, user, mapsKey, nowMs}) {
     const mine = adminFixAsk.planCopies({children: kids,
       eligibleIds: [...plan.eligibleIds], sendTo: plan.plan.add});
     const deadlines = adminFixAsk.extendedDeadlines(fresh, nowMs);
+    // A handled ask: each company's bargaining limit for the best-price
+    // ask asked again (read before any write).
+    const limits = new Map();
+    if (laawolHandles.isHandled(fresh) && !adminFixAsk.handledSent(fresh)) {
+      const ids = [...new Set(kids.map((k) => String(k.businessId || ""))
+          .filter(Boolean))];
+      const snaps = ids.length ? await tx.getAll(...ids.map((id) =>
+        db.collection("businesses").doc(id))) : [];
+      for (const snap of snaps) {
+        limits.set(snap.id, packageBargain.bargainSettingsOf(snap.data()
+            ?.packageRequestSettings?.bargain).maxPercent);
+      }
+    }
     for (const row of mine.copies) {
       const child = kids.find((kid) => kid.id === row.id);
       const ref = db.collection(PACKAGE_REQUESTS).doc(row.id);
@@ -57541,6 +57994,10 @@ async function adminFixPackageAsk(db, data, {uid, user, mapsKey, nowMs}) {
           plan.route, estimate, note, nowMs}),
         ask: {...(child.ask || {}), listPriceAuto: Boolean(estimate),
           answerByMs: deadlines.answerByMs, endsAtMs: deadlines.endsAtMs}};
+        const handling = adminFixAsk.handledChildFix({...child, ...patch},
+            fresh, {maxPercent: limits.get(String(child.businessId)) || 0,
+              nowMs});
+        if (handling) patch.handling = handling;
         tx.update(ref, requestPatch(child, patch));
         touched.push({...child, ...patch, id: row.id});
         result.updated.push(String(child.code || ""));
@@ -57548,6 +58005,7 @@ async function adminFixPackageAsk(db, data, {uid, user, mapsKey, nowMs}) {
     }
     tx.update(askRef, {
       input: adminFixAsk.fixedInput(fresh, plan.basket, plan.byCompany),
+      ...(adminFixAsk.handledAskFix(fresh, deadlines) || {}),
       shipMode: plan.route.shipMode,
       destinationCountryId: plan.route.destinationCountryId,
       ...(plan.route.destinationCountryName ? {destinationCountryName:
@@ -57650,8 +58108,10 @@ exports.requestMessages = onCall(
       invoker: "public",
       timeoutSeconds: 120,
       memory: "512MiB",
+      // Twilio: Laawol's "Send" texts the customer (LAAWOL_HANDLES §4.8).
       secrets: [whatsappAccessToken, whatsappPhoneNumberId,
-        googleMapsApiKey],
+        googleMapsApiKey, twilioAccountSid, twilioAuthToken,
+        twilioFromNumber],
     },
     async (request) => {
       const db = admin.firestore();
@@ -57698,6 +58158,13 @@ exports.requestMessages = onCall(
         return {success: true, ...(await adminAddCompany(db, data, {uid,
           user: await getUserProfile(uid), mapsKey: googleMapsApiKey.value(),
           nowMs}))};
+      }
+      // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.8).
+      if (/^adminHandled(List|Detail|Send|Hold|Agreed|Settings)$/
+          .test(action)) {
+        const uid = requireAuth(request);
+        return adminHandledAction(db, action, data, {uid,
+          user: await getUserProfile(uid), nowMs});
       }
       if (action !== "list" && action !== "send") {
         throw new HttpsError("invalid-argument", "Unknown action");
@@ -59467,6 +59934,392 @@ async function alertUnansweredAsks(db, nowMs, deadlineMs) {
 }
 
 // ---------------------------------------------------------------------------
+// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md): the ten-minute
+// sweep, the customer and admin messages, and Laawol's admin actions (on
+// requestMessages). The rules are pure in laawol_handles.js.
+// ---------------------------------------------------------------------------
+
+const HANDLED_SWEEP_PAGE = 50;
+const HANDLED_LIST_DAYS = 30;
+const HANDLED_LIST_MAX = 300;
+
+/**
+ * The E.164 numbers of the companies of an ask (for "Call <Company>"),
+ * the number for the ask's country first.
+ *
+ * @param {object} db Firestore.
+ * @param {object} ask The ask.
+ * @param {object[]} children Its children.
+ * @return {Promise<object>} {<businessId>: E.164 or ""}.
+ */
+async function handledBusinessPhones(db, ask, children) {
+  const ids = [...new Set(children.map((c) => String(c.businessId || ""))
+      .filter(Boolean))];
+  if (!ids.length) return {};
+  const snaps = await db.getAll(...ids.map((id) =>
+    db.collection("businesses").doc(id)));
+  const country = businessPhones.requestCountryOf(ask);
+  return Object.fromEntries(snaps.map((snap) => [snap.id,
+    businessPhones.businessPhoneE164(businessPhones.phoneForCountry(
+        snap.data() || {}, country))]));
+}
+
+/**
+ * Tells the customer of a handled ask: app push, text (only with a recorded
+ * yes, SMS live), WhatsApp (only with whatsappOn). Never throws.
+ *
+ * @param {object} db Firestore.
+ * @param {object} ask The ask ({id, ...}).
+ * @param {"handled_result"|"handled_later"} event What to tell.
+ * @param {?object} resultChild The result's child (for the price).
+ * @param {object} settings laawolHandlesSettings.
+ * @return {Promise<{push: boolean, sms: boolean, whatsapp: boolean}>}
+ *   What reached them (WhatsApp: queued).
+ */
+async function tellHandledCustomer(db, ask, event, resultChild, settings) {
+  const reached = {push: false, sms: false, whatsapp: false};
+  const destinationFr = containerDestinationName(ask, null, "fr");
+  try {
+    const uid = await packageRequestOwnerUid(db, {sender: ask.sender || {}});
+    if (uid) {
+      const user = (await db.collection("users").doc(uid).get()).data() || {};
+      const saved = ["preferredLanguage", "language", "locale"]
+          .some((key) => String(user[key] || "").trim());
+      const language = saved ? recipientLanguage(user) :
+        (ask.language === "fr" ? "fr" : "en");
+      const words = laawolHandles.pushText(event, ask, language, {
+        totalCents: Number(resultChild?.estimate?.totalCents) || 0,
+        destinationFr});
+      reached.push = Boolean(await sendPreferenceNotification({uid,
+        preferenceKey: "shipmentActivity", title: words.title,
+        body: words.body, data: {type: "package_ask", event,
+          askToken: String(ask.token || "")}}));
+    }
+  } catch (error) {
+    logger.warn("Handled ask push failed",
+        {askId: ask.id, event, error: String(error?.message || error)});
+  }
+  try {
+    const phone = String(ask.sender?.phoneE164 || "");
+    if (smsFallback.isUsNumber(phone) && twilioSettings().ready &&
+        await textConsentGiven(db, phone)) {
+      const sent = await sendTwilioSms({to: phone,
+        body: smsFallback.handledSmsBody({event, token: ask.token,
+          deadlineMs: ask.handling?.deadlineMs})});
+      reached.sms = sent.ok === true;
+      if (!sent.ok) await forgetStoppedNumber(db, phone, sent);
+    }
+  } catch (error) {
+    logger.warn("Handled ask text failed",
+        {askId: ask.id, event, error: String(error?.message || error)});
+  }
+  // Off: no row at all (docs/LAAWOL_HANDLES.md §4.10).
+  if (settings?.whatsappOn === true &&
+      packageRequests.e164(ask.sender?.phoneE164)) {
+    await queuePackageAskMessage(db, {askId: ask.id, update: `ask_${event}`,
+      rowKey: event});
+    reached.whatsapp = true;
+  }
+  return reached;
+}
+
+/**
+ * The platform-activity push to Laawol's admins about a handled ask.
+ *
+ * @param {object} db Firestore.
+ * @param {object} ask The ask.
+ * @param {string} event admin_ready | admin_needs_call | admin_halfway.
+ * @param {object} [extra] {count}.
+ * @return {Promise<number>} How many admins.
+ */
+async function tellHandledAdmins(db, ask, event, extra = {}) {
+  const recipients = platformActivity.planPlatformRecipients({
+    admins: await platformActivityAdmins(db),
+    isBlocked: accountAccessBlocked});
+  const destinationFr = containerDestinationName(ask, null, "fr");
+  await Promise.all(recipients.map(({uid, user}) => {
+    const words = laawolHandles.pushText(event, ask, recipientLanguage(user),
+        {...extra, destinationFr});
+    return safeSendPreferenceNotification({uid,
+      preferenceKey: platformActivity.PLATFORM_ACTIVITY_PREFERENCE,
+      title: words.title, body: words.body,
+      data: {type: "laawol_handles", askId: String(ask.id)},
+      pushOnly: true});
+  }));
+  return recipients.length;
+}
+
+/**
+ * Sends what a handled ask's outbox holds, at most once each: the items
+ * are claimed (told.* set, outbox emptied) before anything goes out.
+ *
+ * @param {object} db Firestore.
+ * @param {string} askId The ask.
+ * @param {number} nowMs Now.
+ * @return {Promise<{items: string[], reached: ?object}>} What went, and
+ *   what the result reached.
+ */
+async function deliverHandledOutbox(db, askId, nowMs) {
+  const ref = db.collection(PACKAGE_ASKS).doc(askId);
+  const claim = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    const ask = {id: snap.id, ...snap.data()};
+    const h = ask.handling || {};
+    const items = (Array.isArray(h.outbox) ? h.outbox : [])
+        .filter((item) => laawolHandles.TOLD_FIELD[item]);
+    if (!items.length) return null;
+    const patch = {"handling.outbox": [],
+      handlingDueAtMs: laawolHandles.dueAtOf({...ask,
+        handling: {...h, outbox: []}}, nowMs)};
+    for (const item of items) {
+      patch[`handling.told.${laawolHandles.TOLD_FIELD[item]}`] = nowMs;
+    }
+    tx.update(ref, patch);
+    return {ask, items};
+  });
+  if (!claim) return {items: [], reached: null};
+  const {ask, items} = claim;
+  const settings = await laawolHandlesSettings(db);
+  const children = await packageAskChildren(db, askId);
+  const resultChild = children.find((c) =>
+    c.id === ask.handling?.result?.requestId) || null;
+  const open = ask.status === packageAsks.ASK_STATUS.OPEN;
+  let reached = null;
+  for (const item of items) {
+    try {
+      if (item === laawolHandles.OUTBOX.RESULT) {
+        if (!open || !resultChild) continue;
+        reached = await tellHandledCustomer(db, ask, "handled_result",
+            resultChild, settings);
+        await ref.update({"handling.told.result": reached});
+      } else if (item === laawolHandles.OUTBOX.LATER) {
+        if (open) {
+          await tellHandledCustomer(db, ask, "handled_later", null,
+              settings);
+        }
+      } else if (item === laawolHandles.OUTBOX.ADMIN_HALFWAY) {
+        await tellHandledAdmins(db, ask, item, {count: laawolHandles
+            .companyCallsDue(ask, children, nowMs).length});
+      } else {
+        await tellHandledAdmins(db, ask, item);
+      }
+    } catch (error) {
+      logger.warn("Handled ask message failed",
+          {askId, item, error: String(error?.message || error)});
+    }
+  }
+  return {items, reached};
+}
+
+/**
+ * The step of the ten-minute job: every handled ask with something due is
+ * brought up to date, then its outbox goes out.
+ *
+ * @param {object} db Firestore.
+ * @param {number} nowMs Now.
+ * @param {number} deadlineMs Stop before this.
+ * @return {Promise<{due: number, done: number}>}
+ */
+async function sweepHandledAsks(db, nowMs, deadlineMs) {
+  const snap = await db.collection(PACKAGE_ASKS)
+      .where("handlingDueAtMs", ">", 0)
+      .where("handlingDueAtMs", "<=", nowMs)
+      .orderBy("handlingDueAtMs").limit(HANDLED_SWEEP_PAGE).get();
+  let done = 0;
+  for (const doc of snap.docs) {
+    if (Date.now() >= deadlineMs) break;
+    try {
+      await processPackageAsk(db, doc.id, nowMs);
+      await deliverHandledOutbox(db, doc.id, nowMs);
+      done += 1;
+    } catch (error) {
+      logger.warn("Handled ask sweep failed",
+          {askId: doc.id, error: String(error?.message || error)});
+    }
+  }
+  return {due: snap.size, done};
+}
+
+/**
+ * @param {object} db Firestore.
+ * @param {*} askId The ask id sent.
+ * @return {Promise<object>} The handled ask's snapshot (refused otherwise).
+ */
+async function handledAskDoc(db, askId) {
+  const id = String(askId || "").trim();
+  const snap = id && !id.includes("/") ?
+    await db.collection(PACKAGE_ASKS).doc(id).get() : null;
+  if (!snap?.exists || !laawolHandles.isHandled(snap.data())) {
+    throw requestError("not-found", "handled_not_found");
+  }
+  return snap;
+}
+
+/**
+ * Laawol's admin actions of "Laawol gets my best price" (§4.8), super
+ * admins only; every change goes to the admin audit log.
+ *
+ * @param {object} db Firestore.
+ * @param {string} action adminHandledList | adminHandledDetail |
+ *   adminHandledSend | adminHandledHold | adminHandledAgreed |
+ *   adminHandledSettings.
+ * @param {object} data The callable's data.
+ * @param {object} args {uid, user, nowMs}.
+ * @return {Promise<object>} The answer.
+ */
+async function adminHandledAction(db, action, data, {uid, user, nowMs}) {
+  requireSuperAdmin(user, "Only super admins can handle Laawol's requests");
+  const byName = requestStaffName(user);
+  const audit = (batch, fields) => setAdminAuditLog(batch, {actorUid: uid,
+    actorRole: "superAdmin", targetCollection: PACKAGE_ASKS, ...fields});
+  if (action === "adminHandledList") {
+    const snap = await db.collection(PACKAGE_ASKS)
+        .where("handledBy", "==", laawolHandles.HANDLES.BY)
+        .where("createdAtMs", ">=", nowMs - HANDLED_LIST_DAYS * ASK_DAY_MS)
+        .orderBy("createdAtMs", "desc").limit(HANDLED_LIST_MAX).get();
+    const asks = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+    const rows = await Promise.all(asks.map(async (ask) => {
+      const h = ask.handling || {};
+      const sent = laawolHandles.handledTab(ask, [], nowMs) === "sent";
+      if (sent) {
+        const resultId = String(h.result?.requestId || "");
+        const result = resultId ? await db.collection(PACKAGE_REQUESTS)
+            .doc(resultId).get() : null;
+        return laawolHandles.adminRow(ask, {resultChild: result?.exists ?
+          {id: result.id, ...result.data()} : null, nowMs});
+      }
+      const children = await packageAskChildren(db, ask.id);
+      return laawolHandles.adminRow(ask, {children, nowMs,
+        businessPhones: await handledBusinessPhones(db, ask, children)});
+    }));
+    return {asks: rows, nowMs};
+  }
+  if (action === "adminHandledDetail") {
+    const snap = await handledAskDoc(db, data.askId);
+    await processPackageAsk(db, snap.id, nowMs);
+    const fresh = await snap.ref.get();
+    const ask = {id: fresh.id, ...fresh.data()};
+    const children = await packageAskChildren(db, ask.id);
+    return laawolHandles.adminDetail(ask, children, {nowMs,
+      businessPhones: await handledBusinessPhones(db, ask, children),
+      settings: await laawolHandlesSettings(db),
+      arrivalOf: (child, estimate) => arriveBy.offerFields({...child,
+        neededBy: ask.neededBy || null}, estimate, nowMs)});
+  }
+  if (action === "adminHandledSend") {
+    const snap = await handledAskDoc(db, data.askId);
+    await processPackageAsk(db, snap.id, nowMs);
+    const sentAtMs = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(snap.ref);
+      const ask = {id: fresh.id, ...fresh.data()};
+      const kids = await tx.get(db.collection(PACKAGE_REQUESTS)
+          .where("askId", "==", ask.id));
+      const children = kids.docs.map((d) => ({id: d.id, ...d.data()}));
+      const h = ask.handling || {};
+      if (Number(h.sentAtMs) > 0 || [laawolHandles.STATE.SENT,
+        laawolHandles.STATE.CHOSEN].includes(h.state)) {
+        throw requestError("failed-precondition", "handled_already_sent");
+      }
+      if (ask.status !== packageAsks.ASK_STATUS.OPEN ||
+          h.state !== laawolHandles.STATE.READY || !h.result?.requestId) {
+        throw requestError("failed-precondition", "handled_not_ready");
+      }
+      const sent = laawolHandles.sentPatch(ask, children,
+          {uid, name: byName}, nowMs);
+      const patch = {...sent.askPatch, "handling.outbox": sent.outbox,
+        handlingDueAtMs: nowMs,
+        updatedAt: FirestoreFieldValue.serverTimestamp()};
+      for (const [key, value] of Object.entries(sent.handlingPatch)) {
+        patch[`handling.${key}`] = value;
+      }
+      tx.update(snap.ref, patch);
+      for (const child of sent.childPatches) {
+        tx.update(db.collection(PACKAGE_REQUESTS).doc(child.id),
+            {...child.fields,
+              updatedAt: FirestoreFieldValue.serverTimestamp()});
+      }
+      audit(tx, {action: "laawol_handled_send", targetId: ask.id,
+        targetLabel: String(h.code || ask.id),
+        requestId: String(h.result.requestId)});
+      return nowMs;
+    });
+    await processPackageAsk(db, snap.id, nowMs);
+    const delivered = await deliverHandledOutbox(db, snap.id, nowMs);
+    return {success: true, sentAtMs,
+      told: delivered.reached || {push: false, sms: false, whatsapp: false}};
+  }
+  if (action === "adminHandledHold") {
+    const snap = await handledAskDoc(db, data.askId);
+    const hold = data.hold === true;
+    const held = hold ? {byUid: uid, byName, atMs: nowMs} : null;
+    await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(snap.ref);
+      const h = fresh.data()?.handling || {};
+      if (Number(h.sentAtMs) > 0 || [laawolHandles.STATE.SENT,
+        laawolHandles.STATE.CHOSEN].includes(h.state)) {
+        throw requestError("failed-precondition", "handled_already_sent");
+      }
+      tx.update(snap.ref, {"handling.held": held,
+        updatedAt: FirestoreFieldValue.serverTimestamp()});
+      audit(tx, {action: "laawol_handled_hold", targetId: snap.id,
+        targetLabel: String(h.code || snap.id), nextValue: hold});
+    });
+    // Let go with "send by themselves" on: it may go now.
+    if (!hold) {
+      await processPackageAsk(db, snap.id, nowMs);
+      await deliverHandledOutbox(db, snap.id, nowMs);
+    }
+    return {success: true, held};
+  }
+  if (action === "adminHandledAgreed") {
+    const snap = await handledAskDoc(db, data.askId);
+    await processPackageAsk(db, snap.id, nowMs);
+    const fresh = await snap.ref.get();
+    const h = fresh.data()?.handling || {};
+    const requestId = String(data.requestId || h.result?.requestId || "")
+        .trim();
+    if (!requestId) {
+      throw requestError("failed-precondition", "handled_not_ready");
+    }
+    const chosen = await choosePackageAskOffer(db, fresh, {requestId,
+      ...(data.when && typeof data.when === "object" ?
+        {when: data.when} : {})}, nowMs, {via: "phone", byUid: uid, byName});
+    const batch = db.batch();
+    audit(batch, {action: "laawol_handled_agreed", targetId: snap.id,
+      targetLabel: String(h.code || snap.id), requestId});
+    await batch.commit();
+    await processPackageAsk(db, snap.id, nowMs);
+    await deliverHandledOutbox(db, snap.id, nowMs);
+    return {success: true, requestId, code: chosen.code};
+  }
+  if (action === "adminHandledSettings") {
+    const ref = db.collection("platformConfig")
+        .doc(laawolHandles.HANDLES.SETTINGS_DOC);
+    const current = (await ref.get()).data() || null;
+    const checked = laawolHandles.validateSettings(data.settings, current);
+    if (checked.errors.length) {
+      throw new HttpsError("invalid-argument", "Check the settings.",
+          {reason: "handled_settings_invalid", reasons: checked.errors});
+    }
+    const stored = {...checked.settings, updatedAtMs: nowMs,
+      updatedByUid: uid};
+    const batch = db.batch();
+    batch.set(ref, stored);
+    setAdminAuditLog(batch, {action: "laawol_handles_settings",
+      actorUid: uid, actorRole: "superAdmin",
+      targetCollection: "platformConfig",
+      targetId: laawolHandles.HANDLES.SETTINGS_DOC,
+      previousValue: current ? laawolHandles.settingsOf(current) : null,
+      nextValue: checked.settings});
+    await batch.commit();
+    laawolHandlesCache = {value: null, atMs: 0};
+    return {success: true, settings: laawolHandles.settingsOf(stored)};
+  }
+  throw new HttpsError("invalid-argument", "Unknown action");
+}
+
+// ---------------------------------------------------------------------------
 // Staff activity alerts (staff_activity_alerts.js): a car parked or a package
 // saved is told to the business's owner(s) and the staff who work in that
 // area - a push and an inbox entry, never an email or SMS. The first event
@@ -60007,8 +60860,10 @@ exports.flushStaffActivityAlerts = onSchedule(
       maxInstances: 1,
       // The morning downloads message (docs/APP_DOWNLOADS.md), and the
       // WhatsApp message to people waiting for a country
-      // (docs/COUNTRY_WAITLIST.md).
-      secrets: [appleSalesKey, whatsappAccessToken, whatsappPhoneNumberId],
+      // (docs/COUNTRY_WAITLIST.md), and Laawol's texts when a handled
+      // request's price is ready (docs/LAAWOL_HANDLES.md §4.10).
+      secrets: [appleSalesKey, whatsappAccessToken, whatsappPhoneNumberId,
+        twilioAccountSid, twilioAuthToken, twilioFromNumber],
     },
     async () => {
       const db = admin.firestore();
@@ -60118,6 +60973,15 @@ exports.flushStaffActivityAlerts = onSchedule(
         if (alerted.due > 0) logger.info("Unanswered asks", alerted);
       } catch (error) {
         logger.warn("Unanswered asks not announced",
+            {error: String(error?.message || error)});
+      }
+      // "Laawol gets my best price": deadlines, halfway, the extension,
+      // auto-send and their messages. Its own try.
+      try {
+        const handled = await sweepHandledAsks(db, nowMs, deadlineMs);
+        if (handled.due > 0) logger.info("Handled asks", handled);
+      } catch (error) {
+        logger.warn("Handled asks not swept",
             {error: String(error?.message || error)});
       }
       // Which countries the downloads are from (docs/APP_DOWNLOADS.md): last,

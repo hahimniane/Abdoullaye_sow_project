@@ -937,9 +937,12 @@ describe("whatsapp package flow", () => {
               .includes(key) || key.startsWith("show_dims_")) {
             continue;
           }
-          // Helper text 80, error text 30, picker label 80, button 35.
+          // Helper text 80, error text 30, picker label 80, button 35,
+          // the LAAWOL screen's radio labels 30.
+          const radio = screen === "LAAWOL" && ["l_choice", "l_priority",
+            "l_ready"].includes(key);
           const max = key === "l_next" ? 35 : key.startsWith("h_dims_") ?
-            80 : key.startsWith("e_dims_") ? 30 : 20;
+            80 : key.startsWith("e_dims_") || radio ? 30 : 20;
           assert.ok(String(value).length <= max,
               `${lang} ${screen}.${key} "${value}"`);
         }
@@ -1196,6 +1199,125 @@ describe("whatsapp package flow, kilos", () => {
       assert.equal(created.length, 1);
       assert.equal(created[0].businessId, "b");
       assert.equal(asks.length, 0);
+    });
+
+    // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md).
+    const HANDLED = {...ASKED, handling: {code: "L-ABC234",
+      priority: "both", ready: true, deadline: "2027-01-05T17:00:00.000Z",
+      pausedKind: ""}};
+    const handlesHarness = (over = {}) => askHarness({options: three,
+      ...over, deps: {
+        handlesEnabled: async () => over.handlesOff ? null :
+          {enabled: true},
+        createAsk: async (payload) => {
+          handled.push(payload);
+          return HANDLED;
+        },
+        nowMs: () => Date.UTC(2027, 0, 5, 15),
+        ...over.deps,
+      }});
+    let handled = [];
+
+    it("Laawol: the LAAWOL screen after HOW, pre-set, both languages",
+        async () => {
+          handled = [];
+          const {f, sessions} = handlesHarness();
+          const screen = await toPick(f);
+          assert.equal(screen.screen, "LAAWOL");
+          assert.deepEqual(screen.data.choices.map((c) => c.id),
+              ["laawol", "compare"]);
+          assert.deepEqual(screen.data.priorities.map((c) => c.id),
+              ["both", "price", "fast"]);
+          assert.deepEqual(screen.data.readies.map((c) => c.id),
+              ["yes", "no"]);
+          assert.equal(screen.data.choices[0].title,
+              "Laawol gets my best price");
+          const layout = flow.flowJson().screens
+              .find((x) => x.id === "LAAWOL").layout.children;
+          assert.deepEqual(layout.filter((c) => c["init-value"])
+              .map((c) => c["init-value"]), ["laawol", "both", "yes"]);
+          for (const lang of ["en", "fr"]) {
+            for (const list of Object.values(flow.laawolLists(lang))) {
+              for (const row of list) assert.ok(row.title.length <= 30);
+            }
+          }
+          assert.equal(flow.laawolLists("fr").choices[0].title,
+              "Laawol trouve le meilleur prix");
+          assert.equal(sessions.get("tok").handoff, "bring_in");
+        });
+
+    it("Laawol: PICK and WHEN skipped, one askAll with handling",
+        async () => {
+          handled = [];
+          const {f, sessions} = handlesHarness();
+          await toPick(f);
+          const next = await step(f, "LAAWOL", {choice: "laawol",
+            priority: "fast", ready: "no"});
+          assert.equal(next.screen, "PEOPLE");
+          const review = await step(f, "PEOPLE", people);
+          assert.equal(review.screen, "REVIEW");
+          assert.match(review.data.l_pay, /^Your price will come by /);
+          const done = await step(f, "REVIEW", {});
+          assert.equal(done.screen, "SUCCESS");
+          assert.equal(handled.length, 1);
+          assert.equal(handled[0].askAll, true);
+          assert.deepEqual(handled[0].handling,
+              {priority: "fast", ready: false});
+          assert.equal(handled[0].businessIds, undefined);
+          assert.equal(sessions.get("tok").askHandled, true);
+          assert.equal(sessions.get("tok").askHandledDeadlineMs,
+              Date.parse(HANDLED.handling.deadline));
+        });
+
+    it("Laawol: a weekend window says so on REVIEW", async () => {
+      handled = [];
+      // Friday 3:00 PM New York: 24 business hours end on Monday.
+      const {f} = handlesHarness({deps: {
+        nowMs: () => Date.UTC(2027, 0, 8, 20)}});
+      await toPick(f);
+      await step(f, "LAAWOL", {choice: "laawol", priority: "both",
+        ready: "yes"});
+      const review = await step(f, "PEOPLE", people);
+      assert.match(review.data.l_pay, /^Weekend: your price by Mon/);
+    });
+
+    it("Laawol: I compare myself goes on as after HOW", async () => {
+      handled = [];
+      const {f, sessions} = handlesHarness();
+      await toPick(f);
+      const pick = await step(f, "LAAWOL", {choice: "compare"});
+      assert.equal(pick.screen, "PICK");
+      assert.equal(pick.data.multi, true);
+      assert.equal(sessions.get("tok").handling, null);
+      await step(f, "PICK", {businesses: ["a", "c"]});
+      await step(f, "PEOPLE", people);
+      await step(f, "REVIEW", {});
+      assert.equal(handled[0].handling, undefined);
+      assert.deepEqual(handled[0].businessIds, ["a", "c"]);
+    });
+
+    it("Laawol off, an older Flow, or a company's link: no LAAWOL screen",
+        async () => {
+          handled = [];
+          const off = handlesHarness({handlesOff: true});
+          assert.equal((await toPick(off.f)).screen, "PICK");
+          const none = askHarness({options: three});
+          assert.equal((await toPick(none.f)).screen, "PICK");
+          const link = handlesHarness();
+          link.sessions.set("tok", {...link.sessions.get("tok"),
+            slug: "nensona"});
+          assert.notEqual((await toPick(link.f)).screen, "LAAWOL");
+        });
+
+    it("Laawol: the chat message says one price and by when", () => {
+      const en = flow.handledDoneText({lang: "en",
+        byText: "Your price will come by Tue, Jan 5, 12:00 PM",
+        link: "https://customer.laawoldigital.com/a/x"});
+      assert.match(en, /Laawol is getting your price\. Your price will /);
+      assert.match(en, /12:00 PM\. Details: https/);
+      const fr = flow.handledDoneText({lang: "fr", byText: "", link: ""});
+      assert.equal(fr, "Votre demande est envoyée ✅ Laawol cherche votre " +
+        "prix.");
     });
 
     it("two ticks: WHEN skipped, one createAsk with the contract shape",

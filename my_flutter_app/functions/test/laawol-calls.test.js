@@ -1016,7 +1016,14 @@ describe("call customer: startCustomerCall and the webhooks", () => {
       businessName: "Keren Auto Sales", requestId: "r1", askId: null,
       customerUid: "cust1", customerName: "Fatou",
       customerPhoneE164: CUSTOMER_US, status: "starting", seconds: 0,
-      maxSeconds: 900, createdAt: "ts", createdAtMs: NOW, test: false});
+      maxSeconds: 900, createdAt: "ts", createdAtMs: NOW, test: false,
+      // The call log's who-called-whom (docs/LAAWOL_HANDLES.md §13).
+      caller: {kind: "business_staff", uid: "staff1",
+        name: "Aminata Staff", businessId: "keren", phoneE164: ""},
+      callee: {kind: "customer", id: "cust1", name: "Fatou",
+        phoneE164: CUSTOMER_US},
+      placedByUid: "staff1", placedByName: "Aminata Staff",
+      requestCode: ""});
   });
 
   it("an ask child: the parent ask's number, no name shown", async () => {
@@ -1188,4 +1195,202 @@ describe("call customer: startCustomerCall and the webhooks", () => {
         assert.deepEqual(list.calls.map((c) => c.callId), ["in1"]);
         assert.doesNotMatch(JSON.stringify(list), /9175550111/);
       });
+});
+
+// Laawol's call log (docs/LAAWOL_HANDLES.md Part B, §13): scope "all" and
+// the follow-up mark, on a small in-memory Firestore.
+describe("the call log: listLaawolCalls scope all + follow_up", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  // Wednesday 12/30/2026 noon, New York.
+  const NOW = Date.UTC(2026, 11, 30, 17, 0);
+
+  class HttpsError extends Error {
+    /**
+     * @param {string} code The code.
+     * @param {string} message The message.
+     * @param {object} details {reason}.
+     */
+    constructor(code, message, details) {
+      super(message);
+      this.code = code;
+      this.details = details;
+    }
+  }
+
+  /**
+   * @return {object} {handlers, docs, audits}.
+   */
+  function world() {
+    const docs = new Map();
+    const audits = [];
+    const snapOf = (key) => ({exists: docs.has(key), id: key.split("/")[1],
+      data: () => docs.get(key)});
+    const refOf = (key) => ({key, id: key.split("/")[1],
+      get: async () => snapOf(key)});
+    const query = (name, filters = [], order = null, max = 1e9) => ({
+      where: (f, op, v) => query(name, [...filters, [f, op, v]], order, max),
+      orderBy: (f, dir = "asc") => query(name, filters, [f, dir], max),
+      limit: (n) => query(name, filters, order, n),
+      get: async () => {
+        const ok = (v, op, want) => op === "==" ? v === want :
+          op === ">=" ? v >= want : op === "<=" ? v <= want :
+            op === ">" ? v > want : v < want;
+        let rows = [...docs.entries()].filter(([k, v]) =>
+          k.startsWith(`${name}/`) && filters.every(([f, op, want]) =>
+            ok(v[f], op, want)));
+        if (order) {
+          rows.sort((a, b) => (a[1][order[0]] - b[1][order[0]]) *
+            (order[1] === "desc" ? -1 : 1));
+        }
+        rows = rows.slice(0, max);
+        return {docs: rows.map(([k]) => snapOf(k))};
+      },
+    });
+    const db = {
+      collection: (name) => ({...query(name),
+        doc: (id) => refOf(`${name}/${id}`)}),
+      getAll: async (...refs) => refs.map((r) => snapOf(r.key)),
+      batch: () => {
+        const ops = [];
+        return {set: (ref, data) => ops.push([ref.key, data]),
+          commit: async () => ops.forEach(([k, v]) => docs.set(k, v))};
+      },
+    };
+    const handlers = calls.createLaawolCallsHandlers({
+      admin: {firestore: () => db},
+      HttpsError,
+      logger: {warn: () => {}},
+      FieldValue: {serverTimestamp: () => "ts",
+        increment: (n) => ({__inc: n})},
+      staffOf: async () => new Map(),
+      notify: async () => {},
+      recipientLanguage: () => "en",
+      relatedRecordFields: () => ({}),
+      requireBusinessPermission: async () => {
+        throw new HttpsError("permission-denied", "no");
+      },
+      staffSection: "containers",
+      getUserProfile: async (uid) => docs.get(`users/${uid}`) || null,
+      requireSuperAdmin: (profile) => {
+        if (profile?.superAdmin !== true) {
+          throw new HttpsError("permission-denied", "super admins only");
+        }
+      },
+      setAdminAuditLog: (batch, entry) => audits.push(entry),
+      twilio: () => ({}),
+      project: () => "demo-calls",
+      nowMs: () => NOW,
+    });
+    docs.set("users/boss", {superAdmin: true, fullName: "Hashim Niane"});
+    docs.set("users/cust1", {fullName: "Fatou Diallo",
+      phoneVerified: true, phone: "+19175550111"});
+    docs.set("businesses/keren", {name: "Keren Auto Sales"});
+    return {handlers, docs, audits};
+  }
+
+  const call = (id, extra) => [`laawolCalls/${id}`, {
+    direction: "to_business", customerUid: "cust1",
+    customerName: "Fatou Diallo", customerPhoneE164: "+19175550111",
+    businessId: "keren", businessName: "Keren Auto Sales",
+    status: "answered", dialCallStatus: "completed", seconds: 125,
+    test: false, ...extra}];
+  const list = (handlers, data, uid = "boss") => handlers.listLaawolCalls({
+    auth: {uid, token: {}}, data: {scope: "all", ...data}});
+  const reasonOf = async (promise) => {
+    try {
+      await promise;
+    } catch (error) {
+      return `${error.code}:${error.details?.reason || ""}`;
+    }
+    return "no error";
+  };
+
+  it("super admins only; at most 31 days", async () => {
+    const {handlers} = world();
+    assert.match(await reasonOf(list(handlers, {}, "cust1")),
+        /^permission-denied/);
+    assert.equal(await reasonOf(list(handlers, {fromMs: NOW - 40 * DAY,
+      toMs: NOW})), "invalid-argument:range_invalid");
+  });
+
+  it("calls and contact taps together, newest first, with who and how " +
+      "long", async () => {
+    const {handlers, docs} = world();
+    docs.set(...call("old", {createdAtMs: NOW - 2 * DAY}));
+    docs.set(...call("new", {createdAtMs: NOW - 60 * 60 * 1000,
+      direction: "to_customer", callerUid: "staff1",
+      callerName: "Aminata Staff", status: "missed",
+      dialCallStatus: "no-answer", seconds: 0}));
+    docs.set("businessContactTaps/t1", {uid: "cust1", businessId: "keren",
+      kind: "whatsapp", atMs: NOW - 3 * DAY});
+    const out = await list(handlers, {fromMs: NOW - 7 * DAY, toMs: NOW});
+    assert.deepEqual(out.rows.map((r) => r.rowId), ["new", "old", "tap_t1"]);
+    const [missed, answered, tap] = out.rows;
+    assert.equal(missed.direction, "to_customer");
+    assert.equal(missed.from.staffName, "Aminata");
+    assert.equal(answered.talkSeconds, 125);
+    assert.equal(answered.to.name, "Keren Auto Sales");
+    assert.equal(tap.kind, "tap");
+    assert.equal(tap.customer.name, "Fatou Diallo");
+    assert.equal(tap.businessName, "Keren Auto Sales");
+    assert.equal(out.nextCursor, null);
+    assert.equal(out.nowMs, NOW);
+    assert.ok(out.totals && typeof out.totals === "object");
+  });
+
+  it("follow-up: due after a day with no request; a request after it " +
+      "or a mark clears it", async () => {
+    const {handlers, docs} = world();
+    docs.set(...call("c1", {createdAtMs: NOW - 2 * DAY}));
+    docs.set(...call("c2", {createdAtMs: NOW - 3 * DAY}));
+    // A request to Keren within 24 h of c2.
+    docs.set("packageRequests/r1", {submittedByUid: "cust1",
+      businessId: "keren", createdAtMs: NOW - 3 * DAY + 60 * 60 * 1000});
+    let out = await list(handlers, {fromMs: NOW - 7 * DAY, toMs: NOW});
+    const byId = (id) => out.rows.find((r) => r.rowId === id);
+    assert.equal(byId("c1").needsFollowUp, true);
+    assert.equal(byId("c2").needsFollowUp, false);
+    assert.equal(byId("c2").requestAfter, true);
+    out = await list(handlers, {fromMs: NOW - 7 * DAY, toMs: NOW,
+      needsFollowUp: true});
+    assert.deepEqual(out.rows.map((r) => r.rowId), ["c1"]);
+    const marked = await handlers.listLaawolCalls({auth: {uid: "boss",
+      token: {}}, data: {action: "follow_up", rowId: "c1",
+      note: "Called back, sending Friday"}});
+    assert.equal(marked.success, true);
+    assert.equal(marked.followUp.byName, "Hashim Niane");
+    assert.equal(docs.get("laawolCallFollowups/c1").note,
+        "Called back, sending Friday");
+    out = await list(handlers, {fromMs: NOW - 7 * DAY, toMs: NOW});
+    assert.equal(byId("c1").needsFollowUp, false);
+    assert.equal(byId("c1").followUp.note, "Called back, sending Friday");
+  });
+
+  it("follow_up: audit row, unknown row, note too long, taps too",
+      async () => {
+        const {handlers, docs, audits} = world();
+        docs.set("businessContactTaps/t1", {uid: "cust1",
+          businessId: "keren", kind: "phone", atMs: NOW - 2 * DAY});
+        const mark = (data, uid = "boss") => handlers.listLaawolCalls({
+          auth: {uid, token: {}}, data: {action: "follow_up", ...data}});
+        await mark({rowId: "tap_t1"});
+        assert.equal(docs.get("laawolCallFollowups/tap_t1").tapId, "t1");
+        assert.equal(audits.length, 1);
+        assert.equal(audits[0].action, "call_followed_up");
+        assert.equal(await reasonOf(mark({rowId: "nope"})),
+            "not-found:call_not_found");
+        assert.equal(await reasonOf(mark({rowId: "tap_t1",
+          note: "x".repeat(301)})), "invalid-argument:note_too_long");
+        assert.match(await reasonOf(mark({rowId: "tap_t1"}, "cust1")),
+            /^permission-denied/);
+      });
+
+  it("test calls are hidden unless asked for", async () => {
+    const {handlers, docs} = world();
+    docs.set(...call("t", {createdAtMs: NOW - DAY, test: true}));
+    assert.equal((await list(handlers, {fromMs: NOW - 7 * DAY, toMs: NOW}))
+        .rows.length, 0);
+    assert.equal((await list(handlers, {fromMs: NOW - 7 * DAY, toMs: NOW,
+      showTests: true})).rows.length, 1);
+  });
 });

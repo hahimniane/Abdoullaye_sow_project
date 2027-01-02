@@ -122,6 +122,8 @@ function buildRequests(rows, {contacts = {}, asks = {}, tests = {}} = {}) {
       countryId: text(first.destinationCountryId, 80),
       countryName: text(first.destinationCountryName, 120),
       handoff: text(first.handoff, 40),
+      // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.8): a badge.
+      handledBy: text(first.handledBy || ask.handledBy, 20),
       pieces: Array.isArray(widest.pieces) ? widest.pieces : [],
       stage: stageOf(shown.map((r) => text(r.status, 40))),
       test: isPerson(uid) || isPerson(text(ask.sender?.uid, 128)) ||

@@ -501,3 +501,71 @@ describe("logBusinessContactTap", () => {
     assert.ok(tap.at);
   });
 });
+
+// Laawol's call log (docs/LAAWOL_HANDLES.md Part B, §13): super admins see
+// every call and tap, with who called whom and how long, and mark the
+// follow-ups.
+describe("the call log (scope all) and follow-ups", () => {
+  const BOSS = "calls-test-boss";
+  before(async () => {
+    await db.collection("users").doc(BOSS).set({role: "admin",
+      adminRole: "superAdmin", email: "calls-boss@example.test",
+      fullName: "Laawol Boss"});
+    await admin.auth().createUser({uid: BOSS,
+      email: "calls-boss@example.test", emailVerified: true})
+        .catch(() => null);
+  });
+
+  it("lists calls and taps for super admins only, newest first",
+      async () => {
+        const now = Date.now();
+        await db.collection("laawolCalls").doc("log-old").set({
+          direction: "to_business", customerUid: CUSTOMER,
+          customerName: "Fatou Diallo", businessId: BIZ,
+          businessName: "Calls Test", status: "answered",
+          dialCallStatus: "completed", seconds: 95,
+          createdAtMs: now - 2 * 24 * 3600 * 1000});
+        await call("logBusinessContactTap", {businessId: BIZ,
+          kind: "number", source: "compare"});
+        assert.equal(await codeOf(call("listLaawolCalls", {scope: "all"},
+            OWNER)), "permission-denied");
+        assert.equal(await reasonOf(call("listLaawolCalls", {scope: "all",
+          fromMs: now - 40 * 24 * 3600 * 1000, toMs: now}, BOSS)),
+        "range_invalid");
+        const out = await call("listLaawolCalls", {scope: "all",
+          fromMs: now - 7 * 24 * 3600 * 1000, toMs: now + 60000}, BOSS);
+        const ids = out.rows.map((r) => r.rowId);
+        assert.ok(ids.includes("log-old"));
+        assert.ok(ids.some((id) => id.startsWith("tap_")));
+        for (let i = 1; i < out.rows.length; i++) {
+          assert.ok(out.rows[i - 1].atMs >= out.rows[i].atMs, "newest first");
+        }
+        const old = out.rows.find((r) => r.rowId === "log-old");
+        assert.equal(old.talkSeconds, 95);
+        assert.equal(old.from.kind, "customer");
+        assert.equal(old.to.name, "Calls Test");
+        assert.equal(old.needsFollowUp, true, "2 days, no request since");
+        assert.ok(out.totals && typeof out.totals === "object");
+      });
+
+  it("marks a follow-up once, audited; the row no longer needs one",
+      async () => {
+        const mark = await call("listLaawolCalls", {action: "follow_up",
+          rowId: "log-old", note: "Called back"}, BOSS);
+        assert.equal(mark.success, true);
+        assert.equal(mark.followUp.note, "Called back");
+        const saved = (await db.collection("laawolCallFollowups")
+            .doc("log-old").get()).data();
+        assert.equal(saved.byUid, BOSS);
+        const audit = await db.collection("adminAuditLogs")
+            .where("action", "==", "call_followed_up").get();
+        assert.ok(audit.docs.some((d) => d.data().targetId === "log-old"));
+        const now = Date.now();
+        const out = await call("listLaawolCalls", {scope: "all",
+          fromMs: now - 7 * 24 * 3600 * 1000, toMs: now + 60000,
+          needsFollowUp: true}, BOSS);
+        assert.ok(!out.rows.some((r) => r.rowId === "log-old"));
+        assert.equal(await reasonOf(call("listLaawolCalls",
+            {action: "follow_up", rowId: "nope"}, BOSS)), "call_not_found");
+      });
+});

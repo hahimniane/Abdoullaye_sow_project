@@ -352,7 +352,60 @@ function companyPushText(child, language) {
   };
 }
 
+// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §8): a fix on a
+// handled ask clears a result not yet sent and reopens each repriced
+// company's best-price ask; a result already sent stays.
+const handles = () => require("./laawol_handles");
+
+/**
+ * @param {object} ask The ask.
+ * @return {boolean} Whether Laawol already sent the customer a result.
+ */
+function handledSent(ask) {
+  const h = ask?.handling || {};
+  return Number(h.sentAtMs) > 0 || h.state === "sent" || h.state === "chosen";
+}
+
+/**
+ * The ask's handling fields a fix writes (dotted paths), or null when the
+ * ask is not handled or its result was already sent.
+ *
+ * @param {object} ask The ask.
+ * @param {{answerByMs: number}} deadlines extendedDeadlines' answer.
+ * @return {?object} The patch.
+ */
+function handledAskFix(ask, deadlines) {
+  if (!handles().isHandled(ask) || handledSent(ask)) return null;
+  return {
+    "handling.state": "waiting",
+    "handling.result": null,
+    "handling.deadlineMs": deadlines.answerByMs,
+    "handlingDueAtMs": deadlines.answerByMs,
+  };
+}
+
+/**
+ * A repriced company's handling after a fix: not final, and its best-price
+ * ask asked again on the new price (when one is due).
+ *
+ * @param {object} child The copy as it will be (new estimate or none).
+ * @param {object} ask The ask.
+ * @param {object} args {maxPercent, nowMs}.
+ * @return {?object} The new `handling`, or null to leave it.
+ */
+function handledChildFix(child, ask, {maxPercent, nowMs}) {
+  if (!handles().isHandled(child) || handledSent(ask)) return null;
+  const reset = {...child.handling, bestPriceAsk: null, final: false,
+    finalAtMs: 0};
+  const reopened = handles().openBestPriceAsk({...child, handling: reset},
+      {count: Number(child.ask?.count) || 0, maxPercent, nowMs});
+  return {...reset, bestPriceAsk: reopened};
+}
+
 module.exports = {
+  handledSent,
+  handledAskFix,
+  handledChildFix,
   REASON,
   REFUSAL,
   REFUSAL_MESSAGES,

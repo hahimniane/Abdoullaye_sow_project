@@ -1058,7 +1058,7 @@ describe("the ask templates", () => {
 
   it("has the variable counts of the contract", () => {
     assert.deepEqual(Object.values(ASK_TEMPLATE_VARIABLES)
-        .map((list) => list.length), [9, 5, 7, 5]);
+        .map((list) => list.length), [9, 5, 7, 5, 5, 3]);
     assert.deepEqual(ASK_TEMPLATE_VARIABLES.package_ask_prices_v2_2lang, [
       "name", "pricesEn", "destinationEn", "lowestEn", "endsEn",
       "pricesFr", "destinationFr", "lowestFr", "endsFr"]);
@@ -1092,9 +1092,33 @@ describe("the ask templates", () => {
       "Is it a gift? Or sold?"]);
   });
 
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.10).
+  it("fills the two Laawol templates and the /a/ button", () => {
+    const laawol = {...values, priceEn: "$450.00", priceFr: "450,00 $",
+      timeEn: "Mon, Jan 11, 6:00 PM", timeFr: "lun. 11 janv., 18:00"};
+    assert.equal(askTemplateForUpdate("ask_handled_result"),
+        "laawol_price_ready_2lang");
+    assert.equal(askTemplateForUpdate("ask_handled_later"),
+        "laawol_price_later_2lang");
+    const ready = askTemplateMessage({phone: "+16465550100",
+      update: "ask_handled_result", values: laawol});
+    assert.equal(ready.template.name, "laawol_price_ready_2lang");
+    assert.deepEqual(ready.template.language, {code: "en"});
+    assert.deepEqual(ready.template.components[0].parameters
+        .map((p) => p.text), ["Fatou Diallo", "$450.00", "Guinea",
+      "450,00 $", "Guinée"]);
+    assert.deepEqual(ready.template.components[1].parameters,
+        [{type: "text", text: "A".repeat(43)}]);
+    const later = askTemplateMessage({phone: "+16465550100",
+      update: "ask_handled_later", values: laawol});
+    assert.deepEqual(later.template.components[0].parameters
+        .map((p) => p.text), ["Fatou Diallo", "Mon, Jan 11, 6:00 PM",
+      "lun. 11 janv., 18:00"]);
+  });
+
   it("never sends an empty parameter and ignores an unknown update", () => {
     for (const update of ["ask_first", "ask_no_prices", "ask_ending",
-      "ask_question_q1"]) {
+      "ask_question_q1", "ask_handled_result", "ask_handled_later"]) {
       const body = askTemplateMessage({phone: "+16465550100", update,
         values: {}});
       for (const parameter of body.template.components[0].parameters) {

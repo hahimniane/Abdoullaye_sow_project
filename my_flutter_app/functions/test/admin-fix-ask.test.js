@@ -170,3 +170,41 @@ test("the pushes speak the reader's language", () => {
   assert.match(fix.companyPushText({code: "R-1", pieces: [{kind: "car"}]},
       "fr").title, /corrigée/);
 });
+
+// "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §8).
+test("a fix on a handled ask clears a result not sent; a sent one stays",
+    () => {
+      const handled = (state, extra = {}) => ask({handledBy: "laawol",
+        handling: {by: "laawol", state, sentAtMs: 0,
+          result: {requestId: "2", tag: "price"}, ...extra}});
+      const deadlines = fix.extendedDeadlines(handled("ready"), NOW);
+      assert.deepEqual(fix.handledAskFix(handled("ready"), deadlines), {
+        "handling.state": "waiting", "handling.result": null,
+        "handling.deadlineMs": deadlines.answerByMs,
+        "handlingDueAtMs": deadlines.answerByMs});
+      assert.equal(fix.handledAskFix(handled("sent", {sentAtMs: NOW}),
+          deadlines), null);
+      assert.equal(fix.handledAskFix(ask(), deadlines), null);
+    });
+
+test("a repriced handled company: not final, its best-price ask again",
+    () => {
+      const open = ask({handledBy: "laawol", handling: {by: "laawol",
+        state: "waiting"}});
+      const child = copy("1", "a", "estimate_sent", {handledBy: "laawol",
+        handling: {by: "laawol", ready: true, final: true, finalAtMs: NOW,
+          bestPriceAsk: {answer: "best", priceCents: 9000}},
+        estimate: {totalCents: 8000, pickupFeeCents: 0}});
+      const next = fix.handledChildFix(child, open, {maxPercent: 10,
+        nowMs: NOW});
+      assert.equal(next.final, false);
+      assert.equal(next.bestPriceAsk.fromCents, 8000);
+      assert.equal(next.bestPriceAsk.answer, "");
+      // No price after the fix: no best-price ask yet.
+      assert.equal(fix.handledChildFix({...child, estimate: null}, open,
+          {maxPercent: 10, nowMs: NOW}).bestPriceAsk, null);
+      // Sent already: left as it is.
+      assert.equal(fix.handledChildFix(child, {...open, handling:
+        {by: "laawol", state: "sent", sentAtMs: NOW}}, {maxPercent: 10,
+        nowMs: NOW}), null);
+    });

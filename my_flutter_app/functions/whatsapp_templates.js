@@ -180,6 +180,12 @@ const VARIABLE = Object.freeze({
   LOWEST_FR: "lowestFr",
   ENDS_EN: "endsEn",
   ENDS_FR: "endsFr",
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.10): the one
+  // price, and when it will come.
+  PRICE_EN: "priceEn",
+  PRICE_FR: "priceFr",
+  TIME_EN: "timeEn",
+  TIME_FR: "timeFr",
   QUESTION: "question",
   // The French half of a question about one item (the same words as
   // QUESTION for a question a business typed itself).
@@ -258,6 +264,10 @@ const VARIABLE_LANGUAGE = Object.freeze({
   [VARIABLE.LOWEST_FR]: "fr",
   [VARIABLE.ENDS_EN]: "en",
   [VARIABLE.ENDS_FR]: "fr",
+  [VARIABLE.PRICE_EN]: "en",
+  [VARIABLE.PRICE_FR]: "fr",
+  [VARIABLE.TIME_EN]: "en",
+  [VARIABLE.TIME_FR]: "fr",
   [VARIABLE.CAR_EN]: "en",
   [VARIABLE.CAR_FR]: "fr",
   [VARIABLE.CARS_EN]: "en",
@@ -512,6 +522,10 @@ const FALLBACK = Object.freeze({
   [VARIABLE.LOWEST_FR]: {fr: "voir le lien"},
   [VARIABLE.ENDS_EN]: {en: "soon"},
   [VARIABLE.ENDS_FR]: {fr: "bientôt"},
+  [VARIABLE.PRICE_EN]: {en: "see the link"},
+  [VARIABLE.PRICE_FR]: {fr: "voir le lien"},
+  [VARIABLE.TIME_EN]: {en: "soon"},
+  [VARIABLE.TIME_FR]: {fr: "bientôt"},
   [VARIABLE.QUESTION]: {en: "a question", fr: "une question",
     both: "a question / une question"},
   [VARIABLE.QUESTION_FR]: {en: "une question", fr: "une question",
@@ -595,6 +609,10 @@ const MAX_PARAMETER = {
   [VARIABLE.LOWEST_FR]: 40,
   [VARIABLE.ENDS_EN]: 40,
   [VARIABLE.ENDS_FR]: 40,
+  [VARIABLE.PRICE_EN]: 40,
+  [VARIABLE.PRICE_FR]: 40,
+  [VARIABLE.TIME_EN]: 40,
+  [VARIABLE.TIME_FR]: 40,
   [VARIABLE.QUESTION]: 300,
   [VARIABLE.QUESTION_FR]: 300,
   [VARIABLE.CAR_EN]: 100,
@@ -1009,6 +1027,10 @@ const ASK_TEMPLATE = Object.freeze({
   NO_PRICE_2LANG: "package_ask_no_price_v2_2lang",
   ENDING_2LANG: "package_ask_ending_v2_2lang",
   QUESTION_2LANG: "package_ask_question_2lang",
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.10): queued only
+  // while platformConfig/laawolHandles.whatsappOn is true.
+  LAAWOL_READY_2LANG: "laawol_price_ready_2lang",
+  LAAWOL_LATER_2LANG: "laawol_price_later_2lang",
 });
 
 const ASK_TEMPLATE_VARIABLES = Object.freeze({
@@ -1040,15 +1062,28 @@ const ASK_TEMPLATE_VARIABLES = Object.freeze({
     VARIABLE.BUSINESS, VARIABLE.QUESTION,
     VARIABLE.BUSINESS_FR, VARIABLE.QUESTION_FR,
   ]),
+  // 1 name, 2 price EN, 3 destination EN, 4 price FR, 5 destination FR.
+  [ASK_TEMPLATE.LAAWOL_READY_2LANG]: Object.freeze([
+    VARIABLE.NAME,
+    VARIABLE.PRICE_EN, VARIABLE.DESTINATION_EN,
+    VARIABLE.PRICE_FR, VARIABLE.DESTINATION_FR,
+  ]),
+  // 1 name, 2 time EN, 3 time FR.
+  [ASK_TEMPLATE.LAAWOL_LATER_2LANG]: Object.freeze([
+    VARIABLE.NAME, VARIABLE.TIME_EN, VARIABLE.TIME_FR,
+  ]),
 });
 
 /**
  * @param {string} update An ask row's update: `ask_first`, `ask_summary`,
- *   `ask_resend`, `ask_no_prices`, `ask_ending` or `ask_question_<id>`.
+ *   `ask_resend`, `ask_no_prices`, `ask_ending`, `ask_question_<id>`,
+ *   `ask_handled_result` or `ask_handled_later`.
  * @return {string|null} Its template, or null.
  */
 function askTemplateForUpdate(update) {
   const value = String(update ?? "").trim();
+  if (value === "ask_handled_result") return ASK_TEMPLATE.LAAWOL_READY_2LANG;
+  if (value === "ask_handled_later") return ASK_TEMPLATE.LAAWOL_LATER_2LANG;
   if (value === "ask_first" || value === "ask_summary" ||
       value === "ask_resend" || /^ask_changed(_|$)/.test(value)) {
     return ASK_TEMPLATE.PRICES_2LANG;

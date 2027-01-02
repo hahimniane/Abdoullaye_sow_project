@@ -20,6 +20,23 @@ const packagePerKg = require("./package_per_kg");
 const arriveBy = require("./arrive_by");
 const {estimateClarityView} = require("./estimate_display");
 const {businessPhoneE164} = require("./business_phone");
+// Loaded when used: laawol_handles.js loads this module itself.
+const handles = () => require("./laawol_handles");
+
+/**
+ * "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §2 "Held = not
+ * shown"): whether the customer may see the prices of a handled ask yet.
+ *
+ * @param {object} ask The ask.
+ * @return {boolean} True for an ask Laawol does not handle, or once the
+ *   result was sent (or a company chosen).
+ */
+function handledPricesShown(ask) {
+  if (!handles().isHandled(ask)) return true;
+  const h = ask.handling || {};
+  return h.state === "sent" || h.state === "chosen" ||
+    Number(h.sentAtMs) > 0 || ask.status === ASK_STATUS.CHOSEN;
+}
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -438,6 +455,8 @@ function chooseDecision(ask, children, requestId, version, nowMs) {
       "ask_closed");
   }
   const list = children || [];
+  // Laawol gets the price: nothing to choose before it is sent.
+  if (!handledPricesShown(ask)) return refuse("handled_not_ready");
   const child = list.find((c) => c.id === requestId);
   if (!child) return refuse("ask_offer_unavailable");
   if (phase === ASK_STATUS.CHOSEN && ask.chosenRequestId === requestId) {
@@ -477,7 +496,10 @@ function priceSendRefusal(child, totalCents, nowMs) {
   if (ends && nowMs >= ends) return "ask_closed";
   const answerBy = Number(child.ask.answerByMs) || 0;
   const sentBefore = Number(child.estimate?.totalCents) > 0;
-  if (!sentBefore && answerBy && nowMs >= answerBy) {
+  // Laawol keeps a silent company open past its deadline only while no
+  // price came: a late price is welcome then (docs/LAAWOL_HANDLES.md §2).
+  if (!sentBefore && answerBy && nowMs >= answerBy &&
+      !handles().isHandled(child)) {
     return "ask_answer_late";
   }
   // A higher price is allowed until the customer chooses, with a reason
@@ -854,6 +876,10 @@ function askChangedPushText(ask, language, destinationFr = "") {
 function askView(ask, children, extras, nowMs) {
   const list = children || [];
   const namesHidden = namesHiddenOn(ask, list);
+  // Laawol handles it: until the result is sent, only the companies'
+  // questions, never a price or a name (docs/LAAWOL_HANDLES.md §4.3).
+  const handled = handles().isHandled(ask);
+  const held = handled && !handledPricesShown(ask);
   const options = extras?.options || {};
   const phonesForAccount = extras?.phonesForAccount === true;
   const phones = extras?.phones || {};
@@ -865,12 +891,12 @@ function askView(ask, children, extras, nowMs) {
   };
   const decisionFor = (child) => chooseDecision(ask, list, child.id,
       requests().estimateVersion(child), nowMs);
-  const shown = namesHidden ? list.filter((child) =>
-    !nameHidden(child) || asksUnseen(child)) : list;
+  const shown = held ? list.filter(asksUnseen) : namesHidden ?
+    list.filter((child) => !nameHidden(child) || asksUnseen(child)) : list;
   const rows = shown.map((child) => {
-    const anonymous = nameHidden(child);
+    const anonymous = held || nameHidden(child);
     const option = anonymous ? {} : options[child.businessId] || {};
-    const state = offerState(child);
+    const state = held ? "waiting" : offerState(child);
     const estimate = state === "waiting" || !child.estimate ? null :
       child.estimate;
     const total = estimate ? Number(estimate.totalCents) || 0 : null;
@@ -883,7 +909,8 @@ function askView(ask, children, extras, nowMs) {
     const lines = estimate ? (estimate.pieces || []).filter((row) =>
       row?.declined !== true) : [];
     return {
-      sortCents: hasPrice(child) ? Number(child.estimate.totalCents) : null,
+      sortCents: !held && hasPrice(child) ?
+        Number(child.estimate.totalCents) : null,
       partial: declined.length > 0,
       order: position(child),
       offer: {
@@ -935,7 +962,7 @@ function askView(ask, children, extras, nowMs) {
         // arrival {from, to, text}; all null on a price without a range.
         ...arriveBy.offerFields({...child, neededBy: ask.neededBy || null},
             estimate, nowMs),
-        choosable: action === "choose" || action === "switch",
+        choosable: !held && (action === "choose" || action === "switch"),
         // "Ask for a better price" (docs/ASK_DISCOUNT.md).
         ...packageBargain.bargainView(child, option.bargain, nowMs),
         questions: (child.ask?.questions || []).map((q) => ({
@@ -1053,6 +1080,8 @@ function askView(ask, children, extras, nowMs) {
     canCancel: phase === ASK_STATUS.OPEN,
     nextAskToken: plain(extras?.nextAskToken),
     phonesForAccount,
+    ...(handled ? {handling: handles().customerHandlingView(ask, list,
+        extras?.handlesSettings, nowMs)} : {}),
   };
 }
 
@@ -1313,7 +1342,8 @@ function unansweredAlertText(ask, children, language, destinationFr = "") {
  * A business's bell and push text for an ask event.
  *
  * @param {string} event ask_new | ask_list_price | ask_won | ask_lost |
- *   ask_no_choice | ask_switched_away | ask_answer | ask_missed.
+ *   ask_no_choice | ask_switched_away | ask_answer | ask_missed |
+ *   best_price_asked | handled_won.
  * @param {object} child The business's child request.
  * @param {"en"|"fr"} language The reader's language.
  * @param {object} [extra] {answer: the customer's answer text}.
@@ -1355,6 +1385,16 @@ function askNotificationText(event, child, language, extra = {}) {
     case "ask_won":
       return {title: fr ? "Le client vous a choisi" :
         "The customer chose you", body: join(who, what, code)};
+    // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.10).
+    case "best_price_asked":
+      return fr ? {title: "Envoyez votre meilleur prix",
+        body: `${code ? `${code} : ` : ""}Laawol rassemble les prix.`} :
+        {title: "Send your best price",
+          body: `${code ? `${code}: ` : ""}Laawol is collecting prices.`};
+    case "handled_won":
+      return {title: fr ? "Vous avez ce client" : "You got this customer",
+        body: `${join(who, code)}. ${fr ? "Son numéro est sur la demande." :
+          "Their number is on the request."}`};
     case "ask_lost":
       return {title: fr ? "Le client a choisi une autre entreprise" :
         "The customer chose another business", body: join(what, rank)};
@@ -1398,6 +1438,7 @@ module.exports = {
   askPhase,
   askStep,
   chooseDecision,
+  handledPricesShown,
   priceSendRefusal,
   questionRefusal,
   QUESTION_ASKS,

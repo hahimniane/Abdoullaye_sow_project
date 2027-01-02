@@ -62,7 +62,9 @@ const WEEK_DAYS = Object.freeze(["mon", "tue", "wed", "thu", "fri", "sat",
   "sun"]);
 const LANGUAGES = Object.freeze(["en", "fr"]);
 const CONFIRMED_VIA = Object.freeze({
-  LINK: "link", STAFF_PHONE: "staff_phone", CARD: "card", FORM: "form"});
+  LINK: "link", STAFF_PHONE: "staff_phone", CARD: "card", FORM: "form",
+  // Laawol agreed with the customer on the phone (docs/LAAWOL_HANDLES.md).
+  LAAWOL_PHONE: "laawol_phone"});
 const SHIP_MODES = Object.freeze(["sea", "air"]);
 const CHANNELS = Object.freeze(["web", "app", "whatsapp"]);
 // The channels whose form can attach a car's photo, where a car with none is
@@ -3975,7 +3977,8 @@ module.exports = {
   PHOTO_CONTENT_TYPES,
   PHOTO_MAX_BYTES,
   REQUEST_MESSAGES: Object.freeze({...REQUEST_MESSAGES, ...ASK_MESSAGES,
-    ...packageBargain.BARGAIN_MESSAGES}),
+    ...packageBargain.BARGAIN_MESSAGES,
+    ...require("./laawol_handles").HANDLES_MESSAGES}),
   e164,
   US_STATE_CODES,
   isOpenStatus,

@@ -283,6 +283,22 @@ describe("Twilio's report on a text", () => {
   });
 });
 
+describe("the texts of a handled ask", () => {
+  it("result and later, word for word", () => {
+    assert.equal(sms.handledSmsBody({event: "handled_result", token: "abc"}),
+        "Laawol Digital: your price is ready / votre prix est pret. " +
+        "https://customer.laawoldigital.com/a/abc Reply STOP to opt out, " +
+        "HELP for help.");
+    // Mon 01/11/2027 6:00 PM New York = 23:00 UTC.
+    assert.equal(sms.handledSmsBody({event: "handled_later", token: "abc",
+      deadlineMs: Date.UTC(2027, 0, 11, 23)}),
+    "Laawol Digital: your price will come by Mon 6:00 PM / votre prix " +
+        "arrivera lun. 18:00. https://customer.laawoldigital.com/a/abc " +
+        "Reply STOP to opt out, HELP for help.");
+    assert.equal(sms.handledSmsBody({event: "other"}), "");
+  });
+});
+
 // What the reviewers read must be what is sent.
 describe("the public page says the same words", () => {
   const read = (file) => require("node:fs").readFileSync(
@@ -299,6 +315,12 @@ describe("the public page says the same words", () => {
       assert.ok(page.includes(sms.smsFallbackBody({update: "receipt",
         businessName: "Example Co", code: "CL-K7M4P2",
         receiptLink: "https://laawoldigital.com/d/…"})));
+      // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.10).
+      assert.ok(page.includes(sms.handledSmsBody({event: "handled_result",
+        token: "EXAMPLE"})), "handled_result");
+      assert.ok(page.includes(sms.handledSmsBody({event: "handled_later",
+        token: "EXAMPLE", deadlineMs: Date.UTC(2027, 0, 11, 23)})),
+      "handled_later");
     });
   }
 });

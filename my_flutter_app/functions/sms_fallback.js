@@ -70,6 +70,33 @@ function smsFallbackBody(args) {
   }[update], args?.businessName);
 }
 
+const ASK_BASE = "https://customer.laawoldigital.com/a/";
+
+/**
+ * The two texts of "Laawol gets my best price" (docs/LAAWOL_HANDLES.md
+ * §4.10), in both languages, from Laawol.
+ *
+ * @param {object} args {event: "handled_result" | "handled_later", token
+ *   (the ask's), deadlineMs (later)}.
+ * @return {string} The body, or "" for another event.
+ */
+function handledSmsBody(args) {
+  const link = `${ASK_BASE}${encodeURIComponent(text(args?.token, 80))}`;
+  const stop = "Reply STOP to opt out, HELP for help.";
+  if (args?.event === "handled_result") {
+    return `Laawol Digital: your price is ready / votre prix est pret. ` +
+      `${link} ${stop}`;
+  }
+  if (args?.event === "handled_later") {
+    const {shortTimeText} = require("./laawol_handles");
+    const at = Number(args?.deadlineMs) || 0;
+    return `Laawol Digital: your price will come by ` +
+      `${shortTimeText(at, "en")} / votre prix arrivera ` +
+      `${shortTimeText(at, "fr")}. ${link} ${stop}`;
+  }
+  return "";
+}
+
 // Which wording of the counter question the customer said yes to
 // (receipt-send-dialog.tsx and laawoldigital.com/sms-en.html).
 const CONSENT_WORDING = "2026-12-14";
@@ -286,6 +313,7 @@ module.exports = {
   isUsNumber,
   fallbackUpdateFor,
   smsFallbackBody,
+  handledSmsBody,
   smsFallbackSwitchOn,
   smsFallbackWanted,
   smsFallbackRecord,

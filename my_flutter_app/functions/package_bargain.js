@@ -125,6 +125,11 @@ function gateOf(request, nowMs) {
   const total = Number(request?.estimate?.totalCents) || 0;
   const status = String(request?.status || "");
   const asked = request?.askId ? String(request.ask?.state || "") : "";
+  // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md §4.5): Laawol asked
+  // each company for its best price, the customer does not bargain.
+  if (request?.handledBy === "laawol" || request?.handling?.by === "laawol") {
+    return {code: "bargain_laawol", reason: "laawol"};
+  }
   // Chosen, or another business was chosen: the customer has agreed (the
   // others close, so this comes before "closed").
   if (asked === "chosen" || asked === "lost") {

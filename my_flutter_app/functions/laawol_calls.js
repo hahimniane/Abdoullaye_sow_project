@@ -53,6 +53,7 @@ const CUSTOMER_RING_SECONDS = 30;
 const PACKAGE_REQUESTS = "packageRequests";
 const PACKAGE_ASKS = "packageAsks";
 const REQUEST_CONTACTS = require("./request_contact").COLLECTION;
+const callLog = require("./call_log");
 const TOKEN_TTL_SECONDS = 600;
 // A call that never reached Twilio within the token's life is not placed.
 const START_WINDOW_MS = TOKEN_TTL_SECONDS * 1000;
@@ -945,12 +946,24 @@ function createLaawolCallsHandlers(deps) {
     const profile = profileSnap.exists ? profileSnap.data() || {} : {};
     const customerPhone = text(verified || profile.phone, 40);
     const source = SOURCES.includes(data.source) ? data.source : "company";
+    const customerName = customerNameOf(profile, request.auth);
+    const customerPhoneE164 = phoneE164Of(customerPhone);
+    const linked = await requestOfAsk(ask, businessId);
     const ref = db().collection(CALLS).doc();
     await ref.set({
+      // The call log (docs/LAAWOL_HANDLES.md §11).
+      direction: "to_business",
+      caller: {kind: "customer", uid, name: customerName,
+        phoneE164: customerPhoneE164},
+      callee: {kind: "business", id: businessId,
+        name: text(business.name || businessId, 120),
+        phoneE164: realE164},
+      requestId: linked.requestId,
+      requestCode: linked.requestCode,
       customerUid: uid,
-      customerName: customerNameOf(profile, request.auth),
+      customerName,
       customerPhone,
-      customerPhoneE164: phoneE164Of(customerPhone),
+      customerPhoneE164,
       customerCountry: customerCountryOf(ask, profile),
       businessId,
       businessName: text(business.name || businessId, 120),
@@ -971,6 +984,28 @@ function createLaawolCallsHandlers(deps) {
       apiKeySecret: secrets.apiKeySecret, appSid: secrets.appSid, identity,
       ttlSeconds: TOKEN_TTL_SECONDS, nowSeconds: Math.floor(nowMs / 1000)});
     return {callId: ref.id, token, identity, maxSeconds};
+  }
+
+  /**
+   * The request a customer's call is about: the ask's chosen child when it
+   * is this company's, else the Laawol code of a handled ask.
+   *
+   * @param {?object} ask The customer's ask ({id, ...}), if any.
+   * @param {string} businessId The company called.
+   * @return {Promise<{requestId: string, requestCode: string}>}
+   */
+  async function requestOfAsk(ask, businessId) {
+    const none = {requestId: "", requestCode: text(ask?.handling?.code, 12)};
+    const chosenId = validId(ask?.chosenRequestId);
+    if (!chosenId) return none;
+    try {
+      const snap = await db().collection(PACKAGE_REQUESTS).doc(chosenId).get();
+      const child = snap.exists ? snap.data() || {} : null;
+      if (!child || String(child.businessId) !== businessId) return none;
+      return {requestId: chosenId, requestCode: text(child.code, 20)};
+    } catch (_) {
+      return none;
+    }
   }
 
   /**
@@ -1092,10 +1127,22 @@ function createLaawolCallsHandlers(deps) {
     const business = businessSnap.exists ? businessSnap.data() || {} : {};
     const caller = callerSnap.exists ? callerSnap.data() || {} : {};
     const ref = db().collection(CALLS).doc();
+    const callerName = customerNameOf(caller, request.auth);
+    const customerName = text(packageRequest.sender?.name, 120);
     await ref.set({
       direction: DIRECTION_TO_CUSTOMER,
+      // The call log (docs/LAAWOL_HANDLES.md §11). The real number stays in
+      // customerPhoneE164 only (a test call keeps the test number there).
+      caller: {kind: "business_staff", uid, name: callerName,
+        phoneE164: "", businessId},
+      callee: {kind: "customer", id: found.customerUid || "",
+        name: customerName,
+        phoneE164: test ? settings.testRingTo : found.phoneE164},
+      placedByUid: uid,
+      placedByName: callerName,
+      requestCode: text(packageRequest.code, 20),
       callerUid: uid,
-      callerName: customerNameOf(caller, request.auth),
+      callerName,
       businessId,
       businessName: text(business.name || businessId, 120),
       requestId,
@@ -1103,7 +1150,7 @@ function createLaawolCallsHandlers(deps) {
       customerUid: found.customerUid || null,
       // Only the name the business already sees on the request (an ask
       // child's stays blank until the customer chooses it).
-      customerName: text(packageRequest.sender?.name, 120),
+      customerName,
       customerPhoneE164: test ? settings.testRingTo : found.phoneE164,
       status: STATUS.STARTING,
       seconds: 0,
@@ -1311,6 +1358,9 @@ function createLaawolCallsHandlers(deps) {
     if (!request.auth?.uid) {
       throw refuse("unauthenticated", "sign_in_required", "Sign in first.");
     }
+    // Laawol's call log (docs/LAAWOL_HANDLES.md Part B): super admins only.
+    if (request.data?.action === "follow_up") return followUpCall(request);
+    if (request.data?.scope === "all") return listAllCalls(request);
     const businessId = validId(request.data?.businessId);
     if (!businessId) throw refuse("invalid-argument", "business_required");
     await deps.requireBusinessPermission(request.auth.uid, businessId,
@@ -1347,6 +1397,209 @@ function createLaawolCallsHandlers(deps) {
     const last = snap.docs[snap.docs.length - 1];
     return {calls, nextCursor: snap.docs.length === PAGE_SIZE && last ?
       msOf(last.data()?.createdAtMs) || null : null};
+  }
+
+  /**
+   * @param {object} request The callable request.
+   * @return {Promise<object>} The super admin's profile (refused otherwise).
+   */
+  async function requireLaawolAdmin(request) {
+    if (typeof deps.getUserProfile !== "function" ||
+        typeof deps.requireSuperAdmin !== "function") {
+      throw refuse("permission-denied", "not_allowed");
+    }
+    const profile = await deps.getUserProfile(request.auth.uid);
+    deps.requireSuperAdmin(profile, "Only super admins can see the calls");
+    return profile || {};
+  }
+
+  /**
+   * Runs `work` over `items`, a few at a time.
+   *
+   * @param {Array} items The items.
+   * @param {Function} work async (item) => value.
+   * @param {number} [size] At once.
+   * @return {Promise<Array>} The values, in order.
+   */
+  async function inChunks(items, work, size = 10) {
+    const out = [];
+    for (let i = 0; i < items.length; i += size) {
+      out.push(...await Promise.all(items.slice(i, i + size).map(work)));
+    }
+    return out;
+  }
+
+  /**
+   * @param {string[]} ids Document ids.
+   * @param {string} collection The collection.
+   * @return {Promise<Map<string, object>>} The docs found, by id.
+   */
+  async function docsById(ids, collection) {
+    const unique = [...new Set(ids.filter(Boolean))];
+    const map = new Map();
+    for (let i = 0; i < unique.length; i += 300) {
+      const refs = unique.slice(i, i + 300).map((id) =>
+        db().collection(collection).doc(id));
+      if (!refs.length) continue;
+      const snaps = await db().getAll(...refs);
+      snaps.forEach((snap) => {
+        if (snap.exists) map.set(snap.id, snap.data() || {});
+      });
+    }
+    return map;
+  }
+
+  /**
+   * listLaawolCalls({scope: "all", fromMs, toMs, businessId?, direction?,
+   * outcome?, needsFollowUp?, showTests?, cursor?}): every call and contact
+   * tap, newest first, with the follow-up rule.
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<{rows: object[], totals: object, nextCursor: ?number,
+   *   nowMs: number}>}
+   */
+  async function listAllCalls(request) {
+    await requireLaawolAdmin(request);
+    const data = request.data || {};
+    const nowMs = now();
+    const range = callLog.rangeOf(data, nowMs);
+    if (range.error) {
+      throw new HttpsError("invalid-argument", "Choose at most 31 days.",
+          {reason: range.error, reasons: [range.error]});
+    }
+    const weekMs = callLog.periodStarts(nowMs).weekMs;
+    // The totals always cover this week, whatever range is listed.
+    const readFrom = Math.min(range.fromMs, weekMs);
+    const readTo = Math.max(range.toMs, nowMs);
+    const cap = callLog.RANGE.MAX_ROWS;
+    const [callSnap, tapSnap] = await Promise.all([
+      db().collection(CALLS).where("createdAtMs", ">=", readFrom)
+          .where("createdAtMs", "<=", readTo).orderBy("createdAtMs", "desc")
+          .limit(cap).get(),
+      db().collection(TAPS).where("atMs", ">=", readFrom)
+          .where("atMs", "<=", readTo).orderBy("atMs", "desc")
+          .limit(cap).get(),
+    ]);
+    const calls = callSnap.docs.map((d) => ({id: d.id, ...d.data()}));
+    const taps = tapSnap.docs.map((d) => ({id: d.id, ...d.data()}));
+    const rowIds = [...calls.map((c) => c.id),
+      ...taps.map((t) => `${callLog.TAP_PREFIX}${t.id}`)];
+    const [followUps, users, businesses, asks] = await Promise.all([
+      docsById(rowIds, callLog.FOLLOWUPS),
+      docsById(taps.map((t) => String(t.uid || "")), "users"),
+      docsById(taps.map((t) => String(t.businessId || "")), "businesses"),
+      docsById([...calls, ...taps].map((r) => String(r.askId || "")),
+          PACKAGE_ASKS),
+    ]);
+    const userOf = (uid) => {
+      const profile = users.get(uid) || {};
+      return {name: customerNameOf(profile, null),
+        phoneE164: phoneE164Of(verifiedProfilePhone(profile) ||
+          profile.phone)};
+    };
+    const tokenOf = (askId) => String(asks.get(String(askId || ""))?.token ||
+      "");
+    let rows = [
+      ...calls.map((c) => callLog.callLogRow(c, {nowMs,
+        followUp: followUps.get(c.id), askToken: tokenOf(c.askId)})),
+      ...taps.map((t) => callLog.tapLogRow(t, {nowMs, user: userOf(
+          String(t.uid || "")),
+      businessName: businesses.get(String(t.businessId || ""))?.name,
+      followUp: followUps.get(`${callLog.TAP_PREFIX}${t.id}`),
+      askToken: tokenOf(t.askId)})),
+    ];
+    const totals = callLog.totalsOf(rows, nowMs);
+    rows = callLog.filterRows(rows, {fromMs: range.fromMs, toMs: range.toMs,
+      showTests: data.showTests === true});
+    // "Sent a request": one query per customer over the rows' 24 h windows.
+    const byUid = new Map();
+    for (const row of rows) {
+      const uid = row.customer?.uid;
+      if (!uid || row.direction === DIRECTION_TO_CUSTOMER) continue;
+      const span = byUid.get(uid) || {from: row.atMs, to: row.atMs};
+      span.from = Math.min(span.from, row.atMs);
+      span.to = Math.max(span.to, row.atMs);
+      byUid.set(uid, span);
+    }
+    const requestsOf = new Map();
+    await inChunks([...byUid.entries()], async ([uid, span]) => {
+      try {
+        const snap = await db().collection(PACKAGE_REQUESTS)
+            .where("submittedByUid", "==", uid)
+            .where("createdAtMs", ">=", span.from)
+            .where("createdAtMs", "<=",
+                span.to + callLog.FOLLOW_UP.REQUEST_WINDOW_MS)
+            .orderBy("createdAtMs", "asc").limit(200).get();
+        requestsOf.set(uid, snap.docs.map((d) => d.data() || {}));
+      } catch (error) {
+        logger.warn("Call log request check failed",
+            {error: String(error?.message || error)});
+        requestsOf.set(uid, []);
+      }
+    });
+    rows = rows.map((row) => {
+      const requestAfter = callLog.requestAfterOf(row,
+          requestsOf.get(row.customer?.uid) || []);
+      const next = {...row, requestAfter};
+      next.needsFollowUp = callLog.needsFollowUp(next, nowMs);
+      return next;
+    });
+    rows = callLog.filterRows(rows, {businessId: data.businessId,
+      direction: data.direction, outcome: data.outcome,
+      needsFollowUp: data.needsFollowUp === true, showTests:
+        data.showTests === true});
+    const cursor = Number(data.cursor);
+    if (Number.isFinite(cursor) && cursor > 0) {
+      rows = rows.filter((row) => row.atMs < cursor);
+    }
+    const page = rows.slice(0, PAGE_SIZE * 4);
+    const more = rows.length > page.length;
+    return {rows: page, totals,
+      nextCursor: more ? page[page.length - 1].atMs : null, nowMs};
+  }
+
+  /**
+   * listLaawolCalls({action: "follow_up", rowId, note?}): marks a call or
+   * tap followed up (the last one counts; the audit log keeps them all).
+   *
+   * @param {object} request The callable request.
+   * @return {Promise<{success: boolean, followUp: object}>}
+   */
+  async function followUpCall(request) {
+    const profile = await requireLaawolAdmin(request);
+    const data = request.data || {};
+    const cleaned = callLog.cleanFollowUpNote(data.note);
+    if (cleaned.error) {
+      throw new HttpsError("invalid-argument", "The note is too long.",
+          {reason: cleaned.error, reasons: [cleaned.error]});
+    }
+    const target = callLog.parseRowId(data.rowId);
+    const collection = target?.kind === "tap" ? TAPS : CALLS;
+    const snap = target ?
+      await db().collection(collection).doc(target.id).get() : null;
+    if (!snap?.exists) {
+      throw refuse("not-found", "call_not_found", "This call was not found.");
+    }
+    const uid = request.auth.uid;
+    const nowMs = now();
+    const rowId = String(data.rowId);
+    const byName = customerNameOf(profile, request.auth) ||
+      text(profile.email, 120);
+    const followUp = {rowId, kind: target.kind,
+      ...(target.kind === "tap" ? {tapId: target.id} : {callId: target.id}),
+      byUid: uid, byName, note: cleaned.note, atMs: nowMs,
+      createdAt: FieldValue.serverTimestamp()};
+    const batch = db().batch();
+    batch.set(db().collection(callLog.FOLLOWUPS).doc(rowId), followUp);
+    if (typeof deps.setAdminAuditLog === "function") {
+      deps.setAdminAuditLog(batch, {action: "call_followed_up",
+        actorUid: uid, actorRole: "superAdmin", targetCollection: collection,
+        targetId: target.id, targetLabel: rowId,
+        metadata: {note: cleaned.note}});
+    }
+    await batch.commit();
+    return {success: true, followUp: {byName, note: cleaned.note,
+      atMs: nowMs}};
   }
 
   // ----- Twilio webhooks --------------------------------------------------
@@ -1412,7 +1665,7 @@ function createLaawolCallsHandlers(deps) {
       }
       tx.update(ref, {status: STATUS.RINGING,
         twilioCallSid: text(params.CallSid, 64),
-        ringingAt: FieldValue.serverTimestamp()});
+        ringingAt: FieldValue.serverTimestamp(), ringingAtMs: nowMs});
       return row;
     });
     if (!call) {
@@ -1546,9 +1799,10 @@ function createLaawolCallsHandlers(deps) {
         const snap = await tx.get(ref);
         const row = snap.exists ? snap.data() || {} : null;
         if (!row || row.fallback?.outcome !== STATUS.RINGING) return;
-        tx.update(ref, {fallback: {...row.fallback, outcome, seconds,
+        const fallback = {...row.fallback, outcome, seconds,
           dialCallStatus: text(params.DialCallStatus, 40),
-          endedAtMs: nowMs}});
+          endedAtMs: nowMs};
+        tx.update(ref, {fallback, ...callLog.endFields({...row, fallback})});
         countSeconds(tx, row, seconds, nowMs);
       });
       sendXml(res, hangupTwiml());
@@ -1564,9 +1818,10 @@ function createLaawolCallsHandlers(deps) {
       if (row.direction === DIRECTION_TO_CUSTOMER) {
         // A business's call to a customer: outcome + the business's
         // minutes. No push, no fallback.
-        tx.update(ref, {status: outcome, seconds,
-          dialCallStatus: text(params.DialCallStatus, 40),
-          endedAt: FieldValue.serverTimestamp(), endedAtMs: nowMs});
+        const end = {status: outcome, seconds,
+          dialCallStatus: text(params.DialCallStatus, 40), endedAtMs: nowMs};
+        tx.update(ref, {...end, endedAt: FieldValue.serverTimestamp(),
+          ...callLog.endFields({...row, ...end})});
         countBusinessSeconds(tx, row, seconds, nowMs);
         return {toCustomer: true};
       }
@@ -1583,6 +1838,8 @@ function createLaawolCallsHandlers(deps) {
         update.fallback = {to: maskedLast4(fallbackTo),
           outcome: STATUS.RINGING, seconds: 0, startedAtMs: nowMs};
       }
+      Object.assign(update, callLog.endFields({...row, ...update,
+        endedAt: null}));
       tx.update(ref, update);
       countSeconds(tx, row, seconds, nowMs);
       return {after: {...row, ...update}, fallbackTo};

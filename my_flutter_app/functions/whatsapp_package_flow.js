@@ -32,6 +32,7 @@ const packageRequests = require("./package_requests");
 const media = require("./whatsapp_flow_media");
 const {BOX_SIZE_IMAGES} = require("./box_size_images");
 const countryWaitlist = require("./country_waitlist");
+const laawolHandles = () => require("./laawol_handles");
 
 // Flow JSON 6.0 covers everything used: PhotoPicker (4.0), pictures on
 // Dropdown items (5.0, 100 KB each from 6.0). The Flow itself is a new
@@ -39,10 +40,41 @@ const countryWaitlist = require("./country_waitlist");
 // counts this file's layout so a deploy can tell which one it serves.
 const FLOW_VERSION = "6.0";
 // 5: the WAITLIST screen ("My country is not listed").
-const FLOW_REVISION = 5;
+// 6: the LAAWOL screen ("Laawol gets my best price", LAAWOL_HANDLES.md).
+const FLOW_REVISION = 6;
 const DATA_API_VERSION = "3.0";
 const SCREENS = Object.freeze(["WHERE", "ITEMS", "AMOUNTS", "BOXES", "HOW",
-  "PICK", "WHEN", "PEOPLE", "REVIEW", "WAITLIST"]);
+  "LAAWOL", "PICK", "WHEN", "PEOPLE", "REVIEW", "WAITLIST"]);
+// The LAAWOL screen's words. WhatsApp cuts a radio label or a row title at
+// 30 characters, so three French lines are said shorter than on the
+// website.
+const LAAWOL_WORDS = Object.freeze({
+  en: Object.freeze({title: "Your price",
+    choice: "How do you want your price?",
+    laawol: "Laawol gets my best price", laawolLine: "One price. We do the " +
+      "work.", compare: "I compare myself",
+    compareLine: "See every price and pick.",
+    priority: "What matters most?", both: "Both",
+    bothLine: "Good price, on time", price: "Lowest price",
+    priceLine: "Cheapest", fast: "Fastest", fastLine: "Arrives soonest",
+    ready: "Are your things ready to send?", yes: "Yes, ready",
+    yesLine: "I can bring them now", no: "Not ready yet",
+    noLine: "Just the price",
+    done: "Your request was sent ✅ Laawol is getting your price."}),
+  fr: Object.freeze({title: "Votre prix",
+    choice: "Comment avoir votre prix ?",
+    laawol: "Laawol trouve le meilleur prix",
+    laawolLine: "Un seul prix. On s'occupe de tout.",
+    compare: "Je compare moi-même",
+    compareLine: "Voyez tous les prix et choisissez.",
+    priority: "Qu'est-ce qui compte le plus ?", both: "Les deux",
+    bothLine: "Bon prix, à temps", price: "Prix le plus bas",
+    priceLine: "Le moins cher", fast: "Le plus rapide",
+    fastLine: "Arrive le plus tôt", ready: "Vos affaires sont prêtes ?",
+    yes: "Oui, prêtes", yesLine: "Je peux les apporter maintenant",
+    no: "Pas encore prêtes", noLine: "Juste le prix",
+    done: "Votre demande est envoyée ✅ Laawol cherche votre prix."}),
+});
 /** WHERE's last row: nobody ships to mine yet (docs/COUNTRY_WAITLIST.md). */
 const NOT_LISTED = "not-listed";
 /** WAITLIST's own "type it below" row. */
@@ -342,6 +374,52 @@ function askSendLabel(lang, hidden = false) {
 }
 
 /**
+ * The LAAWOL screen's three lists, in the session's language.
+ *
+ * @param {string} lang "en" | "fr".
+ * @return {{choices: object[], priorities: object[], readies: object[]}}
+ */
+function laawolLists(lang) {
+  const l = LAAWOL_WORDS[lang === "fr" ? "fr" : "en"];
+  const row = (id, title, description) => ({id, title: clip(title, 30),
+    description});
+  return {
+    choices: [row("laawol", l.laawol, l.laawolLine),
+      row("compare", l.compare, l.compareLine)],
+    priorities: [row("both", l.both, l.bothLine),
+      row("price", l.price, l.priceLine), row("fast", l.fast, l.fastLine)],
+    readies: [row("yes", l.yes, l.yesLine), row("no", l.no, l.noLine)],
+  };
+}
+
+/**
+ * The LAAWOL screen's answer.
+ *
+ * @param {object} data {choice, priority, ready}.
+ * @return {?{priority: string, ready: boolean}} Laawol's handling, or null
+ *   for "I compare myself".
+ */
+function laawolAnswer(data) {
+  if (String(data?.choice || "laawol") !== "laawol") return null;
+  const priority = ["both", "price", "fast"].includes(data?.priority) ?
+    data.priority : "both";
+  return {priority, ready: String(data?.ready || "yes") !== "no"};
+}
+
+/**
+ * The chat message after Laawol took the request.
+ *
+ * @param {object} args {lang, byText (priceByLine's text), link}.
+ * @return {string} The text.
+ */
+function handledDoneText({lang, byText, link}) {
+  const l = LAAWOL_WORDS[lang === "fr" ? "fr" : "en"];
+  const fr = lang === "fr";
+  return `${l.done}${byText ? ` ${byText.replace(/\.?$/, ".")}` : ""}` +
+    (link ? (fr ? ` Détails : ${link}` : ` Details: ${link}`) : "");
+}
+
+/**
  * The chat message after an ask was sent (WhatsApp, both languages apart).
  *
  * @param {object} args {pricedCount, lowestCents, lang, link, namesHidden
@@ -510,7 +588,8 @@ function flowJson() {
     routing_model: {
       WHERE: ["ITEMS", "WAITLIST"], ITEMS: ["AMOUNTS", "BOXES", "HOW"],
       AMOUNTS: ["BOXES", "HOW"], BOXES: ["HOW"],
-      HOW: ["PICK", "WHEN"],
+      HOW: ["LAAWOL", "PICK", "WHEN"],
+      LAAWOL: ["PICK", "WHEN", "PEOPLE"],
       PICK: ["WHEN", "PEOPLE"], WHEN: ["PEOPLE"], PEOPLE: ["REVIEW"],
       REVIEW: [], WAITLIST: [],
     },
@@ -578,6 +657,28 @@ function flowJson() {
           "helper-text": "${data.l_address_help}", required: false,
           "max-length": 200},
         footer("HOW", {how: "${form.how}", address: "${form.address}"}),
+      ]}},
+      // "Laawol gets my best price": the three choices on one screen,
+      // pre-set to Laawol / Both / Yes, ready (the form cannot move on a
+      // tap).
+      {id: "LAAWOL", title: "Laawol", data: {
+        l_title: str("Your price"), l_choice: str("How do you want it?"),
+        l_priority: str("What matters most?"),
+        l_ready: str("Ready to send?"), l_next: str("Next"),
+        choices: list(), priorities: list(), readies: list()},
+      layout: {type: "SingleColumnLayout", children: [
+        {type: "TextHeading", text: "${data.l_title}"},
+        {type: "RadioButtonsGroup", name: "choice",
+          label: "${data.l_choice}", "data-source": "${data.choices}",
+          required: true, "init-value": "laawol"},
+        {type: "RadioButtonsGroup", name: "priority",
+          label: "${data.l_priority}", "data-source": "${data.priorities}",
+          required: false, "init-value": "both"},
+        {type: "RadioButtonsGroup", name: "ready",
+          label: "${data.l_ready}", "data-source": "${data.readies}",
+          required: false, "init-value": "yes"},
+        footer("LAAWOL", {choice: "${form.choice}",
+          priority: "${form.priority}", ready: "${form.ready}"}),
       ]}},
       {id: "PICK", title: "Laawol", data: {
         l_title: str("Choose a business"), l_intro: str("Best match"),
@@ -1233,6 +1334,11 @@ function labels(screen, lang) {
     case "HOW":
       return {l_title: w.howTitle, l_how: w.how, l_address: w.address,
         l_address_help: w.addressHelp, l_next: w.next};
+    case "LAAWOL": {
+      const l = LAAWOL_WORDS[lang === "fr" ? "fr" : "en"];
+      return {l_title: l.title, l_choice: l.choice, l_priority: l.priority,
+        l_ready: l.ready, l_next: w.next};
+    }
     case "PICK":
       return {l_title: w.pickTitle, l_intro: w.pickIntro,
         l_business: w.business, l_businesses: w.pickBusinesses,
@@ -1292,7 +1398,10 @@ function askRefusalText(error, w) {
   if (code === "ask_nobody") return w.errNobody;
   if (code === "pickup_out_of_area") return w.errNoPickup;
   if (code === "ask_too_many") return w.errAskMany;
-  if (code === "ask_unavailable") return w.errAskOff;
+  if (code === "ask_unavailable" || code === "handling_off" ||
+      code === "handling_invalid") {
+    return w.errAskOff;
+  }
   if (code === "rate_limited") return w.errBusy;
   if (code.startsWith("receiver_phone")) return w.errPhone;
   if (code.startsWith("sender_") || code.startsWith("receiver_")) {
@@ -1312,6 +1421,8 @@ function askRefusalText(error, w) {
  *     requestOption[], namesHidden (the companies are hidden: merged rows,
  *     one ask to all)}; `hasAccount()`: the writer has an account with us,
  *   hasAccount(phone) -> Promise<boolean>,
+ *   handlesEnabled() -> settings|null ("Laawol gets my best price": on,
+ *     asks on and the published Flow has the LAAWOL screen),
  *   pickupQuotes(address, businessIds) -> quote[],
  *   createRequest(data, session) -> {code, token, status, totalCents},
  *   askEnabled() -> Promise<boolean> (the gate, appConfig/packageAsks;
@@ -1347,6 +1458,16 @@ function createPackageFlow(deps) {
     o.country.id === session.country &&
     (session.mode === "air" ? o.shipsByAir : o.shipsBySea !== false));
 
+  // LAAWOL_HANDLES: the settings when Laawol may take a request (switch on,
+  // asks on, the published Flow has the screen), else null.
+  const handlesGate = async () => {
+    if (typeof deps.handlesEnabled !== "function") return null;
+    try {
+      return (await deps.handlesEnabled()) || null;
+    } catch (error) {
+      return null;
+    }
+  };
   const askGate = async () => {
     if (typeof deps.askEnabled !== "function") return false;
     try {
@@ -1654,16 +1775,46 @@ function createPackageFlow(deps) {
       return howScreen({...session, lines: withBoxes}, "BOXES");
     }
 
-    if (screen === "HOW") {
-      const handoff = data.how === "collect" ? "collect" : "bring_in";
-      const address = String(data.address || "").trim().slice(0, 200);
+    // "Laawol gets my best price" (docs/LAAWOL_HANDLES.md): Laawol takes
+    // it to every company (no PICK, no WHEN); "I compare myself" goes on
+    // exactly as after HOW.
+    let howData = data;
+    let howFrom = "HOW";
+    if (screen === "LAAWOL") {
+      const handling = laawolAnswer(data);
+      if (handling) {
+        const gate = await handlesGate();
+        if (!gate) return fail(session, "LAAWOL", w.errAskOff);
+        const by = laawolHandles().priceByLine({...handling,
+          settings: gate, nowMs: deps.nowMs(), lang});
+        await deps.saveSession(token, {handling, handlingBy: by.text,
+          askMode: false, askAll: true, askBusinessIds: [],
+          businessId: ""});
+        return screenOut(token, session, "PEOPLE", {sender_name:
+          clip(session.profileName || "", 80)});
+      }
+      await deps.saveSession(token, {handling: null, handlingBy: ""});
+      howData = {how: session.handoff, address: session.address};
+      howFrom = "LAAWOL";
+    }
+
+    if (screen === "HOW" || howFrom === "LAAWOL") {
+      const handoff = howData.how === "collect" ? "collect" : "bring_in";
+      const address = String(howData.address || "").trim().slice(0, 200);
       if (handoff === "collect" && !address) {
-        return fail(session, "HOW", w.errAddress);
+        return fail(session, howFrom, w.errAddress);
       }
       const here = countryOptions(session, options).filter((o) =>
         handoff === "collect" ? o.collect?.available :
           o.bringIn?.available);
-      if (!here.length) return fail(session, "HOW", w.noBusinesses);
+      if (!here.length) return fail(session, howFrom, w.noBusinesses);
+      // Off a company's own link, once the published Flow has the screen.
+      if (howFrom === "HOW" && !business && !session.slug &&
+          await handlesGate()) {
+        await deps.saveSession(token, {handoff, address, handling: null,
+          handlingBy: ""});
+        return screenOut(token, session, "LAAWOL", laawolLists(lang));
+      }
       if (namesHidden === true) {
         // Nothing to choose: the request goes to every company that can
         // take it. The published Flow has no way from HOW to PEOPLE, so
@@ -1695,7 +1846,7 @@ function createPackageFlow(deps) {
           departureKey: option.departures?.[session.mode]?.dateKey || "",
           reachable: handoff !== "collect" || quote?.available !== false};
       }).filter((row) => row.reachable);
-      if (!rows.length) return fail(session, "HOW", w.noPickup);
+      if (!rows.length) return fail(session, howFrom, w.noPickup);
       // Several businesses can be asked at once (docs/ASK_BUSINESSES.md):
       // only with the gate on, off a business's own link, with 2+ rows.
       const askOn = !business && !session.slug && rows.length >= 2 &&
@@ -1830,8 +1981,13 @@ function createPackageFlow(deps) {
         ].join("\n");
         await deps.saveSession(token, {senderName: sender,
           receiverName: receiver, receiverPhone: phone});
+        // Laawol's: when the price comes (the weekend line when it waits).
+        const handledBy = askAll && session.handling ?
+          laawolHandles().priceByLine({...session.handling,
+            settings: await handlesGate(), nowMs: deps.nowMs(), lang}).text :
+          "";
         return screenOut(token, session, "REVIEW", {summary: clip(summary,
-            4000), l_pay: askAll ? w.allPay : w.askPay,
+            4000), l_pay: handledBy || (askAll ? w.allPay : w.askPay),
         l_next: askSendLabel(lang, askAll)});
       }
       const option = countryOptions(session, options)
@@ -1917,6 +2073,7 @@ function createPackageFlow(deps) {
         photoBusinessId,
         language: lang,
         idempotencyKey: `wa-${token.slice(0, 40)}`,
+        ...(askAll && session.handling ? {handling: session.handling} : {}),
       };
       let created = null;
       try {
@@ -1924,8 +2081,12 @@ function createPackageFlow(deps) {
       } catch (error) {
         return fail(session, "REVIEW", askRefusalText(error, w));
       }
+      const deadlineMs = Date.parse(created.handling?.deadline || "");
       await deps.saveSession(token, {askToken: created.token,
         askCount: created.count ?? 0, askAll,
+        ...(created.handling ? {askHandled: true,
+          askHandledDeadlineMs: Number.isFinite(deadlineMs) ? deadlineMs :
+            0} : {}),
         askPricedCount: created.pricedCount || 0,
         askLowestCents: Number.isFinite(created.lowestCents) ?
           created.lowestCents : null, doneAtMs: deps.nowMs()});
@@ -2035,6 +2196,10 @@ module.exports = {
   flowJson,
   askSendLabel,
   askDoneText,
+  handledDoneText,
+  laawolLists,
+  laawolAnswer,
+  LAAWOL_WORDS,
   priceToAcceptText,
   askRefusalText,
   decryptFlowRequest,
